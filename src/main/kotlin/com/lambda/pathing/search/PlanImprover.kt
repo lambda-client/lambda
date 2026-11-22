@@ -1,3 +1,20 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.search
 
 import com.lambda.pathing.actions.TrajectoryDecision
@@ -12,7 +29,6 @@ internal class PlanImprover(
 	private val refiner: PlanRefiner,
 	initial: PlanRefiner.Plan,
 	private val random: Random,
-	private val levels: List<PlanRefiner.Level> = PlanRefiner.LEVELS,
 ) {
 	var best: PlanRefiner.Plan = initial
 		private set
@@ -52,7 +68,7 @@ internal class PlanImprover(
 			seeds = headings(current, index),
 			followDepth = FOLLOW_DEPTH,
 		)
-		val level = levels[random.nextInt(levels.size)]
+		val level = PlanRefiner.LEVELS[random.nextInt(PlanRefiner.LEVELS.size)]
 		val allowance = if (annealing) ceil(temperature).toInt() else 0
 		val candidate = refiner.refineAt(current, index, level, exploration, allowance)
 		temperature = (temperature * COOLING).coerceAtLeast(MIN_TEMPERATURE)

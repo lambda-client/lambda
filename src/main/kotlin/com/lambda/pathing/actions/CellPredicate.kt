@@ -1,3 +1,20 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.actions
 
 import com.lambda.pathing.core.Stance
@@ -6,6 +23,7 @@ import com.lambda.pathing.world.CoarseVoxel
 import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.Footing
 import com.lambda.pathing.world.Medium
+import kotlin.math.abs
 
 fun interface CellPredicate {
 	fun matches(view: CoarseVoxelView, x: Int, y: Int, z: Int): Boolean
@@ -195,4 +213,32 @@ data class CellCondition(val dx: Int, val dy: Int, val dz: Int, val predicate: C
 	}
 
 	fun neighborReads(): List<VoxelPos> = predicate.neighborReads.map { VoxelPos(dx + it.x, dy + it.y, dz + it.z) }
+}
+
+object StanceRules {
+
+	fun stanceConditions(dx: Int, dy: Int, dz: Int, entering: Int = 0) = listOf(
+		CellCondition(dx, dy - 1, dz, CellPredicate.SUPPORT),
+		CellCondition(dx, dy, dz, CellPredicate.entering(entering)),
+		CellCondition(dx, dy + 1, dz, CellPredicate.enteringHead(entering)),
+	)
+
+	fun leaving(sides: Int, dy: Int) = CellCondition(0, dy, 0, CellPredicate.leaving(sides))
+
+	fun walkConditions(dx: Int, dy: Int, dz: Int) = listOf(
+		CellCondition(dx, dy - 1, dz, CellPredicate.WALK_SUPPORT),
+		CellCondition(dx, dy, dz, CellPredicate.walkingIn(CoarseVoxel.sides(-dx, -dz), dy)),
+		CellCondition(0, 0, 0, CellPredicate.walkingOut(CoarseVoxel.sides(dx, dz), dy)),
+	)
+
+	fun targetCorner(dx: Int, level: Int, dz: Int, hop: Boolean): List<CellCondition> {
+		if (abs(dx) != abs(dz)) return emptyList()
+		val stepX = Integer.signum(dx)
+		val stepZ = Integer.signum(dz)
+		return listOf(CellCondition(dx - stepX, level, dz, CellPredicate.openCorner(stepX, -stepZ, hop)))
+	}
+
+	val CARDINALS = listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)
+
+	val DIAGONALS = listOf(-1 to -1, -1 to 1, 1 to -1, 1 to 1)
 }

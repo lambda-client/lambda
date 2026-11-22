@@ -1,5 +1,23 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.coarse
 
+import com.lambda.pathing.actions.MotionTemplate
 import com.lambda.pathing.actions.StampProgram
 import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.core.VoxelPos
@@ -213,5 +231,23 @@ internal class ClauseDiagram private constructor(
 			starts += sets.size
 			return ClauseDiagram(root, levels.toIntArray(), starts.toIntArray(), sets.toIntArray(), targets.toIntArray())
 		}
+	}
+}
+
+internal class TemplateGroups(templates: List<MotionTemplate>) {
+	private data class Key(val dy: Int, val dz: Int)
+
+	private val keys = templates.map { if (it.movement == MovementId.BOUNCE) null else Key(it.dy, it.dz) }
+	private val order = keys.filterNotNull().distinct().sortedWith(compareBy(Key::dy, Key::dz))
+
+	val of: IntArray = order.withIndex().associate { it.value to it.index }.let { index -> IntArray(templates.size) { keys[it]?.let(index::getValue) ?: -1 } }
+	val dy = IntArray(order.size) { order[it].dy }
+	val dz = IntArray(order.size) { order[it].dz }
+	val minDx = IntArray(order.size) { group -> templates.indices.filter { of[it] == group }.minOf { templates[it].dx } }
+	val maxDx = IntArray(order.size) { group -> templates.indices.filter { of[it] == group }.maxOf { templates[it].dx } }
+	val size: Int get() = order.size
+
+	val rank: IntArray = templates.indices.sortedWith(compareBy({ if (of[it] < 0) Int.MAX_VALUE else of[it] }, { it })).let { sorted ->
+		IntArray(templates.size).also { rank -> sorted.forEachIndexed { position, template -> rank[template] = position } }
 	}
 }

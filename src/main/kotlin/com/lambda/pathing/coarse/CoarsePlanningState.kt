@@ -1,7 +1,25 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.coarse
 
 import com.lambda.pathing.actions.CoarseMoveCosts
 import com.lambda.pathing.actions.SimpleMoveOptions
+import com.lambda.pathing.core.CellBox
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.Medium
@@ -88,5 +106,36 @@ internal class CoarsePlanningState(
 		fun libraryFor(options: SimpleMoveOptions): SimpleMoveLibrary = synchronized(libraries) {
 			libraries.getOrPut(options) { SimpleMoveLibrary.build(costs = DEFAULT_MOVE_COSTS, options = options) }
 		}
+	}
+}
+
+class SharedEdges internal constructor(private val goals: List<Stance>) {
+	private val members = ArrayList<CoarsePlanner>()
+	private var cache: CoarseEdgeCache? = null
+
+	internal fun cache(view: CoarseVoxelView, moves: SimpleMoveLibrary): CoarseEdgeCache =
+		cache ?: CoarseEdgeCache(view.cursor(), moves, goals).also { cache = it }
+
+	internal fun join(planner: CoarsePlanner) {
+		members += planner
+	}
+
+	internal fun leave(planner: CoarsePlanner) {
+		members.remove(planner)
+	}
+
+	internal fun reset() {
+		members.clear()
+		cache = null
+	}
+
+	internal fun terrainChanged(changed: List<CellBox>, maxStances: Int, arrivalsOnly: Boolean) {
+		for (member in members) member.collectChanged(changed, arrivalsOnly)
+		cache?.invalidate(changed, arrivalsOnly)
+		for (member in members) member.afterChange(maxStances)
+	}
+
+	internal fun stancesInvalidated(stances: Iterable<Stance>, by: CoarsePlanner) {
+		for (member in members) if (member !== by) member.markForSync(stances)
 	}
 }

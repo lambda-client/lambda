@@ -1,3 +1,20 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.search
 
 import com.lambda.pathing.actions.InputTape
@@ -131,4 +148,25 @@ internal fun TrajectoryPlan.replaysUnchanged(environment: SimulationEnvironment,
 		val planned = expected[index].state
 		actual.position == planned.position && actual.velocity == planned.velocity && actual.onGround == planned.onGround
 	}
+}
+
+internal class FrameDependencyIndex<K : Any>(frames: List<Set<VoxelPos>>, keyOf: (VoxelPos) -> K) {
+	private class ReadWindow(val first: Int, var last: Int)
+
+	private val reads = buildMap<K, ReadWindow> {
+		frames.forEachIndexed { frame, positions ->
+			positions.forEach { position ->
+				getOrPut(keyOf(position)) { ReadWindow(frame, frame) }.last = frame
+			}
+		}
+	}
+
+	fun first(key: K): Int? = reads[key]?.first
+
+	fun reads(key: K, frame: Int, untilFrame: Int): Boolean = reads[key]?.let { it.last >= frame && it.first < untilFrame } == true
+
+	fun between(frame: Int, untilFrame: Int): Set<K> = select { it.last >= frame && it.first < untilFrame }
+
+	private inline fun select(predicate: (ReadWindow) -> Boolean): Set<K> =
+		reads.mapNotNullTo(linkedSetOf()) { (key, window) -> key.takeIf { predicate(window) } }
 }

@@ -1,6 +1,23 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.find
 
-import com.lambda.pathing.core.PLANNER_THREAD_PRIORITY
+import com.lambda.pathing.core.PlannerThreads
 import com.lambda.pathing.world.snapshot.HazardRules
 import com.lambda.pathing.world.snapshot.ImmutableSnapshotSection
 import com.lambda.pathing.world.store.BaritoneCache
@@ -49,12 +66,7 @@ internal class CachedBlocks(
 			areas += Area(false, region, nearest.boxDistance(x, minY, z, x + REGION_SPAN - 1, maxY, z + REGION_SPAN - 1))
 		}
 		areas.sortBy { it.distance }
-		val readers = Executors.newFixedThreadPool(READERS) { task ->
-			Thread(task, "NeoLambda-BlockFinder").apply {
-				isDaemon = true
-				priority = PLANNER_THREAD_PRIORITY
-			}
-		}
+		val readers = Executors.newFixedThreadPool(READERS) { PlannerThreads.thread("NeoLambda-BlockFinder", it) }
 		try {
 			val reads = ArrayDeque<Pair<Area, Future<Map<Long, TerrainStore.StoredSection>>?>>()
 			var next = 0

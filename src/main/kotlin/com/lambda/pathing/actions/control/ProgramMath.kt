@@ -1,3 +1,20 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.actions.control
 
 import com.lambda.interaction.managers.rotating.Rotation
@@ -90,3 +107,38 @@ internal fun reachesLip(
 	val reach = (nextAlong - along).coerceAtLeast(0.0)
 	return lipAlong - along <= reach + LIP_LOOKAHEAD_MARGIN
 }
+
+internal class PursuitTracker(val nodes: List<HorizontalPoint>) {
+	var progressIndex = 0
+		private set
+
+	fun advance(observed: MovementSimulationState) {
+		val limit = minOf(nodes.lastIndex, progressIndex + MAX_PROGRESS_ADVANCE)
+		var best = progressIndex
+		var bestSquared = distanceSquared(nodes[progressIndex], observed)
+		for (index in progressIndex + 1..limit) {
+			val squared = distanceSquared(nodes[index], observed)
+			if (squared < bestSquared) {
+				bestSquared = squared
+				best = index
+			}
+		}
+		progressIndex = best
+	}
+
+	fun target(lookAheadNodes: Int): HorizontalPoint =
+		nodes[minOf(nodes.lastIndex, progressIndex + lookAheadNodes)]
+
+	private fun distanceSquared(node: HorizontalPoint, observed: MovementSimulationState): Double {
+		val dx = node.x - observed.position.x
+		val dz = node.z - observed.position.z
+		return dx * dx + dz * dz
+	}
+
+	companion object {
+
+		internal const val DEFAULT_LOOK_AHEAD_NODES = 1
+	}
+}
+
+private const val MAX_PROGRESS_ADVANCE = 2

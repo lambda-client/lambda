@@ -1,3 +1,20 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.coarse
 
 import com.lambda.pathing.actions.families.DiveMovement
@@ -154,4 +171,14 @@ internal class FrontierIndex(
 
 		val EVERYWHERE = ((Int.MIN_VALUE / 2)..(Int.MAX_VALUE / 2)).let { CellBox(it, it, it) }
 	}
+}
+
+object FrontierAnchors {
+	fun goalResolved(view: CoarseVoxelView, goal: Stance): Boolean =
+		view.isKnown(goal.x, goal.y - 1, goal.z) &&
+				view.isKnown(goal.x, goal.y, goal.z) &&
+				view.isKnown(goal.x, goal.y + 1, goal.z)
+
+	fun refusesOptimism(view: CoarseVoxelView, moves: SimpleMoveLibrary, goal: Stance): Boolean =
+		goalResolved(view, goal) && !moves.isStance(view, goal) && !DiveMovement.inOpenColumn(view, goal, goal)
 }

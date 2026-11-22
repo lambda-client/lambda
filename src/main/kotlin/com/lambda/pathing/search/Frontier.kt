@@ -1,5 +1,24 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.search
 
+import com.lambda.pathing.actions.CoarseMoveRates
+import com.lambda.pathing.actions.MeasuredMotion
 import com.lambda.pathing.actions.MotionConstraints
 import com.lambda.pathing.actions.TrajectoryDecision
 import com.lambda.pathing.coarse.ValueField
@@ -64,11 +83,6 @@ internal class Frontier(
 	val parkedEntries: List<OpenEntry> get() = parked
 	val openSize: Int get() = open.size
 	val blockedSize: Int get() = blocked.size
-
-	var anchorsAdmitted = 0
-		private set
-	var beamMerged = 0
-		private set
 
 	val parkedSize: Int get() = parked.size
 	val openEntries: List<OpenEntry> get() = open.toList()
@@ -223,19 +237,12 @@ internal class Frontier(
 		if (!canReach(anchor)) return
 		val key = keyOf(anchor)
 
-		anchorsAdmitted++
 		val bucket = buckets.getOrPut(key) { ArrayList() }
 
-		if (bucket.any { it.preferredForBeamOver(anchor) }) {
-			beamMerged++
-			return
-		}
-		val before = bucket.size
+		if (bucket.any { it.preferredForBeamOver(anchor) }) return
 		bucket.removeAll { anchor.preferredForBeamOver(it) }
-		beamMerged += before - bucket.size
 		if (bucket.size >= perKey) {
 			val worst = bucket.maxBy { it.elapsed }
-			beamMerged++
 			if (worst.elapsed <= anchor.elapsed) return
 			bucket.remove(worst)
 		}
@@ -340,3 +347,24 @@ internal class Frontier(
 		const val VERTICAL_SPEED_BUCKET = 0.15
 	}
 }
+
+internal fun momentumCredit(speed: Double, alignment: Double): Double {
+	val aligned = speed * alignment.coerceIn(-1.0, 1.0)
+	if (aligned <= 0.0) return 0.0
+	return aligned * MOMENTUM_CREDIT_TICKS_PER_BLOCK_PER_TICK
+}
+
+internal fun momentumTurnCost(speed: Double, headingErrorDegrees: Double, maxYawDegreesPerFrame: Double): Double {
+	if (maxYawDegreesPerFrame <= 0.0) return 0.0
+	val ticksToTurn = headingErrorDegrees / maxYawDegreesPerFrame
+	val committed = (speed / SPRINT_TOP_SPEED).coerceIn(0.0, 1.0)
+	return ticksToTurn * committed * TURN_COST_WEIGHT
+}
+
+private val MOMENTUM_CREDIT_TICKS_PER_BLOCK_PER_TICK = MeasuredMotion.startupLossTicks / MeasuredMotion.cruiseVelocity
+
+private val SPRINT_TOP_SPEED = CoarseMoveRates.SPRINT_BLOCKS_PER_TICK
+
+internal val MOMENTUM_CREDIT_MAX_TICKS = SPRINT_TOP_SPEED * MOMENTUM_CREDIT_TICKS_PER_BLOCK_PER_TICK
+
+private const val TURN_COST_WEIGHT = 0.6

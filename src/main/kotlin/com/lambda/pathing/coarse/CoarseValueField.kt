@@ -1,3 +1,20 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.coarse
 
 import com.lambda.pathing.actions.CoarseEdge
@@ -7,6 +24,8 @@ import com.lambda.pathing.core.Stance
 import com.lambda.pathing.core.VoxelPos
 import com.lambda.pathing.core.headingAlignment
 import com.lambda.pathing.world.CoarseVoxelView
+import com.lambda.pathing.world.streaming.WorldEventBatch
+import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap
 import kotlin.math.floor
 
 class CoarseValueField(
@@ -223,4 +242,34 @@ class CoarseValueField(
 		const val MAX_CHAINS = 4096
 		const val MAX_OPTIONS = 16384
 	}
+}
+
+class FieldLabels internal constructor(private val labels: Long2DoubleOpenHashMap) {
+	fun label(stance: Stance, speed: SpeedClass): Double = labels.get(PackedStance.pack(stance, speed))
+
+	fun maps(stance: Stance): Boolean = label(stance, SpeedClass.STOPPED).isFinite() || label(stance, SpeedClass.MOVING).isFinite()
+
+	companion object {
+		fun union(all: List<FieldLabels>): FieldLabels {
+			if (all.size == 1) return all.first()
+			val merged = Long2DoubleOpenHashMap(all.maxOf { it.labels.size })
+			merged.defaultReturnValue(all.first().labels.defaultReturnValue())
+			for (frame in all) merged.putAll(frame.labels)
+			return FieldLabels(merged)
+		}
+	}
+}
+
+class FieldEdges(private val view: CoarseVoxelView, private val moves: SimpleMoveLibrary, goals: List<Stance> = emptyList()) {
+	private val cache = CoarseEdgeCache(view.cursor(), moves, goals)
+
+	fun field(goal: Stance, labels: FieldLabels, revision: Long): CoarseValueField =
+		CoarseValueField(view, moves, goal, labels::label, ::edgesFrom) { revision }
+
+	fun invalidate(batch: WorldEventBatch) {
+		cache.invalidate(batch.changed, arrivalsOnly = false)
+		cache.invalidate(batch.arrived, arrivalsOnly = true)
+	}
+
+	private fun edgesFrom(stance: Stance): List<CoarseEdge> = cache.edgesFrom(stance)
 }

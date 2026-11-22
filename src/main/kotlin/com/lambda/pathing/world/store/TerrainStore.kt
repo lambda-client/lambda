@@ -1,6 +1,23 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.world.store
 
-import com.lambda.pathing.core.PLANNER_THREAD_PRIORITY
+import com.lambda.pathing.core.PlannerThreads
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.minecraft.block.Block
 import net.minecraft.block.BlockState
@@ -22,12 +39,8 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 class TerrainStore(val directory: Path) : AutoCloseable {
-	private val io = ScheduledThreadPoolExecutor(1) { task ->
-		Thread(task, "NeoLambda-TerrainStore").apply {
-			isDaemon = true
-			priority = PLANNER_THREAD_PRIORITY
-		}
-	}.apply { executeExistingDelayedTasksAfterShutdownPolicy = false }
+	private val io = ScheduledThreadPoolExecutor(1) { PlannerThreads.thread("NeoLambda-TerrainStore", it) }
+		.apply { executeExistingDelayedTasksAfterShutdownPolicy = false }
 	private val tiles = object : LinkedHashMap<Long, Tile>(16, 0.75f, true) {
 		override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Tile>): Boolean {
 			if (size <= CACHED_TILES) return false

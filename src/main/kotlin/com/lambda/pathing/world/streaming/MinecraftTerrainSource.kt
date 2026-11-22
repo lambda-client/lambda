@@ -1,3 +1,20 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.world.streaming
 
 import com.lambda.pathing.core.PathingChunk
@@ -216,5 +233,22 @@ internal class MinecraftTerrainSource(
 		private const val PLAYER_CLEARANCE = 0.3
 		private const val SUPPORT_PROBE = 0.2
 		private val VOID = ImmutableSnapshotSection.uniform(SnapshotBlockPhysics.AIR)
+	}
+}
+
+internal class EntityObstacles {
+	private val current = LongOpenHashSet()
+
+	@Volatile
+	var cells: LongArray = LongArray(0)
+		private set
+
+	operator fun contains(cell: Long): Boolean = current.contains(cell)
+
+	fun update(occupied: LongOpenHashSet) {
+		if (occupied == current) return
+		current.clear()
+		current.addAll(occupied)
+		cells = current.toLongArray()
 	}
 }

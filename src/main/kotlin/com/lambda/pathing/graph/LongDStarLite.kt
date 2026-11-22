@@ -1,6 +1,22 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.graph
 
-import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongArrayList
 import it.unimi.dsi.fastutil.longs.LongConsumer
 import it.unimi.dsi.fastutil.longs.LongIterable
@@ -465,15 +481,6 @@ class LongDStarLite(
 	fun label(node: Long): Double {
 		val slot = nodes.find(node)
 		return if (slot < 0) INF else min(nodes.g(slot), nodes.rhs(slot))
-	}
-
-	fun labels(include: LongPredicate): Long2DoubleOpenHashMap {
-		val labels = Long2DoubleOpenHashMap().apply { defaultReturnValue(INF) }
-		for (slot in 0 until nodes.size) {
-			val label = min(nodes.g(slot), nodes.rhs(slot))
-			if (label.isFinite() && include.test(nodes.key(slot))) labels.put(nodes.key(slot), label)
-		}
-		return labels
 	}
 
 	private fun updateVertex(node: Int) {

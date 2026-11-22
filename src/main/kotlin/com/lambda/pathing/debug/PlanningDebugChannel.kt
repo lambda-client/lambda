@@ -1,3 +1,20 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.debug
 
 import com.lambda.Lambda.LOG
@@ -138,13 +155,8 @@ object PlanningDebugChannel : SearchProbe {
 	var lastExhaustion: SearchStats? = null
 		private set
 
-	@Volatile
-	var lastExhaustionLedger: String = ""
-		private set
-
-	fun publishExhaustion(report: SearchStats, ledger: String) {
+	fun publishExhaustion(report: SearchStats) {
 		lastExhaustion = report
-		lastExhaustionLedger = ledger
 	}
 
 	override fun tree(view: SearchTreeView) {
@@ -286,7 +298,6 @@ object PlanningDebugChannel : SearchProbe {
 		isActive = false
 		coarseRoute = null
 		lastExhaustion = null
-		lastExhaustionLedger = ""
 		graph = null
 		coarse = null
 		improvements = emptyList()

@@ -1,3 +1,20 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.session
 
 import com.lambda.Lambda
@@ -9,7 +26,7 @@ import com.lambda.pathing.coarse.FieldLabels
 import com.lambda.pathing.coarse.SharedEdges
 import com.lambda.pathing.coarse.SimpleMoveLibrary
 import com.lambda.pathing.coarse.SpeedClass
-import com.lambda.pathing.core.PLANNER_THREAD_PRIORITY
+import com.lambda.pathing.core.PlannerThreads
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.debug.PlanningDebugChannel
 import com.lambda.pathing.world.streaming.PathingWorld
@@ -106,10 +123,7 @@ internal class CoarseService(
 	fun planner(leg: Int): CoarsePlanner = legs[leg].planner
 
 	fun start() {
-		Thread(::run, "NeoLambda-PathPlanner-coarse").apply {
-			isDaemon = true
-			priority = PLANNER_THREAD_PRIORITY
-		}.start()
+		PlannerThreads.thread("NeoLambda-PathPlanner-coarse", ::run).start()
 	}
 
 	override fun close() {
@@ -389,4 +403,31 @@ internal class CoarseService(
 		const val ROUTE_LABEL_BAND_BLOCKS = 48
 		const val LABEL_HEIGHT_BLOCKS = FallEdges.MAX_DEPTH + 32
 	}
+}
+
+internal class PhaseTimings {
+	private val started = System.nanoTime()
+	private val nanos = LinkedHashMap<String, Long>()
+
+	@Volatile
+	var current: String? = null
+		private set
+
+	fun <T> measure(phase: String, block: () -> T): T {
+		val begin = System.nanoTime()
+		current = phase
+		try {
+			return block()
+		} finally {
+			current = null
+			nanos.merge(phase, System.nanoTime() - begin, Long::plus)
+		}
+	}
+
+	val elapsedMillis: Long get() = (System.nanoTime() - started) / 1_000_000L
+
+	override fun toString(): String =
+		nanos.entries.joinToString(", ", postfix = "; total $elapsedMillis ms") { (phase, nanos) ->
+			"$phase ${nanos / 1_000_000L} ms"
+		}
 }

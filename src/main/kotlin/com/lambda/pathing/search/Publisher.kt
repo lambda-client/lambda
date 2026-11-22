@@ -1,3 +1,20 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.search
 
 import com.lambda.pathing.actions.TrajectoryDecision
@@ -167,7 +184,7 @@ internal class Publisher(
 		val newest = publications.newest
 		if (newest == null && !live) return false
 		if (solution.score >= finalScore) return false
-		if (newest != null && finalScore != Int.MAX_VALUE && solution.score + SWAP_FLOOR_GAIN_TICKS > tipArrival(newest.anchor)) return false
+		if (newest != null && finalScore != Int.MAX_VALUE && solution.score + Publications.SWAP_FLOOR_GAIN_TICKS > tipArrival(newest.anchor)) return false
 		if (!publications.adoptable(solution.anchor)) return false
 		if (!publications.upToDate) return false
 		val certified = certifier.certify(solution) as? MotionPlanResult.Success ?: return false
@@ -204,7 +221,7 @@ internal class Publisher(
 		if (tip.descendsFrom(candidate)) return false
 		if (executing >= 0 && candidate.elapsed < executing + searchConfig.horizonCommitFrames) return false
 		if (tipAbandoned) return true
-		return arrivalEstimate(candidate) + SWAP_FLOOR_GAIN_TICKS <= tipArrival(tip)
+		return arrivalEstimate(candidate) + Publications.SWAP_FLOOR_GAIN_TICKS <= tipArrival(tip)
 	}
 
 	private fun tipArrival(tip: ValueAnchor): Double =

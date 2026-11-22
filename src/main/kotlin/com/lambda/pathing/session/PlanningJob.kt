@@ -1,8 +1,25 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
 package com.lambda.pathing.session
 
 import com.lambda.Lambda.LOG
 import com.lambda.pathing.coarse.SpeedClass
-import com.lambda.pathing.core.PLANNER_THREAD_PRIORITY
+import com.lambda.pathing.core.PlannerThreads
 import com.lambda.pathing.debug.ImprovementDiff
 import com.lambda.pathing.debug.PlanDump
 import com.lambda.pathing.debug.PlanningDebugChannel
@@ -259,7 +276,7 @@ internal class PlanningJob(
 		onConcluded = {
 			record(it)
 			LOG.info("Trajectory search {} -> {}: {} {}", start, preparation.finalGoal, it, follower.ledger)
-			PlanningDebugChannel.publishExhaustion(it, follower.ledger)
+			PlanningDebugChannel.publishExhaustion(it)
 		},
 		legs = follower,
 		parallelism = preparation.plannerThreads,
@@ -314,18 +331,54 @@ internal class PlanningJob(
 
 		const val IMPROVER_PATIENCE_MILLIS = 600_000L
 
-		val PLANNER: ExecutorService = Executors.newSingleThreadExecutor { task ->
-			Thread(task, "NeoLambda-PathPlanner").apply {
-				isDaemon = true
-				priority = PLANNER_THREAD_PRIORITY
-			}
-		}
+		val PLANNER: ExecutorService = Executors.newSingleThreadExecutor { PlannerThreads.thread("NeoLambda-PathPlanner", it) }
 
-		val DUMPS: ExecutorService = Executors.newSingleThreadExecutor { task ->
-			Thread(task, "NeoLambda-PlanDumps").apply {
-				isDaemon = true
-				priority = PLANNER_THREAD_PRIORITY
-			}
-		}
+		val DUMPS: ExecutorService = Executors.newSingleThreadExecutor { PlannerThreads.thread("NeoLambda-PlanDumps", it) }
+	}
+}
+
+internal class PlanningSession(@Volatile private var attached: Boolean = true) : ExecutionFeedback {
+	@Volatile
+	var isCancelled = false
+		private set
+
+	var launchRevision: Long = -1L
+
+	var job: PlanningJob? = null
+
+	@Volatile
+	private var executionFrame: Int? = null
+
+	@Volatile
+	private var adopted: Long = 0L
+
+	@Volatile
+	private var refused: Long = 0L
+
+	fun attach() {
+		attached = true
+	}
+
+	fun updateExecutionFrame(frame: Int?) {
+		executionFrame = frame
+	}
+
+	fun adopt(frame: Int, sequence: Long) {
+		executionFrame = frame
+		adopted = sequence
+	}
+
+	fun refuse(sequence: Long) {
+		refused = maxOf(refused, sequence)
+	}
+
+	override fun cursorFrame(): Int? = if (attached) executionFrame else null
+
+	override fun adoptedSequence(): Long = if (attached) adopted else Long.MAX_VALUE
+
+	override fun refusedSequence(): Long = if (attached) refused else 0L
+
+	fun cancel() {
+		isCancelled = true
 	}
 }
