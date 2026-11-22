@@ -2,12 +2,14 @@ package com.lambda.pathing.search
 
 import com.lambda.pathing.core.PLANNER_THREAD_PRIORITY
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
 
 internal class RolloutCrew(workers: Int, private val rollouts: AnchorRollout) {
 	class Round(val batch: List<AnchorRollout.PreparedRollout>) {
 		val next = AtomicInteger()
 		val unfinished = AtomicInteger(batch.size)
+		val failure = AtomicReference<Throwable?>()
 	}
 
 	@Volatile
@@ -36,6 +38,7 @@ internal class RolloutCrew(workers: Int, private val rollouts: AnchorRollout) {
 	fun finish(current: Round) {
 		claim(current)
 		while (current.unfinished.get() > 0) Thread.onSpinWait()
+		current.failure.get()?.let { throw it }
 	}
 
 	fun close() {
@@ -68,6 +71,8 @@ internal class RolloutCrew(workers: Int, private val rollouts: AnchorRollout) {
 			if (index >= current.batch.size) return
 			try {
 				rollouts.execute(current.batch[index])
+			} catch (failure: Throwable) {
+				current.failure.compareAndSet(null, failure)
 			} finally {
 				current.unfinished.decrementAndGet()
 			}

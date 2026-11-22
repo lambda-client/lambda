@@ -24,12 +24,15 @@ import com.lambda.pathing.world.store.TerrainStores
 import com.lambda.pathing.world.streaming.PathingWorld
 import com.lambda.util.player.MovementUtils.update
 import com.lambda.util.world.ChunkPacketLoadContext
+import net.minecraft.client.network.ClientPlayerEntity
 
 object PathingManager : Manager<PathingRequest>(0) {
 
 	private var session: PathingSession? = null
 
 	private var leaseHolder: PathingSession? = null
+
+	private var body: ClientPlayerEntity? = null
 
 	@Volatile
 	var renderConfig: PathingRenderConfig = AutomationConfig.DEFAULT.pathingRenderConfig
@@ -55,11 +58,26 @@ object PathingManager : Manager<PathingRequest>(0) {
 	}
 
 	private fun takeParked(): PlanningJourney? {
-		val journey = parked ?: return null
-		parked = null
-		if (System.currentTimeMillis() - parkedAt <= PARKED_JOURNEY_MILLIS) return journey
+		expireParked()
+		return parked.also { parked = null }
+	}
+
+	private fun expireParked() {
+		val journey = parked ?: return
+		if (System.currentTimeMillis() - parkedAt <= PARKED_JOURNEY_MILLIS) return
 		journey.cancel()
-		return null
+		parked = null
+	}
+
+	private fun SafeContext.followBody() {
+		val previous = body
+		if (previous === player) return
+		body = player
+		if (previous == null) return
+		parked?.cancel()
+		parked = null
+		session?.takeIf { it.active }?.let { with(it) { fail("the player respawned or changed dimension") } }
+		waypointRoute.drop()
 	}
 
 	fun SafeContext.retarget(request: PathingRequest, goal: Stance): Boolean {
@@ -99,6 +117,7 @@ object PathingManager : Manager<PathingRequest>(0) {
 		waypointRoute.drop()
 		session?.release()
 		session = null
+		releaseLeases()
 		PlanningDebugChannel.reset()
 	}
 
@@ -139,6 +158,7 @@ object PathingManager : Manager<PathingRequest>(0) {
 		RotationManager.holdVanillaOverridesWhile { session?.steersRotation == true }
 		listenUnsafe<ConnectionEvent.Disconnect> {
 			clear()
+			body = null
 			TerrainStores.close()
 		}
 		listenUnsafe<WorldEvent.BlockUpdate.Client> { event ->
@@ -167,6 +187,8 @@ object PathingManager : Manager<PathingRequest>(0) {
 			waypointRoute.onChunkUnloaded(pos.x, pos.z, sections)
 		}
 		listen<TickEvent.Pre> {
+			followBody()
+			expireParked()
 			val walk = session
 			updateLeases(walk)
 			if (walk != null) with(walk) { tick() }
@@ -192,15 +214,18 @@ object PathingManager : Manager<PathingRequest>(0) {
 
 	private fun updateLeases(walk: PathingSession?) {
 		val steering = walk?.takeIf { it.steersRotation }
-		leaseHolder?.takeIf { it !== steering }?.let { held ->
-			RotationManager.release(held)
-			InteractManager.release(held)
-			leaseHolder = null
-		}
+		if (leaseHolder !== steering) releaseLeases()
 		if (steering == null) return
 		leaseHolder = steering
 		RotationManager.lease(steering)
 		if (steering.request.pathingConfig.openDoors) InteractManager.lease(steering) else InteractManager.release(steering)
+	}
+
+	private fun releaseLeases() {
+		val held = leaseHolder ?: return
+		RotationManager.release(held)
+		InteractManager.release(held)
+		leaseHolder = null
 	}
 
 	private const val PARKED_JOURNEY_MILLIS = 30_000L

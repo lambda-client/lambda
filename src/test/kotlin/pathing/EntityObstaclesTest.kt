@@ -1,8 +1,12 @@
 package pathing
 
 import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.pathing.actions.CoarseEdge
+import com.lambda.pathing.actions.MotionTemplateId
 import com.lambda.pathing.actions.SimpleMoveOptions
 import com.lambda.pathing.coarse.CoarsePlanner
+import com.lambda.pathing.coarse.CoarseRoutePlan
+import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.session.PathPlanResult
@@ -47,6 +51,17 @@ class EntityObstaclesTest {
 		val published = obstacles.cells
 		obstacles.update(LongOpenHashSet(longArrayOf(BlockPos.asLong(4, 64, 0))))
 		assertSame(published, obstacles.cells, "consumers detect obstacle changes by identity")
+	}
+
+	@Test
+	fun `a route that jumps over a mob's cell still passes the mob`() {
+		val nodes = listOf(Stance(0, 100, 2), Stance(0, 100, 3), Stance(0, 100, 7), Stance(0, 100, 8))
+		val movements = listOf(MovementId.WALK, MovementId.JUMP, MovementId.WALK)
+		val edges = nodes.zipWithNext().mapIndexed { index, (from, to) -> CoarseEdge(MotionTemplateId(index), from, to, movements[index], 1.0, emptySet()) }
+		val route = CoarseRoutePlan(0L, nodes, edges, 3.0, emptySet())
+		assertTrue(route.passes(longArrayOf(BlockPos.asLong(0, 100, 4), BlockPos.asLong(0, 101, 4))), "the jump from z=3 to z=7 flies through the mob at z=4")
+		assertFalse(route.passes(longArrayOf(BlockPos.asLong(5, 100, 4))), "a mob five blocks aside is not on the route")
+		assertFalse(route.passes(LongArray(0)), "no mobs, nothing to pass")
 	}
 
 	@Test

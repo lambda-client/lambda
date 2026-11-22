@@ -135,7 +135,7 @@ internal class WaterShafts(
 	companion object {
 		fun readers(changed: CellBox): CellBox = changed.grown(-1, 1, -MAX_DEPTH - 1, MAX_DEPTH + 1, -1, 1)
 
-		private val TEMPLATE = MotionTemplateId(Int.MAX_VALUE - 1)
+		private val TEMPLATE = MotionTemplateId(Int.MAX_VALUE - 2)
 
 		private const val MAX_DEPTH = DiveMovement.AIR_REACH_BLOCKS + 1
 

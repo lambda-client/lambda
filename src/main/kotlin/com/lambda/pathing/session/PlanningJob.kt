@@ -177,6 +177,7 @@ internal class PlanningJob(
 			var minFrame = 0
 			if (performing) {
 				val runningSequence = execution.adoptedSequence().toInt()
+				versions.keys.removeIf { it < runningSequence }
 				val running = versions[runningSequence]
 				if (running != null && best.publicationSequence > runningSequence) {
 					if (execution.refusedSequence() >= best.publicationSequence) {
@@ -233,8 +234,7 @@ internal class PlanningJob(
 		legTouches = certified.legTouches,
 	)
 
-	private fun mobsOnRoute(follower: CoarseFollower): Boolean =
-		follower.route.nodes.any { snapshot.entityAt(it.x, it.y, it.z) || snapshot.entityAt(it.x, it.y + 1, it.z) }
+	private fun mobsOnRoute(follower: CoarseFollower): Boolean = follower.route.passes(world.obstacleCells)
 
 	private fun noRoute(): PathPlanResult {
 		val reason = coarse.failure(leg, start) ?: "no coarse route to the goal"
