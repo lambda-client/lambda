@@ -22,8 +22,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
 
-internal class RolloutCrew(workers: Int, private val rollouts: AnchorRollout) {
-	class Round(val batch: List<AnchorRollout.PreparedRollout>) {
+internal class RolloutCrew(workers: Int) : AutoCloseable {
+	class Round(val batch: List<AnchorRollout.PreparedRollout>, val rollouts: AnchorRollout) {
 		val next = AtomicInteger()
 		val unfinished = AtomicInteger(batch.size)
 		val failure = AtomicReference<Throwable?>()
@@ -39,10 +39,10 @@ internal class RolloutCrew(workers: Int, private val rollouts: AnchorRollout) {
 		PlannerThreads.thread("PathPlanner-rollout-$index") { work(adaptive = index >= HOT_WORKERS) }.apply { start() }
 	}
 
-	fun run(batch: List<AnchorRollout.PreparedRollout>) = finish(start(batch))
+	fun run(batch: List<AnchorRollout.PreparedRollout>, rollouts: AnchorRollout) = finish(start(batch, rollouts))
 
-	fun start(batch: List<AnchorRollout.PreparedRollout>): Round {
-		val current = Round(batch)
+	fun start(batch: List<AnchorRollout.PreparedRollout>, rollouts: AnchorRollout): Round {
+		val current = Round(batch, rollouts)
 		round = current
 		threads.forEach(LockSupport::unpark)
 		return current
@@ -54,7 +54,7 @@ internal class RolloutCrew(workers: Int, private val rollouts: AnchorRollout) {
 		current.failure.get()?.let { throw it }
 	}
 
-	fun close() {
+	override fun close() {
 		closed = true
 		threads.forEach(LockSupport::unpark)
 	}
@@ -83,7 +83,7 @@ internal class RolloutCrew(workers: Int, private val rollouts: AnchorRollout) {
 			val index = current.next.getAndIncrement()
 			if (index >= current.batch.size) return
 			try {
-				rollouts.execute(current.batch[index])
+				current.rollouts.execute(current.batch[index])
 			} catch (failure: Throwable) {
 				current.failure.compareAndSet(null, failure)
 			} finally {

@@ -76,6 +76,14 @@ internal val GroundMovementTests = suite("walk") {
 		walk(Stance(0, 104, 6), within = 200).expectMovement(MovementId.CLIMB)
 	}
 
+	scenario("ladder-climb-through-open-trapdoor") {
+		arena.fill(-2, 100, 4, 2, 103, 8, "stone")
+		arena.fill(0, 100, 3, 0, 102, 3, "ladder[facing=north]")
+		arena.set(0, 103, 3, "oak_trapdoor[facing=north,half=bottom,open=true]")
+		standOnDeck()
+		walk(Stance(0, 104, 6), within = 200).expectMovement(MovementId.CLIMB)
+	}
+
 	scenario("slime-floor") {
 		arena.fill(-2, 99, 3, 2, 99, 8, "slime_block")
 		arena.fill(-2, 100, 6, 2, 100, 8, "white_carpet")

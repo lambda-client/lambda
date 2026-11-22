@@ -101,6 +101,14 @@ internal val PhysicsFidelityTests = suite("physics") {
 		)
 	}
 
+	scenario("ladder-through-open-trapdoor") {
+		arena.fill(0, 100, 2, 0, 103, 2, "stone")
+		arena.fill(0, 100, 1, 0, 102, 1, "ladder[facing=north]")
+		arena.set(0, 103, 1, "oak_trapdoor[facing=north,half=bottom,open=true]")
+		val states = replayFromDeck(List(45) { forward(rotation = SOUTH) }, x = 0.5, z = 0.5)
+		expect(states.last().onGround && states.last().position.y >= 104.0) { "the body never climbed out through the trapdoor" }
+	}
+
 	scenario("water-walk-in") {
 		buildPool()
 		val states = replayFromDeck(List(30) { forward(rotation = SOUTH) })

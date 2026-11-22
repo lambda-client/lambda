@@ -115,7 +115,7 @@ internal class Expansion(
 
 	private fun expand(batch: List<AnchorRollout.PreparedRollout>) {
 		if (batch.size > 1 && crew != null) {
-			val round = crew.start(batch)
+			val round = crew.start(batch, rollouts)
 			val next = selectBatch()
 			if (next == null) finishing = true else ahead = next
 			crew.finish(round)

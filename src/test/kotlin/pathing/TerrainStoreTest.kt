@@ -68,6 +68,25 @@ class TerrainStoreTest {
 		for (y in 0..15) for (z in 0..15) for (x in 0..15) assertEquals(container.get(x, y, z), loaded.get(x, y, z), "state at ($x, $y, $z)")
 	}
 
+	@Test
+	fun `an unreadable tile is set aside and recording continues`() {
+		val directory = Files.createTempDirectory("terrain-store")
+		TerrainStore(directory).apply {
+			record(SECTION, section(Blocks.STONE.defaultState), T0)
+			reference(T0 + 10)
+			close()
+		}
+		val tile = Files.list(directory).use { it.toList().single() }
+		Files.writeString(tile, "not a tile")
+		TerrainStore(directory).apply {
+			record(SECTION, section(Blocks.DIRT.defaultState), T0 + 20)
+			reference(T0 + 30)
+			close()
+		}
+		assertEquals(Blocks.DIRT.defaultState, stateAt(directory, T0 + 30))
+		assertTrue(Files.exists(tile.resolveSibling("${tile.fileName}.corrupt")), "the unreadable file is kept beside the new tile")
+	}
+
 	private fun stateAt(directory: Path, at: Long): BlockState? = TerrainStore.load(directory, longArrayOf(SECTION), at)[SECTION]?.get(0, 0, 0)
 
 	private fun section(fill: BlockState): PalettedContainer<BlockState> {

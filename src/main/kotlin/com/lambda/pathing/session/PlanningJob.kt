@@ -175,12 +175,14 @@ internal class PlanningJob(
 		return improve(path, legs, preparation.startedMillis, live = true)
 	}
 
-	private fun improve(spine: PublishedPath, legs: List<PlanLeg>, began: Long, live: Boolean): PathPlanResult {
-		val label = if (live) "Live improver" else "Rehearsal improver"
-		val refiner = PlanRefiner(
+	private fun improve(spine: PublishedPath, legs: List<PlanLeg>, began: Long, live: Boolean): PathPlanResult =
+		PlanRefiner(
 			journey.planner(leg).moves.catalog, legs, preparation.initial, preparation.profile, snapshot, preparation.seedConfig,
 			preparation.plannerThreads, cancelled,
-		)
+		).use { refiner -> improve(refiner, spine, legs, began, live) }
+
+	private fun improve(refiner: PlanRefiner, spine: PublishedPath, legs: List<PlanLeg>, began: Long, live: Boolean): PathPlanResult {
+		val label = if (live) "Live improver" else "Rehearsal improver"
 		var plan = PlanRefiner.Plan(spine.plan.segments, spine.legTouches)
 		var best = spine
 		val versions = HashMap<Int, Pair<PlanRefiner.Plan, PublishedPath>>()

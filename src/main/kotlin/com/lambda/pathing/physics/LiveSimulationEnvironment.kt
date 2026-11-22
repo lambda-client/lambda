@@ -20,7 +20,6 @@ package com.lambda.pathing.physics
 import com.lambda.util.BlockUtils.isFenceLike
 import net.minecraft.block.Blocks
 import net.minecraft.client.network.ClientPlayerEntity
-import net.minecraft.registry.tag.BlockTags
 import net.minecraft.registry.tag.FluidTags
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Box
@@ -70,8 +69,7 @@ class LiveSimulationEnvironment(
 
 	override fun isFenceLike(pos: BlockPos): Boolean = world.getBlockState(pos).isFenceLike()
 
-	override fun isClimbable(pos: BlockPos): Boolean =
-		world.getBlockState(pos).isIn(BlockTags.CLIMBABLE)
+	override fun isClimbable(pos: BlockPos): Boolean = world.getBlockState(pos).climbable(world, pos)
 
 	override fun bounceFactor(pos: BlockPos): Double = world.getBlockState(pos).bounceFactor()
 

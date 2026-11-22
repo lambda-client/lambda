@@ -17,6 +17,7 @@
 
 package com.lambda.pathing.world.store
 
+import com.lambda.Lambda
 import com.lambda.pathing.core.PlannerThreads
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.minecraft.block.Block
@@ -37,6 +38,9 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import org.apache.logging.log4j.LogManager
+
+private val LOG = LogManager.getLogger(Lambda.SYMBOL)
 
 class TerrainStore(val directory: Path) : AutoCloseable {
 	private val io = ScheduledThreadPoolExecutor(1) { PlannerThreads.thread("NeoLambda-TerrainStore", it) }
@@ -74,7 +78,7 @@ class TerrainStore(val directory: Path) : AutoCloseable {
 
 	private fun store(sectionKey: Long, states: PalettedContainer<BlockState>, at: Long) {
 		val key = tileKey(sectionKey)
-		val tile = tiles.getOrPut(key) { read(file(directory, key)) }
+		val tile = tiles.getOrPut(key) { open(file(directory, key)) }
 		if (!tile.record(sectionKey, encode(states), at, referencedAt) || flushScheduled) return
 		flushScheduled = true
 		io.schedule(::flush, FLUSH_DELAY_SECONDS, TimeUnit.SECONDS)
@@ -176,6 +180,14 @@ class TerrainStore(val directory: Path) : AutoCloseable {
 
 		private fun encode(states: PalettedContainer<BlockState>): NbtCompound =
 			CODEC.encodeStart(NbtOps.INSTANCE, states).getOrThrow() as NbtCompound
+
+		private fun open(path: Path): Tile = try {
+			read(path)
+		} catch (failure: Exception) {
+			LOG.warn("Terrain tile {} is unreadable and was set aside", path, failure)
+			Files.move(path, path.resolveSibling("${path.fileName}.corrupt"), StandardCopyOption.REPLACE_EXISTING)
+			Tile(Long2ObjectOpenHashMap())
+		}
 
 		private fun read(path: Path): Tile {
 			val sections = Long2ObjectOpenHashMap<MutableList<Version>>()

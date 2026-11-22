@@ -35,7 +35,13 @@ internal class PlanRefiner(
 	private val parallelism: Int,
 	private val cancelled: () -> Boolean,
 	private val probe: SearchProbe = SearchProbe.NONE,
-) {
+) : AutoCloseable {
+	private val crew = if (parallelism > 1) RolloutCrew(parallelism - 1) else null
+
+	override fun close() {
+		crew?.close()
+	}
+
 	class Plan(val segments: List<PlanSegment>, val touches: List<LegTouch>) {
 		val frames: Int get() = segments.lastOrNull()?.endFrame ?: 0
 	}
@@ -94,6 +100,7 @@ internal class PlanRefiner(
 			probe = probe,
 			legs = FixedLegs(legs, leg, field),
 			spine = Spine(steps, legs),
+			sharedCrew = crew,
 		)
 		val raw = loop.run()
 		val result = raw as? MotionPlanResult.Success ?: return outcome("search ${raw::class.simpleName}${plantFailure?.let { ", plant $it" } ?: ""}")

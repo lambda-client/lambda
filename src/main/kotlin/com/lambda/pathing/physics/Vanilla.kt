@@ -21,9 +21,14 @@ import net.minecraft.block.BedBlock
 import net.minecraft.block.BlockState
 import net.minecraft.block.Blocks
 import net.minecraft.block.BubbleColumnBlock
+import net.minecraft.block.LadderBlock
 import net.minecraft.block.PointedDripstoneBlock
+import net.minecraft.block.TrapdoorBlock
 import net.minecraft.block.enums.Thickness
+import net.minecraft.registry.tag.BlockTags
+import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Direction
+import net.minecraft.world.BlockView
 
 object Vanilla {
 	const val TICKS_PER_SECOND = 20
@@ -164,6 +169,11 @@ object Vanilla {
 
 	const val HONEY_DRAG = 0.98F
 }
+
+internal fun BlockState.climbable(world: BlockView, pos: BlockPos): Boolean = isIn(BlockTags.CLIMBABLE) || isLadderHatch() &&
+	world.getBlockState(pos.down()).let { below -> below.isOf(Blocks.LADDER) && below.get(LadderBlock.FACING) == get(TrapdoorBlock.FACING) }
+
+internal fun BlockState.isLadderHatch(): Boolean = block is TrapdoorBlock && get(TrapdoorBlock.OPEN)
 
 internal fun BlockState.bounceFactor(): Double = when {
 	isOf(Blocks.SLIME_BLOCK) -> Vanilla.SLIME_BOUNCE_FACTOR

@@ -19,6 +19,7 @@ package com.lambda.pathing.world.snapshot
 
 import com.lambda.pathing.physics.WaterPhysics
 import com.lambda.pathing.physics.bubbles
+import com.lambda.pathing.physics.isLadderHatch
 import net.minecraft.block.BlockState
 import net.minecraft.block.ShapeContext
 import net.minecraft.registry.tag.FluidTags
@@ -54,7 +55,8 @@ class BlockPhysicsTable private constructor(val hazards: HazardRules) {
 
 	private fun create(state: BlockState): Entry {
 		val sample = capture(state, EmptyBlockView.INSTANCE, BlockPos.ORIGIN)
-		val shaped = state.block.hasDynamicBounds() || state.hasModelOffset() && sample.collides || hazards.openDoors && BlockPhysicsCapture.toggles(state)
+		val shaped = state.block.hasDynamicBounds() || state.hasModelOffset() && sample.collides || state.isLadderHatch() ||
+			hazards.openDoors && BlockPhysicsCapture.toggles(state)
 		val water = state.fluidState.isIn(FluidTags.WATER)
 		return Entry(if (shaped || water) null else intern(sample), flagsOf(sample), water && !shaped)
 	}

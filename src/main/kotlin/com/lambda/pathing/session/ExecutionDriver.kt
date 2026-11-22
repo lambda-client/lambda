@@ -197,7 +197,8 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 		}
 		walk.tickInput = if (player.isTouchingWater) TREAD_WATER_INPUT else ALIGNMENT_INPUT
 		walk.launcher.current?.updateExecutionFrame(replay.cursor.nextFrame)
-		walk.face(path.plan.frames.last().state.rotation.yaw)
+		val terminal = path.plan.frames.last().state
+		walk.face(terminal.rotation.yaw, terminal.rotation.pitch.takeIf { terminal.touchingWater || path.plan.usesBlocks })
 		walk.state = State.Executing(replay.cursor.nextFrame, path.plan.tape.frameCount, walk.leg)
 
 		if (walk.launcher.current == null) {

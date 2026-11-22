@@ -25,6 +25,7 @@ import com.lambda.pathing.physics.Vanilla
 import com.lambda.pathing.physics.WaterPhysics
 import com.lambda.pathing.physics.bounceFactor
 import com.lambda.pathing.physics.bubbles
+import com.lambda.pathing.physics.climbable
 import com.lambda.pathing.physics.fallRule
 import com.lambda.pathing.world.CoarseVoxel
 import com.lambda.pathing.world.CollisionClass
@@ -117,7 +118,7 @@ object BlockPhysicsCapture {
 		val slime = state.isOf(Blocks.SLIME_BLOCK)
 		val coarseVoxel = when {
 			unsupported != null -> CoarseVoxel.UNKNOWN
-			state.isIn(BlockTags.CLIMBABLE) -> CoarseVoxel.CLIMBABLE
+			state.climbable(world, pos) -> CoarseVoxel.CLIMBABLE
 			state.bubbles() == BubbleColumn.DRAG -> CoarseVoxel.HAZARD
 			!state.fluidState.isEmpty && shape.isEmpty -> CoarseVoxel.WATER
 			else -> coarseVoxelOf(shape, bouncy = slime, velocityMultiplier = state.block.velocityMultiplier.toDouble())

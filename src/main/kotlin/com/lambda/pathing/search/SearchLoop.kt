@@ -48,6 +48,7 @@ internal class SearchLoop(
 	private val legs: LegSource? = null,
 	spine: Spine? = null,
 	private val rootEdits: List<CellEdit> = emptyList(),
+	sharedCrew: RolloutCrew? = null,
 ) {
 	private val parallelism = parallelism.coerceAtLeast(1)
 	private val live = world != null
@@ -63,7 +64,8 @@ internal class SearchLoop(
 	private val routePoints = RoutePoints(environment)
 	private val visits = VisitIndex { frontier.root }
 	private val rollouts = AnchorRollout(catalog, field, config, environment, profile, route, attempts, probe, routePoints, visits) { config.touchArrival || legs?.hasNext() == true }
-	private val crew = if (parallelism > 1) RolloutCrew(parallelism - 1, rollouts) else null
+	private val ownsCrew = sharedCrew == null
+	private val crew = sharedCrew ?: if (parallelism > 1) RolloutCrew(parallelism - 1) else null
 	private val certifier = Certifier(initialState, profile, environment, cancelled, route, attempts, publications)
 	private val finisher = Finisher(field, environment, config, RolloutGate(profile, environment, config, route), attempts, route, routePoints)
 	private val publisher = Publisher(searchConfig, field, frontier, clock, publications, onPublish, budget, incumbent, finisher, certifier, probe, live)
@@ -90,7 +92,7 @@ internal class SearchLoop(
 	fun run(): MotionPlanResult = try {
 		search()
 	} finally {
-		crew?.close()
+		if (ownsCrew) crew?.close()
 	}
 
 	private fun search(): MotionPlanResult {
@@ -124,7 +126,7 @@ internal class SearchLoop(
 			if (cancelled()) return
 			val batch = layer.flatMap { anchor -> actions.explorations(anchor).mapNotNull { rollouts.prepare(anchor, it) } }
 			if (batch.isEmpty()) return
-			if (batch.size > 1 && crew != null) crew.run(batch) else batch.forEach { rollouts.execute(it) }
+			if (batch.size > 1 && crew != null) crew.run(batch, rollouts) else batch.forEach { rollouts.execute(it) }
 			val landed = ArrayList<ValueAnchor>()
 			for (prepared in batch) {
 				val outcome = expansion.apply(prepared.anchor, prepared.action, rollouts.complete(prepared))

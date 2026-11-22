@@ -26,6 +26,7 @@ import java.nio.file.Path
 object TerrainStores {
 	private var open: TerrainStore? = null
 
+	@Synchronized
 	fun of(world: World): TerrainStore {
 		val directory = directoryOf(world)
 		open?.takeIf { it.directory == directory }?.let { return it }
@@ -38,10 +39,12 @@ object TerrainStores {
 		return FolderRegistry.cache.resolve("terrain").resolve(worldName()).resolve(dimension.namespace).resolve(dimension.path)
 	}
 
+	@Synchronized
 	fun sync(directory: Path) {
 		open?.takeIf { it.directory == directory }?.sync()
 	}
 
+	@Synchronized
 	fun close() {
 		open?.close()
 		open = null
