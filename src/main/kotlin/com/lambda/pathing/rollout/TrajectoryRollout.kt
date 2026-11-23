@@ -17,8 +17,8 @@
 
 package com.lambda.pathing.rollout
 
-import com.lambda.pathing.actions.ControlProgram
 import com.lambda.pathing.core.PathingSection
+import com.lambda.pathing.movement.ControlProgram
 import com.lambda.pathing.physics.MovementSimulationInput
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.physics.MovementSimulator

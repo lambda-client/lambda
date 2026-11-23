@@ -19,6 +19,7 @@ package com.lambda.pathing.session
 
 import com.lambda.Lambda.LOG
 import com.lambda.context.SafeContext
+import com.lambda.pathing.planning.PlanningJob
 import com.lambda.pathing.world.streaming.PathingWorld
 
 internal class SessionHeartbeat {

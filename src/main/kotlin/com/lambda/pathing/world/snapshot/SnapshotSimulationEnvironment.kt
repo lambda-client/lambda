@@ -17,29 +17,21 @@
 
 package com.lambda.pathing.world.snapshot
 
-import com.lambda.pathing.core.CellBox
-import com.lambda.pathing.core.Stance
 import com.lambda.pathing.core.VoxelPos
 import com.lambda.pathing.physics.FallRule
-import com.lambda.pathing.physics.SimulationEnvironment
 import com.lambda.pathing.physics.SimulationSnapshotOutOfBoundsException
 import com.lambda.pathing.physics.SnapshotSectionUnavailableException
 import com.lambda.pathing.physics.UnsupportedBlockPhysicsException
 import com.lambda.pathing.physics.UnsupportedPhysics
 import com.lambda.pathing.physics.UnsupportedPhysicsKind
 import com.lambda.pathing.physics.Vanilla
-import com.lambda.pathing.physics.VanillaBlockCollisionResolver
 import com.lambda.pathing.physics.WaterPhysics
+import com.lambda.pathing.physics.collision.VanillaBlockCollisionResolver
 import com.lambda.pathing.physics.collisionCandidateRange
 import com.lambda.pathing.physics.forEachCollisionCandidate
-import com.lambda.pathing.world.CellClass
-import com.lambda.pathing.world.CoarseVoxel
-import com.lambda.pathing.world.CoarseVoxelView
-import com.lambda.pathing.world.CollisionClass
 import com.lambda.pathing.world.Medium
-import com.lambda.pathing.world.RememberedTerrain
-import com.lambda.pathing.world.SECTION_CELL_COUNT
-import com.lambda.pathing.world.TerrainJournal
+import com.lambda.pathing.world.block.BlockPhysicsTable
+import com.lambda.pathing.world.block.SnapshotBlockPhysics
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongArrayList
@@ -56,20 +48,18 @@ import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
 class SnapshotSimulationEnvironment internal constructor(
-	val bounds: SimulationSnapshotBounds,
-	private val storeRef: StoreRef,
-	private val defaultBlock: SnapshotBlockPhysics?,
+	bounds: SimulationSnapshotBounds,
+	storeRef: StoreRef,
+	defaultBlock: SnapshotBlockPhysics?,
 	private val onExactMiss: ((Long) -> Unit)? = null,
 	private val onRead: ((BlockPos) -> Unit)? = null,
 	private val entityRef: EntityCellsRef = EntityCellsRef(),
-) : EditableEnvironment, CoarseVoxelView {
+) : SectionVoxelView(bounds, storeRef, defaultBlock), EditableEnvironment {
 	internal constructor(
 		bounds: SimulationSnapshotBounds,
 		sections: Map<Long, ImmutableSnapshotSection>,
 		defaultBlock: SnapshotBlockPhysics?,
 	) : this(bounds, StoreRef(SectionStore.of(sections)), defaultBlock)
-
-	internal class StoreRef(@Volatile var source: SectionSource)
 
 	internal class EntityCellsRef(@Volatile var cells: LongOpenHashSet = LongOpenHashSet())
 
@@ -84,7 +74,7 @@ class SnapshotSimulationEnvironment internal constructor(
 
 	override fun readBlock(x: Int, y: Int, z: Int): SnapshotBlockPhysics? {
 		onRead?.invoke(BlockPos(x, y, z))
-		return installedBlock(x, y, z)
+		return block(x, y, z)
 	}
 
 	override fun edited(edits: Collection<CellEdit>): SnapshotSimulationEnvironment {
@@ -93,17 +83,13 @@ class SnapshotSimulationEnvironment internal constructor(
 		val patches = Long2ObjectOpenHashMap<ImmutableSnapshotSection>()
 		for (edit in edits) {
 			val key = ChunkSectionPos.asLong(edit.x shr 4, edit.y shr 4, edit.z shr 4)
-			val section = patches[key] ?: base[key] ?: continue
+			val section = patches[key] ?: base[key] ?: defaultBlock?.let(ImmutableSnapshotSection::uniform) ?: continue
 			patches[key] = section.with(edit.x, edit.y, edit.z, edit.physics)
 		}
 		return SnapshotSimulationEnvironment(bounds, StoreRef(EditedSections(base, patches)), defaultBlock, onExactMiss, onRead, entityRef)
 	}
 
-	private val store: SectionSource get() = storeRef.source
-
-	internal fun section(key: Long): ImmutableSnapshotSection? = store[key]
-
-	internal fun installedBlock(x: Int, y: Int, z: Int): SnapshotBlockPhysics? = blockIn(x, y, z) { store[it] }
+	override fun sectionAt(key: Long): ImmutableSnapshotSection? = store[key]
 
 	internal fun install(key: Long, section: ImmutableSnapshotSection) = synchronized(storeRef) {
 		storeRef.source = (storeRef.source as SectionStore).with(key, section)
@@ -133,63 +119,12 @@ class SnapshotSimulationEnvironment internal constructor(
 		}
 	}
 
-	override val simulableStanceY: IntRange = bounds.simulableStanceY
-
 	override val revision: Any get() = store.revision
 
-	override val journal: TerrainJournal? get() = store.journal
-
-	override val mayBounce: Boolean get() = store.mayBounce
-
-	override fun mayBounceWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		store.bouncyWithin(minX, minY, minZ, maxX, maxY, maxZ)
-
-	override fun maySoftLandWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		store.softWithin(minX, minY, minZ, maxX, maxY, maxZ)
-
-	override val maySoftLand: Boolean get() = store.maySoftLand
-
-	override fun cursor(): CoarseVoxelView = SectionCursor(this) { store[it] }
-
 	internal fun remembering(remembered: (Long) -> ImmutableSnapshotSection?, loaded: (Int, Int) -> Boolean): RememberingView =
-		RememberingView(remembered, loaded)
-
-	override fun classifySection(sectionX: Int, sectionY: Int, sectionZ: Int, planes: Array<LongArray>) {
-		if (!classifySectionIn(sectionX, sectionY, sectionZ, planes) { store[it] }) {
-			super.classifySection(sectionX, sectionY, sectionZ, planes)
-		}
-	}
-
-	private inline fun classifySectionIn(
-		sectionX: Int,
-		sectionY: Int,
-		sectionZ: Int,
-		planes: Array<LongArray>,
-		sectionAt: (Long) -> ImmutableSnapshotSection?,
-	): Boolean {
-		val minX = sectionX shl 4
-		val minY = sectionY shl 4
-		val minZ = sectionZ shl 4
-		if (!bounds.contains(minX, minY, minZ) || !bounds.contains(minX + 15, minY + 15, minZ + 15)) return false
-		val section = sectionAt(ChunkSectionPos.asLong(sectionX, sectionY, sectionZ))
-		if (section != null) section.classify(planes)
-		else (defaultBlock?.cellClass ?: CellClass.SPECIAL).fill(planes)
-		return true
-	}
-
-	override fun isKnown(x: Int, y: Int, z: Int): Boolean = isKnownIn(x, y, z, store::isKnown)
-
-	override fun isUnknown(x: Int, y: Int, z: Int): Boolean = isUnknownIn(x, y, z, store::isKnown)
+		RememberingView(this, remembered, loaded)
 
 	override fun forEachKnownSection(action: (Long) -> Unit) = store.forEachKnownKey(action)
-
-	override fun voxel(x: Int, y: Int, z: Int): CoarseVoxel = voxelIn(x, y, z) { store[it] }
-
-	override fun collisionShape(x: Int, y: Int, z: Int): VoxelShape = collisionShapeIn(x, y, z) { store[it] }
-
-	override fun collisionBoxes(x: Int, y: Int, z: Int): DoubleArray = collisionBoxesIn(x, y, z) { store[it] }
-
-	override fun collisionClass(x: Int, y: Int, z: Int): CollisionClass = collisionClassIn(x, y, z) { store[it] }
 
 	override fun slipperiness(pos: BlockPos): Double = blockAt(pos).slipperiness
 
@@ -204,35 +139,24 @@ class SnapshotSimulationEnvironment internal constructor(
 	override fun honey(pos: BlockPos): Boolean = blockAt(pos).honey
 
 	override fun mayContainHoney(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		store.honeyWithin(minX, minY, minZ, maxX, maxY, maxZ)
+		super<SectionVoxelView>.mayContainHoney(minX, minY, minZ, maxX, maxY, maxZ)
 
 	override fun hotFloor(pos: BlockPos): Boolean = blockAt(pos).hotFloor
 
 	override fun fallRule(pos: BlockPos): FallRule = blockAt(pos).fallRule
 
-	override fun fallRule(x: Int, y: Int, z: Int): FallRule = fallRuleIn(x, y, z) { store[it] }
-
-	override fun bubbles(x: Int, y: Int, z: Int): Boolean = bubblesIn(x, y, z) { store[it] }
-
-	override fun honey(x: Int, y: Int, z: Int): Boolean = honeyIn(x, y, z) { store[it] }
-
-	override fun toggleAt(x: Int, y: Int, z: Int): DoorToggle? = toggleIn(x, y, z) { store[it] }
-
-	override fun mayToggleWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		togglesIn(minX, minY, minZ, maxX, maxY, maxZ) { store[it] }
-
 	override fun mayContainHotFloor(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		store.hotWithin(minX, minY, minZ, maxX, maxY, maxZ)
+		store.anyWithin(BlockPhysicsTable.HOT, minX, minY, minZ, maxX, maxY, maxZ)
 
 	override fun isFenceLike(pos: BlockPos): Boolean = blockAt(pos).fenceLike
 
 	override fun water(pos: BlockPos): WaterPhysics? = blockAt(pos).water
 
 	override fun mayContainWater(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		store.waterWithin(minX, minY, minZ, maxX, maxY, maxZ)
+		store.anyWithin(BlockPhysicsTable.WATER, minX, minY, minZ, maxX, maxY, maxZ)
 
 	override fun mayContainBubbles(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		store.bubblesWithin(minX, minY, minZ, maxX, maxY, maxZ)
+		store.anyWithin(BlockPhysicsTable.BUBBLES, minX, minY, minZ, maxX, maxY, maxZ)
 
 	override fun containsFluid(box: Box): Boolean {
 		val cell = BlockPos.Mutable()
@@ -266,7 +190,7 @@ class SnapshotSimulationEnvironment internal constructor(
 
 	override fun isClimbable(pos: BlockPos): Boolean {
 		onRead?.invoke(pos)
-		return blockIn(pos.x, pos.y, pos.z) { store[it] }?.coarseVoxel?.medium == Medium.CLIMBABLE
+		return block(pos.x, pos.y, pos.z)?.coarseVoxel?.medium == Medium.CLIMBABLE
 	}
 
 	override fun adjustMovementForCollisions(
@@ -422,58 +346,6 @@ class SnapshotSimulationEnvironment internal constructor(
 		throw SnapshotSectionUnavailableException(pos.x shr 4, pos.y shr 4, pos.z shr 4)
 	}
 
-	private inline fun blockIn(x: Int, y: Int, z: Int, sectionAt: (Long) -> ImmutableSnapshotSection?): SnapshotBlockPhysics? =
-		sectionAt(ChunkSectionPos.asLong(x shr 4, y shr 4, z shr 4))?.get(x, y, z) ?: defaultBlock
-
-	private inline fun isKnownIn(x: Int, y: Int, z: Int, known: (Long) -> Boolean): Boolean =
-		bounds.contains(x, y, z) && (defaultBlock != null || known(ChunkSectionPos.asLong(x shr 4, y shr 4, z shr 4)))
-
-	private inline fun isUnknownIn(x: Int, y: Int, z: Int, known: (Long) -> Boolean): Boolean =
-		bounds.contains(x, y, z) && defaultBlock == null && !known(ChunkSectionPos.asLong(x shr 4, y shr 4, z shr 4))
-
-	private inline fun voxelIn(x: Int, y: Int, z: Int, sectionAt: (Long) -> ImmutableSnapshotSection?): CoarseVoxel {
-		if (!bounds.contains(x, y, z)) return CoarseVoxel.UNKNOWN
-		val block = blockIn(x, y, z, sectionAt) ?: return CoarseVoxel.UNKNOWN
-		return if (block.unsupportedPhysics == null) block.coarseVoxel else CoarseVoxel.HAZARD
-	}
-
-	private inline fun collisionShapeIn(x: Int, y: Int, z: Int, sectionAt: (Long) -> ImmutableSnapshotSection?): VoxelShape {
-		if (!bounds.contains(x, y, z)) return VoxelShapes.fullCube()
-		return blockIn(x, y, z, sectionAt)?.coarseShape ?: VoxelShapes.empty()
-	}
-
-	private inline fun collisionBoxesIn(x: Int, y: Int, z: Int, sectionAt: (Long) -> ImmutableSnapshotSection?): DoubleArray {
-		if (!bounds.contains(x, y, z)) return SnapshotBlockPhysics.FULL_CUBE.coarseBoxes
-		return blockIn(x, y, z, sectionAt)?.coarseBoxes ?: SnapshotBlockPhysics.AIR.coarseBoxes
-	}
-
-	private inline fun fallRuleIn(x: Int, y: Int, z: Int, sectionAt: (Long) -> ImmutableSnapshotSection?): FallRule {
-		if (!bounds.contains(x, y, z)) return FallRule.NORMAL
-		return blockIn(x, y, z, sectionAt)?.fallRule ?: FallRule.NORMAL
-	}
-
-	private inline fun bubblesIn(x: Int, y: Int, z: Int, sectionAt: (Long) -> ImmutableSnapshotSection?): Boolean =
-		bounds.contains(x, y, z) && blockIn(x, y, z, sectionAt)?.water?.bubbles != null
-
-	private inline fun honeyIn(x: Int, y: Int, z: Int, sectionAt: (Long) -> ImmutableSnapshotSection?): Boolean =
-		bounds.contains(x, y, z) && blockIn(x, y, z, sectionAt)?.honey == true
-
-	private inline fun toggleIn(x: Int, y: Int, z: Int, sectionAt: (Long) -> ImmutableSnapshotSection?): DoorToggle? =
-		if (bounds.contains(x, y, z)) blockIn(x, y, z, sectionAt)?.toggle else null
-
-	private inline fun togglesIn(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int, sectionAt: (Long) -> ImmutableSnapshotSection?): Boolean {
-		if (!store.mayToggle) return false
-		for (sectionX in (minX shr 4)..(maxX shr 4)) for (sectionY in (minY shr 4)..(maxY shr 4)) for (sectionZ in (minZ shr 4)..(maxZ shr 4)) {
-			if (sectionAt(ChunkSectionPos.asLong(sectionX, sectionY, sectionZ))?.toggling == true) return true
-		}
-		return false
-	}
-
-	private inline fun collisionClassIn(x: Int, y: Int, z: Int, sectionAt: (Long) -> ImmutableSnapshotSection?): CollisionClass {
-		if (!bounds.contains(x, y, z)) return CollisionClass.FULL
-		return blockIn(x, y, z, sectionAt)?.collisionClass ?: CollisionClass.EMPTY
-	}
-
 	private fun Box.intersectsUnitBlock(x: Int, y: Int, z: Int): Boolean =
 		maxX > x && minX < x + 1.0 &&
 				maxY > y && minY < y + 1.0 &&
@@ -495,240 +367,6 @@ class SnapshotSimulationEnvironment internal constructor(
 		}
 	}
 
-	internal inner class RememberingView(
-		private val remembered: (Long) -> ImmutableSnapshotSection?,
-		private val loaded: (Int, Int) -> Boolean,
-	) : CoarseVoxelView, RememberedTerrain {
-		@Volatile
-		private var forgotten = false
-
-		private val recalled = ConcurrentHashMap.newKeySet<Long>()
-
-		@Volatile
-		private var epoch = Any()
-
-		@Volatile
-		private var epochRevision: Pair<Any, Any>? = null
-
-		override val simulableStanceY: IntRange get() = this@SnapshotSimulationEnvironment.simulableStanceY
-
-		override val revision: Any
-			get() {
-				val current = store.revision
-				val stamp = epoch
-				epochRevision?.takeIf { it.first === current && it.second === stamp }?.let { return it }
-				return (current to stamp).also { epochRevision = it }
-			}
-
-		override val journal: TerrainJournal? get() = store.journal
-
-		override fun differences(arrived: CellBox): List<CellBox> {
-			if (forgotten || recalled.isEmpty()) return emptyList()
-			val changes = ArrayList<CellBox>()
-			for (sx in (arrived.xs.first shr 4)..(arrived.xs.last shr 4)) for (sz in (arrived.zs.first shr 4)..(arrived.zs.last shr 4)) {
-				for (sy in (maxOf(arrived.ys.first, bounds.minY) shr 4)..(minOf(arrived.ys.last, bounds.maxY) shr 4)) {
-					val key = ChunkSectionPos.asLong(sx, sy, sz)
-					if (key !in recalled) continue
-					val memory = remembered(key) ?: continue
-					val real = store[key] ?: continue
-					var low = SECTION_CELL_COUNT
-					var minX = 15
-					var minZ = 15
-					var maxX = 0
-					var maxZ = 0
-					var high = -1
-					memory.forEachDifference(real) { index ->
-						if (low == SECTION_CELL_COUNT) low = index
-						high = index
-						minX = minOf(minX, index and 15)
-						maxX = maxOf(maxX, index and 15)
-						minZ = minOf(minZ, (index ushr 4) and 15)
-						maxZ = maxOf(maxZ, (index ushr 4) and 15)
-					}
-					if (high < 0) continue
-					changes += CellBox(
-						(sx shl 4) + minX..(sx shl 4) + maxX,
-						(sy shl 4) + (low ushr 8)..(sy shl 4) + (high ushr 8),
-						(sz shl 4) + minZ..(sz shl 4) + maxZ,
-					)
-				}
-			}
-			return changes
-		}
-
-		override fun recall(around: Stance): List<CellBox> {
-			if (forgotten) return emptyList()
-			val boxes = ArrayList<CellBox>()
-			for (sx in (around.x shr 4) - RECALL_CHUNKS..(around.x shr 4) + RECALL_CHUNKS) {
-				for (sz in (around.z shr 4) - RECALL_CHUNKS..(around.z shr 4) + RECALL_CHUNKS) {
-					if (loaded(sx, sz)) continue
-					for (sy in (around.y shr 4) - 1..(around.y shr 4) + 1) {
-						val key = ChunkSectionPos.asLong(sx, sy, sz)
-						if (store.isKnown(key) || key in recalled || remembered(key) == null || !recalled.add(key)) continue
-						boxes += CellBox((sx shl 4)..(sx shl 4) + 15, (sy shl 4)..(sy shl 4) + 15, (sz shl 4)..(sz shl 4) + 15)
-					}
-				}
-			}
-			val journal = store.journal
-			if (journal == null) {
-				if (boxes.isNotEmpty()) epoch = Any()
-			} else for (box in boxes) journal.record(box)
-			return boxes
-		}
-
-		override fun forget(): Boolean {
-			if (forgotten || recalled.all(store::isKnown)) return false
-			forgotten = true
-			val journal = store.journal
-			if (journal == null) epoch = Any() else for (key in recalled) {
-				if (store.isKnown(key)) continue
-				val x = ChunkSectionPos.unpackX(key) shl 4
-				val y = ChunkSectionPos.unpackY(key) shl 4
-				val z = ChunkSectionPos.unpackZ(key) shl 4
-				journal.record(x, y, z, x + 15, y + 15, z + 15)
-			}
-			return true
-		}
-
-		override fun forEachKnownSection(action: (Long) -> Unit) {
-			store.forEachKnownKey(action)
-			if (!forgotten) recalled.forEach { key -> if (!store.isKnown(key)) action(key) }
-		}
-
-		override val mayBounce: Boolean get() = store.mayBounce
-
-		override fun mayBounceWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-			store.bouncyWithin(minX, minY, minZ, maxX, maxY, maxZ)
-
-		override fun maySoftLandWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-			store.softWithin(minX, minY, minZ, maxX, maxY, maxZ)
-
-		override val maySoftLand: Boolean get() = store.maySoftLand
-
-		override fun cursor(): CoarseVoxelView = SectionCursor(this, ::at)
-
-		override fun voxel(x: Int, y: Int, z: Int): CoarseVoxel = voxelIn(x, y, z, ::at)
-
-		override fun collisionShape(x: Int, y: Int, z: Int): VoxelShape = collisionShapeIn(x, y, z, ::at)
-
-		override fun collisionBoxes(x: Int, y: Int, z: Int): DoubleArray = collisionBoxesIn(x, y, z, ::at)
-
-		override fun collisionClass(x: Int, y: Int, z: Int): CollisionClass = collisionClassIn(x, y, z, ::at)
-
-		override fun fallRule(x: Int, y: Int, z: Int): FallRule = fallRuleIn(x, y, z, ::at)
-
-		override fun bubbles(x: Int, y: Int, z: Int): Boolean = bubblesIn(x, y, z, ::at)
-
-		override fun honey(x: Int, y: Int, z: Int): Boolean = honeyIn(x, y, z, ::at)
-
-		override fun toggleAt(x: Int, y: Int, z: Int): DoorToggle? = toggleIn(x, y, z, ::at)
-
-		override fun mayToggleWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-			togglesIn(minX, minY, minZ, maxX, maxY, maxZ, ::at)
-
-		override fun mayContainHoney(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-			store.honeyWithin(minX, minY, minZ, maxX, maxY, maxZ)
-
-		override fun isKnown(x: Int, y: Int, z: Int): Boolean = isKnownIn(x, y, z, ::known)
-
-		override fun isUnknown(x: Int, y: Int, z: Int): Boolean = isUnknownIn(x, y, z, ::known)
-
-		override fun classifySection(sectionX: Int, sectionY: Int, sectionZ: Int, planes: Array<LongArray>) {
-			if (!classifySectionIn(sectionX, sectionY, sectionZ, planes, ::at)) {
-				super.classifySection(sectionX, sectionY, sectionZ, planes)
-			}
-		}
-
-		private fun known(key: Long): Boolean = store.isKnown(key) || !forgotten && key in recalled
-
-		private fun at(key: Long): ImmutableSnapshotSection? = store[key] ?: if (forgotten || key !in recalled) null else remembered(key)
-	}
-
-	private inner class SectionCursor(
-		private val owner: CoarseVoxelView,
-		private val sectionAt: (Long) -> ImmutableSnapshotSection?,
-	) : CoarseVoxelView {
-		private var cached: Any? = null
-		private var cachedVersion = 0L
-		private var filled = 0L
-		private val keys = LongArray(CURSOR_SLOTS)
-		private val sections = arrayOfNulls<ImmutableSnapshotSection>(CURSOR_SLOTS)
-
-		override val simulableStanceY: IntRange get() = this@SnapshotSimulationEnvironment.simulableStanceY
-
-		override val revision: Any? get() = owner.revision
-
-		override val journal: TerrainJournal? = owner.journal
-
-		override val terrain: Any get() = owner.terrain
-
-		override val mayBounce: Boolean get() = store.mayBounce
-
-		override fun mayBounceWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-			store.bouncyWithin(minX, minY, minZ, maxX, maxY, maxZ)
-
-		override fun maySoftLandWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-			store.softWithin(minX, minY, minZ, maxX, maxY, maxZ)
-
-		override val maySoftLand: Boolean get() = store.maySoftLand
-
-		override fun voxel(x: Int, y: Int, z: Int): CoarseVoxel = voxelIn(x, y, z, ::at)
-
-		override fun collisionShape(x: Int, y: Int, z: Int): VoxelShape = collisionShapeIn(x, y, z, ::at)
-
-		override fun collisionBoxes(x: Int, y: Int, z: Int): DoubleArray = collisionBoxesIn(x, y, z, ::at)
-
-		override fun collisionClass(x: Int, y: Int, z: Int): CollisionClass = collisionClassIn(x, y, z, ::at)
-
-		override fun fallRule(x: Int, y: Int, z: Int): FallRule = fallRuleIn(x, y, z, ::at)
-
-		override fun bubbles(x: Int, y: Int, z: Int): Boolean = bubblesIn(x, y, z, ::at)
-
-		override fun honey(x: Int, y: Int, z: Int): Boolean = honeyIn(x, y, z, ::at)
-
-		override fun toggleAt(x: Int, y: Int, z: Int): DoorToggle? = toggleIn(x, y, z, ::at)
-
-		override fun mayToggleWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-			togglesIn(minX, minY, minZ, maxX, maxY, maxZ, ::at)
-
-		override fun mayContainHoney(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-			store.honeyWithin(minX, minY, minZ, maxX, maxY, maxZ)
-
-		override fun isKnown(x: Int, y: Int, z: Int): Boolean = owner.isKnown(x, y, z)
-
-		override fun isUnknown(x: Int, y: Int, z: Int): Boolean = owner.isUnknown(x, y, z)
-
-		override fun classifySection(sectionX: Int, sectionY: Int, sectionZ: Int, planes: Array<LongArray>) {
-			if (!classifySectionIn(sectionX, sectionY, sectionZ, planes, ::at)) {
-				super.classifySection(sectionX, sectionY, sectionZ, planes)
-			}
-		}
-
-		private fun at(key: Long): ImmutableSnapshotSection? {
-			val journal = journal
-			if (journal != null) {
-				val version = journal.version
-				if (version != cachedVersion) {
-					cachedVersion = version
-					filled = 0L
-				}
-			} else {
-				val current = owner.revision
-				if (current !== cached) {
-					cached = current
-					filled = 0L
-				}
-			}
-			val slot = (((key ushr 42).toInt() and 3) shl 4) or ((key.toInt() and 3) shl 2) or ((key ushr 20).toInt() and 3)
-			if (filled and (1L shl slot) != 0L && keys[slot] == key) return sections[slot]
-			val section = sectionAt(key)
-			keys[slot] = key
-			sections[slot] = section
-			filled = filled or (1L shl slot)
-			return section
-		}
-	}
-
 	class TrackedSnapshotSimulationEnvironment private constructor(
 		private val frameReads: HashSet<VoxelPos>,
 		snapshot: SnapshotSimulationEnvironment,
@@ -742,11 +380,7 @@ class SnapshotSimulationEnvironment internal constructor(
 	companion object {
 		private val ENTITY = UnsupportedPhysics(UnsupportedPhysicsKind.ENTITY, "entity")
 
-		private const val CURSOR_SLOTS = 64
-
 		private const val LAVA_ID = "minecraft:lava"
-
-		private const val RECALL_CHUNKS = 2
 
 		internal fun live(
 			bounds: SimulationSnapshotBounds,

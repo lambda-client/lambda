@@ -26,12 +26,12 @@ import com.lambda.pathing.api.PathingService
 import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.debug.PlanningDebugChannel
 import com.lambda.pathing.physics.Vanilla
+import com.lambda.pathing.planning.RehearsalView
 import com.lambda.pathing.render.movementColor
-import com.lambda.pathing.search.PublishedPath
 import com.lambda.pathing.search.SearchExit
 import com.lambda.pathing.search.SearchStats
+import com.lambda.pathing.search.plan.PublishedPath
 import com.lambda.pathing.session.PathingSession.State
-import com.lambda.pathing.session.RehearsalView
 import com.lambda.pathing.session.Telemetry
 import java.awt.Color
 

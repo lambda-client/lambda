@@ -18,7 +18,7 @@
 package com.lambda.pathing.find
 
 import com.lambda.pathing.core.PlannerThreads
-import com.lambda.pathing.world.snapshot.HazardRules
+import com.lambda.pathing.world.block.HazardRules
 import com.lambda.pathing.world.snapshot.ImmutableSnapshotSection
 import com.lambda.pathing.world.store.BaritoneCache
 import com.lambda.pathing.world.store.RememberedRegion

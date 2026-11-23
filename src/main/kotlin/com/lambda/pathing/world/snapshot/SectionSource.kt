@@ -30,23 +30,11 @@ internal interface SectionSource {
 
 	val size: Int
 
-	val mayBounce: Boolean
-
-	val maySoftLand: Boolean
+	val flags: Int
 
 	val mayToggle: Boolean
 
-	fun bouncyWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean
-
-	fun waterWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean
-
-	fun bubblesWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean
-
-	fun honeyWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean
-
-	fun hotWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean
-
-	fun softWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean
+	fun anyWithin(mask: Int, minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean
 
 	fun forEachKnownKey(action: (Long) -> Unit)
 

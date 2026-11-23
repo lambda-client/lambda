@@ -19,10 +19,10 @@ package com.lambda.pathing.world.streaming
 
 import com.lambda.pathing.core.PathingChunk
 import com.lambda.pathing.physics.Vanilla
-import com.lambda.pathing.world.snapshot.BlockPhysicsTable
+import com.lambda.pathing.world.block.BlockPhysicsTable
+import com.lambda.pathing.world.block.SnapshotBlockPhysics
 import com.lambda.pathing.world.snapshot.ImmutableSnapshotSection
 import com.lambda.pathing.world.snapshot.SectionDerivation
-import com.lambda.pathing.world.snapshot.SnapshotBlockPhysics
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongArrayList
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet

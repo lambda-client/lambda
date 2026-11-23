@@ -20,7 +20,7 @@ package com.lambda.pathing.world.streaming
 import com.lambda.Lambda
 import com.lambda.pathing.core.VoxelPos
 import com.lambda.pathing.world.TerrainJournal
-import com.lambda.pathing.world.snapshot.BlockPhysicsTable
+import com.lambda.pathing.world.block.BlockPhysicsTable
 import com.lambda.pathing.world.snapshot.ImmutableSnapshotSection
 import com.lambda.pathing.world.snapshot.SectionSource
 import com.lambda.pathing.world.snapshot.SectionStore
@@ -55,7 +55,7 @@ internal class LiveSections(
 	private val derivedSections = AtomicInteger()
 	private val deriveNanos = AtomicLong()
 	private val failedDerivations = AtomicLong()
-	private val flags = AtomicInteger()
+	private val seenFlags = AtomicInteger()
 
 	@Volatile
 	private var flagsScanned = false
@@ -213,55 +213,35 @@ internal class LiveSections(
 	}
 
 	private fun mark(found: Int) {
-		if (found and flags.get().inv() != 0) flags.getAndUpdate { it or found }
+		if (found and seenFlags.get().inv() != 0) seenFlags.getAndUpdate { it or found }
 	}
 
 	private fun scannedFlags(): Int {
 		if (!flagsScanned) synchronized(this) {
 			if (!flagsScanned) {
 				source.forEachReadableChunk { chunkX, chunkZ -> mark(source.chunkFlags(chunkX, chunkZ, table)) }
-				forEachSection { _, section -> mark(flagsOf(section)) }
+				forEachSection { _, section -> mark(section.flags) }
 				flagsScanned = true
 			}
 		}
-		return flags.get()
+		return seenFlags.get()
 	}
 
-	override val mayBounce: Boolean get() = scannedFlags() and BlockPhysicsTable.BOUNCY != 0
-
-	override val maySoftLand: Boolean get() = scannedFlags() and BlockPhysicsTable.SOFT != 0
+	override val flags: Int get() = scannedFlags()
 
 	override val mayToggle: Boolean get() = table.hazards.openDoors
 
-	override fun bouncyWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		mayBounce && anyWithin(minX, minY, minZ, maxX, maxY, maxZ) { it.bouncy }
-
-	override fun waterWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		scannedFlags() and BlockPhysicsTable.WATER != 0 && anyWithin(minX, minY, minZ, maxX, maxY, maxZ) { it.watery }
-
-	override fun bubblesWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		scannedFlags() and BlockPhysicsTable.BUBBLES != 0 && anyWithin(minX, minY, minZ, maxX, maxY, maxZ) { it.bubbly }
-
-	override fun honeyWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		scannedFlags() and BlockPhysicsTable.HONEY != 0 && anyWithin(minX, minY, minZ, maxX, maxY, maxZ) { it.honeyed }
-
-	override fun hotWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		scannedFlags() and BlockPhysicsTable.HOT != 0 && anyWithin(minX, minY, minZ, maxX, maxY, maxZ) { it.hot }
-
-	override fun softWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		maySoftLand && anyWithin(minX, minY, minZ, maxX, maxY, maxZ) { it.soft }
-
-	private inline fun anyWithin(
-		minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int,
-		test: (ImmutableSnapshotSection) -> Boolean,
-	): Boolean {
+	override fun anyWithin(mask: Int, minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean {
+		if (scannedFlags() and mask == 0) return false
 		val lowY = maxOf(minY shr 4, minSectionY)
 		val highY = minOf(maxY shr 4, maxSectionY)
 		for (x in (minX shr 4)..(maxX shr 4)) for (z in (minZ shr 4)..(maxZ shr 4)) for (y in lowY..highY) {
-			if (get(ChunkSectionPos.asLong(x, y, z))?.let(test) == true) return true
+			val section = get(ChunkSectionPos.asLong(x, y, z)) ?: continue
+			if (section.flags and mask != 0) return true
 		}
 		return false
 	}
+
 
 	override fun forEachKnownKey(action: (Long) -> Unit) {
 		val seen = LongOpenHashSet()
@@ -294,16 +274,5 @@ internal class LiveSections(
 		const val DERIVE_ATTEMPTS = 4
 		const val LOGGED_FAILURES = 8
 		const val MAX_RELOAD_CELLS = 256
-
-		fun flagsOf(section: ImmutableSnapshotSection): Int {
-			var flags = 0
-			if (section.bouncy) flags = flags or BlockPhysicsTable.BOUNCY
-			if (section.watery) flags = flags or BlockPhysicsTable.WATER
-			if (section.bubbly) flags = flags or BlockPhysicsTable.BUBBLES
-			if (section.hot) flags = flags or BlockPhysicsTable.HOT
-			if (section.honeyed) flags = flags or BlockPhysicsTable.HONEY
-			if (section.soft) flags = flags or BlockPhysicsTable.SOFT
-			return flags
-		}
 	}
 }

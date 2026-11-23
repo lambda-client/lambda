@@ -12,9 +12,9 @@ package com.lambda.config.blocks
 import com.lambda.config.Config
 import com.lambda.config.ConfigBlock
 import com.lambda.config.Group
-import com.lambda.pathing.actions.MotionConstraints
-import com.lambda.pathing.actions.SimpleMoveOptions
 import com.lambda.pathing.core.ArrivalMode
+import com.lambda.pathing.movement.MotionConstraints
+import com.lambda.pathing.movement.SimpleMoveOptions
 import com.lambda.pathing.physics.Vanilla
 import com.lambda.pathing.search.SearchConfig
 

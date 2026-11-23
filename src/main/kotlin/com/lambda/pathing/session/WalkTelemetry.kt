@@ -18,7 +18,8 @@
 package com.lambda.pathing.session
 
 import com.lambda.pathing.physics.Vanilla
-import com.lambda.pathing.search.PublishedPath
+import com.lambda.pathing.planning.RehearsalView
+import com.lambda.pathing.search.plan.PublishedPath
 import net.minecraft.util.math.Vec3d
 
 data class Telemetry(

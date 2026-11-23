@@ -23,8 +23,8 @@ import com.lambda.pathing.physics.UnsupportedPhysicsKind
 import com.lambda.pathing.physics.Vanilla
 import com.lambda.pathing.physics.WaterPhysics
 import com.lambda.pathing.world.CoarseVoxel
+import com.lambda.pathing.world.block.SnapshotBlockPhysics
 import com.lambda.pathing.world.snapshot.ImmutableSnapshotSection
-import com.lambda.pathing.world.snapshot.SnapshotBlockPhysics
 import net.minecraft.client.MinecraftClient
 import net.minecraft.util.WorldSavePath
 import net.minecraft.util.math.ChunkSectionPos

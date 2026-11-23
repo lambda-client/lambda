@@ -21,10 +21,20 @@ import com.lambda.Lambda.LOG
 import com.lambda.context.SafeContext
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.debug.PlanningDebugChannel
-import com.lambda.pathing.search.PublishedPath
-import com.lambda.pathing.session.PathingSession.Companion.ALIGNMENT_INPUT
+import com.lambda.pathing.planning.PathPlanResult
+import com.lambda.pathing.planning.PlanningJob
+import com.lambda.pathing.planning.PlanningJourney
+import com.lambda.pathing.planning.PlanningPreparation
+import com.lambda.pathing.planning.PlanningPreparationResult
+import com.lambda.pathing.planning.PlanningSession
+import com.lambda.pathing.planning.Rehearsal
+import com.lambda.pathing.planning.RehearsalPoint
+import com.lambda.pathing.planning.planned
+import com.lambda.pathing.planning.preparePlanning
+import com.lambda.pathing.planning.resolveGoalStance
+import com.lambda.pathing.search.plan.PublishedPath
 import com.lambda.pathing.session.PathingSession.Companion.PATHING_SOURCE
-import com.lambda.pathing.session.PathingSession.State
+import com.lambda.pathing.session.replay.Replay
 import com.lambda.util.CommunicationUtils.info
 import com.lambda.util.player.MovementUtils.moveYaw
 import kotlin.math.abs
@@ -113,7 +123,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 	}
 
 	fun SafeContext.capturePlan() {
-		walk.tickInput = ALIGNMENT_INPUT
+		walk.stand()
 
 		cancel()
 		val resumed = resumeRoute.also { resumeRoute = false }
@@ -124,7 +134,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		walk.alignment.planningYaw = player.moveYaw.toDouble()
 		rewindToWaypointUnderfoot()
 		skipWaypointsUnderfoot()
-		walk.state = walk.rehearsal?.let { State.Rehearsing(walk.goalLabel(), it.history.size, it.bestFrames, finished = false) } ?: State.Planning(walk.goalLabel())
+		walk.planning()
 		PlanningDebugChannel.begin(
 			PlanningDebugChannel.hudWanted || request.pathingRenderConfig.enabled &&
 					(request.pathingRenderConfig.renderPlanning || request.pathingRenderConfig.renderGraph),
@@ -234,7 +244,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 			return with(walk) { fail(reason) }
 		}
 		rehearsal.progress = "converged"
-		walk.state = State.Rehearsing(walk.goalLabel(), rehearsal.history.size, best.plan.tape.frameCount, finished = true)
+		walk.rehearsing(rehearsal.history.size, best.plan.tape.frameCount, finished = true)
 		val spine = rehearsal.history.firstOrNull()?.frames ?: best.plan.tape.frameCount
 		info("Plan ready: ${best.plan.tape.frameCount} frames (spine $spine); `path go` walks it.", PATHING_SOURCE)
 		if (rehearsal.performRequested) with(walk) { perform() }
@@ -245,7 +255,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		if (!walk.active || session !== current || rehearsal == null) return
 		if (!rehearsal.record(point, path) || rehearsal.performing) return
 		walk.telemetry.published = path
-		walk.state = State.Rehearsing(walk.goalLabel(), rehearsal.history.size, path.plan.tape.frameCount, finished = false)
+		walk.rehearsing(rehearsal.history.size, path.plan.tape.frameCount, finished = false)
 		if (rehearsal.history.size == 1) {
 			info("Rehearsal spine: ${path.plan.tape.frameCount} frames in %.1f s; refining, `path go` walks the best plan so far.".format(point.millis / 1000.0), PATHING_SOURCE)
 		}
@@ -274,8 +284,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 				held.lastHeldRefusal?.let { ", the last because $it" }.orEmpty(),
 			)
 		}
-		walk.replay = null
-		walk.tickInput = null
+		walk.leaveReplay()
 
 		val next = successor
 		val planned = successorPath
@@ -289,7 +298,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		}
 		when {
 			planned != null -> with(walk.admission) { begin(planned) }
-			next != null -> walk.state = State.Planning(walk.goalLabel())
+			next != null -> walk.awaitingSuccessor()
 			else -> with(walk) { planTrajectory() }
 		}
 	}

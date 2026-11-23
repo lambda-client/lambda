@@ -19,12 +19,12 @@ package com.lambda.gametest.pathing
 
 import com.lambda.gametest.framework.TestBed
 import com.lambda.gametest.framework.expect
-import com.lambda.pathing.physics.LiveSimulationEnvironment
 import com.lambda.pathing.physics.MovementSimulationInput
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.physics.MovementSimulator
 import com.lambda.pathing.physics.PlayerPhysicsProfile
-import com.lambda.pathing.world.snapshot.BlockPhysicsCapture
+import com.lambda.pathing.physics.live.LiveSimulationEnvironment
+import com.lambda.pathing.world.block.BlockPhysicsCapture
 import com.lambda.pathing.world.snapshot.SimulationSnapshotBounds
 import com.lambda.pathing.world.snapshot.SnapshotSimulationEnvironment
 import com.lambda.util.player.MovementUtils.buildMovementInput

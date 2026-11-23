@@ -18,6 +18,8 @@
 package com.lambda.pathing.world.snapshot
 
 import com.lambda.pathing.world.SECTION_CELL_COUNT
+import com.lambda.pathing.world.block.BlockPhysicsTable
+import com.lambda.pathing.world.block.SnapshotBlockPhysics
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap
 import net.minecraft.block.BlockState

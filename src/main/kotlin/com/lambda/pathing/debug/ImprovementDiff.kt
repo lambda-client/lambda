@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.debug
 
-import com.lambda.pathing.search.TrajectoryPlan
+import com.lambda.pathing.search.plan.TrajectoryPlan
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.minecraft.util.math.Vec3d
 import kotlin.math.floor

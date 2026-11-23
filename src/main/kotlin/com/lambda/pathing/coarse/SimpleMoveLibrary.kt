@@ -17,14 +17,17 @@
 
 package com.lambda.pathing.coarse
 
-import com.lambda.pathing.actions.CoarseMoveCosts
-import com.lambda.pathing.actions.MotionTemplate
-import com.lambda.pathing.actions.SimpleMoveOptions
-import com.lambda.pathing.actions.families.MovementCatalog
+import com.lambda.pathing.coarse.edges.StampLayout
+import com.lambda.pathing.coarse.edges.TemplateGroups
+import com.lambda.pathing.coarse.generators.BounceIndex
 import com.lambda.pathing.core.CellBox
 import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.core.VoxelPos
+import com.lambda.pathing.movement.CoarseMoveCosts
+import com.lambda.pathing.movement.MotionTemplate
+import com.lambda.pathing.movement.MovementCatalog
+import com.lambda.pathing.movement.SimpleMoveOptions
 import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.Footing
 import com.lambda.pathing.world.edit.Flips

@@ -22,7 +22,7 @@ import com.lambda.pathing.physics.MovementSimulationInput
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.physics.PlayerPhysicsProfile
 import com.lambda.pathing.physics.Vanilla
-import com.lambda.pathing.search.TrajectoryPlan
+import com.lambda.pathing.search.plan.TrajectoryPlan
 import com.lambda.pathing.world.streaming.WorldMutation
 import net.minecraft.util.math.BlockPos
 import kotlin.math.abs

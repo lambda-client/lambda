@@ -17,9 +17,9 @@
 
 package com.lambda.pathing.coarse
 
-import com.lambda.pathing.actions.CoarseEdge
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.core.VoxelPos
+import com.lambda.pathing.movement.CoarseEdge
 import net.minecraft.util.math.BlockPos
 
 data class CoarseRoutePlan(

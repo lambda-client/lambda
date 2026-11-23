@@ -21,7 +21,11 @@ import com.lambda.Lambda.LOG
 import com.lambda.context.Automated
 import com.lambda.pathing.core.ArrivalMode
 import com.lambda.pathing.core.Stance
-import com.lambda.pathing.search.PublishedPath
+import com.lambda.pathing.planning.PlanningJourney
+import com.lambda.pathing.planning.PlanningPreparationResult
+import com.lambda.pathing.planning.preparePlanning
+import com.lambda.pathing.planning.resolveGoalStance
+import com.lambda.pathing.search.plan.PublishedPath
 import com.lambda.pathing.session.PathingSession.Companion.PATHING_SOURCE
 import com.lambda.util.CommunicationUtils.info
 import net.minecraft.client.network.ClientPlayerEntity

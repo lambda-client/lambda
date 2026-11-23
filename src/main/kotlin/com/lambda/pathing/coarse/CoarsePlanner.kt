@@ -17,17 +17,20 @@
 
 package com.lambda.pathing.coarse
 
-import com.lambda.pathing.actions.CoarseEdge
-import com.lambda.pathing.actions.families.DiveMovement
+import com.lambda.pathing.coarse.edges.CoarseEdgeCache
+import com.lambda.pathing.coarse.field.CoarseValueField
+import com.lambda.pathing.coarse.field.FieldLabels
+import com.lambda.pathing.coarse.graph.CoarseRouteCandidate
+import com.lambda.pathing.coarse.graph.EdgeList
+import com.lambda.pathing.coarse.graph.LongDStarLite
+import com.lambda.pathing.coarse.graph.LongGraph
 import com.lambda.pathing.core.CellBox
 import com.lambda.pathing.core.PathingChunk
 import com.lambda.pathing.core.Stance
-import com.lambda.pathing.graph.CoarseRouteCandidate
-import com.lambda.pathing.graph.EdgeList
-import com.lambda.pathing.graph.LongDStarLite
-import com.lambda.pathing.graph.LongGraph
+import com.lambda.pathing.movement.CoarseEdge
 import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.Medium
+import com.lambda.pathing.world.WaterCells
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
@@ -305,7 +308,7 @@ class CoarsePlanner(
 		if (edgeCache.isStance(start)) return start
 		val hanging = view.medium(start.x, start.y, start.z) != Medium.WATER && view.medium(start.x, start.y + 1, start.z) == Medium.WATER
 		val lifted = if (hanging) start.offset(0, 1, 0) else start
-		return if (lifted != start && edgeCache.isStance(lifted)) lifted else DiveMovement.aboveOpenWater(view, lifted)
+		return if (lifted != start && edgeCache.isStance(lifted)) lifted else WaterCells.aboveOpenWater(view, lifted)
 	}
 
 	val anchorCount: Int get() = anchors.size

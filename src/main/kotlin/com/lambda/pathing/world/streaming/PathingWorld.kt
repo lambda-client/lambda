@@ -21,8 +21,8 @@ import com.lambda.Lambda
 import com.lambda.pathing.core.PathingChunk
 import com.lambda.pathing.core.PathingSection
 import com.lambda.pathing.core.VoxelPos
-import com.lambda.pathing.world.snapshot.BlockPhysicsTable
-import com.lambda.pathing.world.snapshot.HazardRules
+import com.lambda.pathing.world.block.BlockPhysicsTable
+import com.lambda.pathing.world.block.HazardRules
 import com.lambda.pathing.world.snapshot.SimulationSnapshotBounds
 import com.lambda.pathing.world.snapshot.SnapshotSimulationEnvironment
 import net.minecraft.util.math.BlockPos

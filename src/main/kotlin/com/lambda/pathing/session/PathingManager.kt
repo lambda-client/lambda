@@ -36,6 +36,8 @@ import com.lambda.interaction.managers.rotating.RotationManager
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.debug.PlanningDebugChannel
 import com.lambda.pathing.debug.ServerCorrections
+import com.lambda.pathing.planning.PlanningJourney
+import com.lambda.pathing.planning.resolveGoalStance
 import com.lambda.pathing.session.PathingSession.State
 import com.lambda.pathing.world.store.TerrainStores
 import com.lambda.pathing.world.streaming.PathingWorld

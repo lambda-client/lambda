@@ -17,12 +17,17 @@
 
 package com.lambda.pathing.coarse
 
-import com.lambda.pathing.actions.CoarseEdge
-import com.lambda.pathing.actions.MeasuredMotion
-import com.lambda.pathing.actions.MotionTemplate
+import com.lambda.pathing.coarse.edges.CoarseEdgeCache
+import com.lambda.pathing.coarse.edges.EdgeVisitor
+import com.lambda.pathing.coarse.edges.PendingFilter
+import com.lambda.pathing.coarse.generators.ChainEdge
+import com.lambda.pathing.coarse.generators.FallEdge
+import com.lambda.pathing.coarse.graph.EdgeList
+import com.lambda.pathing.coarse.graph.EdgeRelevance
 import com.lambda.pathing.core.MovementId
-import com.lambda.pathing.graph.EdgeList
-import com.lambda.pathing.graph.EdgeRelevance
+import com.lambda.pathing.movement.CoarseEdge
+import com.lambda.pathing.movement.MeasuredMotion
+import com.lambda.pathing.movement.MotionTemplate
 import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.Medium
 import it.unimi.dsi.fastutil.doubles.DoubleArrayList

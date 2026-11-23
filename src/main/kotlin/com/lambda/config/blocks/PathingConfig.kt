@@ -9,9 +9,9 @@
 
 package com.lambda.config.blocks
 
-import com.lambda.pathing.actions.MotionConstraints
 import com.lambda.pathing.core.ArrivalMode
-import com.lambda.pathing.world.snapshot.HazardRules
+import com.lambda.pathing.movement.MotionConstraints
+import com.lambda.pathing.world.block.HazardRules
 
 /**
  * What the coarse planner and the trajectory search are allowed to do.

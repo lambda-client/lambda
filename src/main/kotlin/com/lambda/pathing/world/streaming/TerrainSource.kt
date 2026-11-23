@@ -17,9 +17,9 @@
 
 package com.lambda.pathing.world.streaming
 
-import com.lambda.pathing.world.snapshot.BlockPhysicsTable
+import com.lambda.pathing.world.block.BlockPhysicsTable
+import com.lambda.pathing.world.block.SnapshotBlockPhysics
 import com.lambda.pathing.world.snapshot.ImmutableSnapshotSection
-import com.lambda.pathing.world.snapshot.SnapshotBlockPhysics
 import net.minecraft.world.chunk.ChunkSection
 
 internal interface TerrainSource {

@@ -17,10 +17,11 @@
 
 package com.lambda.pathing.coarse
 
-import com.lambda.pathing.actions.CoarseMoveCosts
-import com.lambda.pathing.actions.SimpleMoveOptions
+import com.lambda.pathing.coarse.edges.CoarseEdgeCache
 import com.lambda.pathing.core.CellBox
 import com.lambda.pathing.core.Stance
+import com.lambda.pathing.movement.CoarseMoveCosts
+import com.lambda.pathing.movement.SimpleMoveOptions
 import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.Medium
 import com.lambda.pathing.world.RememberedTerrain

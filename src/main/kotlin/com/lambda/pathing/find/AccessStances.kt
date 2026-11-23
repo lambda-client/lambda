@@ -22,7 +22,7 @@ import com.lambda.context.SafeContext
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.Footing
-import com.lambda.pathing.world.snapshot.BlockPhysicsTable
+import com.lambda.pathing.world.block.BlockPhysicsTable
 import com.lambda.pathing.world.snapshot.ImmutableSnapshotSection
 import com.lambda.pathing.world.snapshot.SectionDerivation
 import com.lambda.pathing.world.snapshot.SimulationSnapshotBounds

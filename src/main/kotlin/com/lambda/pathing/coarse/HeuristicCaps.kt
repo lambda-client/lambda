@@ -17,8 +17,8 @@
 
 package com.lambda.pathing.coarse
 
-import com.lambda.pathing.actions.MotionTemplate
 import com.lambda.pathing.core.planarLength
+import com.lambda.pathing.movement.MotionTemplate
 import kotlin.math.abs
 import kotlin.math.hypot
 

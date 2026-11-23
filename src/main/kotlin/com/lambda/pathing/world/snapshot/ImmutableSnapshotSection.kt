@@ -18,6 +18,8 @@
 package com.lambda.pathing.world.snapshot
 
 import com.lambda.pathing.world.SECTION_CELL_COUNT
+import com.lambda.pathing.world.block.BlockPhysicsTable
+import com.lambda.pathing.world.block.SnapshotBlockPhysics
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.ChunkSectionPos
 
@@ -27,14 +29,9 @@ internal class ImmutableSnapshotSection private constructor(
 	private val shortIndices: ShortArray?,
 ) {
 	val paletteSize: Int get() = palette.size
-	val bouncy: Boolean = palette.any { it.coarseVoxel.bouncy }
-	val watery: Boolean = palette.any { it.water != null }
-	val bubbly: Boolean = palette.any { it.water?.bubbles != null }
-	val hot: Boolean = palette.any { it.hotFloor }
-	val honeyed: Boolean = palette.any { it.honey }
+	val flags: Int = palette.fold(0) { flags, physics -> flags or BlockPhysicsTable.flagsOf(physics) }
 	val exceeding: Boolean = palette.any { it.exceedsCube }
 	val unsupported: Boolean = palette.any { it.unsupportedPhysics != null }
-	val soft: Boolean = palette.any { it.water != null || it.fallRule.cushions && !it.coarseVoxel.bouncy }
 	val toggling: Boolean = palette.any { it.toggle != null }
 	val indexStorageBytes: Int get() = byteIndices?.size ?: shortIndices?.size?.times(Short.SIZE_BYTES) ?: 0
 

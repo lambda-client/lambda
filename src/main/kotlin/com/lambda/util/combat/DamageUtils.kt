@@ -18,11 +18,11 @@
 package com.lambda.util.combat
 
 import com.lambda.context.SafeContext
+import com.lambda.pathing.physics.live.predictPlayerUntil
 import com.lambda.util.BlockUtils.blockState
 import com.lambda.util.extension.fullHealth
 import com.lambda.util.math.flooredBlockPos
 import com.lambda.util.math.minus
-import com.lambda.pathing.physics.predictPlayerUntil
 import net.minecraft.block.BedBlock
 import net.minecraft.block.CobwebBlock
 import net.minecraft.block.HayBlock

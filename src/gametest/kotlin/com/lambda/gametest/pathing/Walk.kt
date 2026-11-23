@@ -27,7 +27,7 @@ import com.lambda.gametest.framework.fail
 import com.lambda.pathing.api.PathingService
 import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.core.Stance
-import com.lambda.pathing.search.PublishedPath
+import com.lambda.pathing.search.plan.PublishedPath
 import com.lambda.pathing.session.PathingRequest
 import com.lambda.pathing.session.PathingSession.State
 import com.lambda.pathing.session.Telemetry

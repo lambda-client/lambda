@@ -25,8 +25,8 @@ import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.CollisionClass
 import com.lambda.pathing.world.SECTION_CELL_COUNT
 import com.lambda.pathing.world.TerrainJournal
-import com.lambda.pathing.world.snapshot.DoorToggle
-import com.lambda.pathing.world.snapshot.SnapshotBlockPhysics
+import com.lambda.pathing.world.block.DoorToggle
+import com.lambda.pathing.world.block.SnapshotBlockPhysics
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.minecraft.util.math.BlockPos

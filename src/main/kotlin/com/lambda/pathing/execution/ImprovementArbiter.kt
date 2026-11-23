@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.execution
 
-import com.lambda.pathing.search.PublishedPath
+import com.lambda.pathing.search.plan.PublishedPath
 
 internal object ImprovementArbiter {
 	sealed interface Verdict {

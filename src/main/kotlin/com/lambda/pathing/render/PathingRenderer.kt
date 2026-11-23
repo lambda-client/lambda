@@ -28,13 +28,13 @@ import com.lambda.pathing.coarse.CoarseRoutePlan
 import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.debug.PlanningDebugChannel
-import com.lambda.pathing.search.PublishedPath
 import com.lambda.pathing.search.SearchNodeRole
-import com.lambda.pathing.search.TrajectoryPlan
+import com.lambda.pathing.search.plan.PublishedPath
+import com.lambda.pathing.search.plan.TrajectoryPlan
 import com.lambda.pathing.session.PathingSession.State
 import com.lambda.pathing.session.Telemetry
+import com.lambda.pathing.world.block.BlockPhysicsCapture
 import com.lambda.pathing.world.edit.DoorRules
-import com.lambda.pathing.world.snapshot.BlockPhysicsCapture
 import com.lambda.util.math.lerp
 import com.lambda.util.math.setAlpha
 import it.unimi.dsi.fastutil.ints.IntArrayList

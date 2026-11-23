@@ -17,9 +17,9 @@
 
 package com.lambda.pathing.search
 
-import com.lambda.pathing.actions.TrajectoryDecision
 import com.lambda.pathing.coarse.CoarseRoutePlan
 import com.lambda.pathing.core.MovementId
+import com.lambda.pathing.movement.TrajectoryDecision
 
 data class SearchConfig(
 	val maxExpansions: Int = 8000,

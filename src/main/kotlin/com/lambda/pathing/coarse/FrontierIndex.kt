@@ -17,12 +17,12 @@
 
 package com.lambda.pathing.coarse
 
-import com.lambda.pathing.actions.families.DiveMovement
 import com.lambda.pathing.core.CellBox
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.core.planarLength
 import com.lambda.pathing.world.CellClass
 import com.lambda.pathing.world.CoarseVoxelView
+import com.lambda.pathing.world.WaterCells
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
@@ -131,7 +131,7 @@ internal class FrontierIndex(
 		val anchored = costs.containsKey(key)
 		val stance = Stance(x, y, z)
 		val anchors = (view.isUnknown(x + 1, y, z) || view.isUnknown(x - 1, y, z) || view.isUnknown(x, y, z + 1) || view.isUnknown(x, y, z - 1)) &&
-				stance != goal && candidate(x, y, z) && !DiveMovement.submerged(view, x, y, z) && moves.isStance(view, stance)
+				stance != goal && candidate(x, y, z) && !WaterCells.submerged(view, x, y, z) && moves.isStance(view, stance)
 		if (anchors && !anchored) {
 			val cost = optimisticCost(stance)
 			costs.put(key, cost)
@@ -180,5 +180,5 @@ object FrontierAnchors {
 				view.isKnown(goal.x, goal.y + 1, goal.z)
 
 	fun refusesOptimism(view: CoarseVoxelView, moves: SimpleMoveLibrary, goal: Stance): Boolean =
-		goalResolved(view, goal) && !moves.isStance(view, goal) && !DiveMovement.inOpenColumn(view, goal, goal)
+		goalResolved(view, goal) && !moves.isStance(view, goal) && !WaterCells.inOpenColumn(view, goal, goal)
 }

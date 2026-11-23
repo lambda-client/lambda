@@ -17,8 +17,8 @@
 
 package com.lambda.pathing.world.store
 
-import com.lambda.pathing.world.snapshot.BlockPhysicsTable
-import com.lambda.pathing.world.snapshot.HazardRules
+import com.lambda.pathing.world.block.BlockPhysicsTable
+import com.lambda.pathing.world.block.HazardRules
 import com.lambda.pathing.world.snapshot.ImmutableSnapshotSection
 import com.lambda.pathing.world.snapshot.SectionDerivation
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap

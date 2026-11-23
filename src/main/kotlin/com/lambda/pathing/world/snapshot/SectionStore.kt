@@ -27,10 +27,7 @@ import net.minecraft.util.math.ChunkSectionPos
 internal class SectionStore private constructor(
 	private val regions: Long2ObjectOpenHashMap<Array<ImmutableSnapshotSection?>>,
 	override val size: Int,
-	val bouncySections: Int,
-	val softSections: Int,
-	val bubblySections: Int,
-	val honeySections: Int,
+	private val flagged: IntArray,
 ) : SectionSource {
 	override operator fun get(key: Long): ImmutableSnapshotSection? = regions.get(regionOf(key))?.get(slotOf(key))
 
@@ -40,9 +37,7 @@ internal class SectionStore private constructor(
 
 	override val journal: TerrainJournal? get() = null
 
-	override val mayBounce: Boolean get() = bouncySections > 0
-
-	override val maySoftLand: Boolean get() = softSections > 0
+	override val flags: Int = flagged.indices.fold(0) { flags, bit -> if (flagged[bit] > 0) flags or (1 shl bit) else flags }
 
 	override val mayToggle: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
 		var toggling = false
@@ -54,30 +49,11 @@ internal class SectionStore private constructor(
 
 	override fun forEachSection(action: (Long, ImmutableSnapshotSection) -> Unit) = forEach(action)
 
-	override fun bouncyWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		bouncySections > 0 && anyWithin(minX, minY, minZ, maxX, maxY, maxZ) { it.bouncy }
-
-	override fun waterWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		anyWithin(minX, minY, minZ, maxX, maxY, maxZ) { it.watery }
-
-	override fun bubblesWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		bubblySections > 0 && anyWithin(minX, minY, minZ, maxX, maxY, maxZ) { it.bubbly }
-
-	override fun honeyWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		honeySections > 0 && anyWithin(minX, minY, minZ, maxX, maxY, maxZ) { it.honeyed }
-
-	override fun hotWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		anyWithin(minX, minY, minZ, maxX, maxY, maxZ) { it.hot }
-
-	override fun softWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
-		softSections > 0 && anyWithin(minX, minY, minZ, maxX, maxY, maxZ) { it.soft }
-
-	private inline fun anyWithin(
-		minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int,
-		test: (ImmutableSnapshotSection) -> Boolean,
-	): Boolean {
+	override fun anyWithin(mask: Int, minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean {
+		if (flags and mask == 0) return false
 		for (x in (minX shr 4)..(maxX shr 4)) for (z in (minZ shr 4)..(maxZ shr 4)) for (y in (minY shr 4)..(maxY shr 4)) {
-			if (get(ChunkSectionPos.asLong(x, y, z))?.let(test) == true) return true
+			val section = get(ChunkSectionPos.asLong(x, y, z)) ?: continue
+			if (section.flags and mask != 0) return true
 		}
 		return false
 	}
@@ -90,10 +66,7 @@ internal class SectionStore private constructor(
 		val copy = regions.clone()
 		val copied = LongOpenHashSet()
 		var size = size
-		var bouncy = bouncySections
-		var soft = softSections
-		var bubbly = bubblySections
-		var honey = honeySections
+		val flagged = flagged.copyOf()
 		val iterator = sections.long2ObjectEntrySet().iterator()
 		while (iterator.hasNext()) {
 			val entry = iterator.next()
@@ -104,13 +77,10 @@ internal class SectionStore private constructor(
 			val slot = slotOf(entry.longKey)
 			val replaced = region[slot]
 			region[slot] = entry.value
-			if (replaced == null) size++
-			bouncy += entry.value.bouncyCount() - replaced.bouncyCount()
-			soft += entry.value.softCount() - replaced.softCount()
-			bubbly += entry.value.bubblyCount() - replaced.bubblyCount()
-			honey += entry.value.honeyCount() - replaced.honeyCount()
+			if (replaced == null) size++ else count(flagged, replaced, -1)
+			count(flagged, entry.value, 1)
 		}
-		return SectionStore(copy, size, bouncy, soft, bubbly, honey)
+		return SectionStore(copy, size, flagged)
 	}
 
 	fun without(keys: LongCollection): SectionStore {
@@ -118,10 +88,7 @@ internal class SectionStore private constructor(
 		val copy = regions.clone()
 		val copied = LongOpenHashSet()
 		var size = size
-		var bouncy = bouncySections
-		var soft = softSections
-		var bubbly = bubblySections
-		var honey = honeySections
+		val flagged = flagged.copyOf()
 		val iterator = keys.iterator()
 		while (iterator.hasNext()) {
 			val key = iterator.nextLong()
@@ -132,17 +99,14 @@ internal class SectionStore private constructor(
 			val removed = region[slot] ?: continue
 			region[slot] = null
 			size--
-			bouncy -= removed.bouncyCount()
-			soft -= removed.softCount()
-			bubbly -= removed.bubblyCount()
-			honey -= removed.honeyCount()
+			count(flagged, removed, -1)
 		}
 		val emptied = copied.iterator()
 		while (emptied.hasNext()) {
 			val regionKey = emptied.nextLong()
 			if (copy.get(regionKey)?.all { it == null } == true) copy.remove(regionKey)
 		}
-		return SectionStore(copy, size, bouncy, soft, bubbly, honey)
+		return SectionStore(copy, size, flagged)
 	}
 
 	inline fun forEach(action: (key: Long, section: ImmutableSnapshotSection) -> Unit) {
@@ -169,7 +133,7 @@ internal class SectionStore private constructor(
 
 		private const val REGION_MASK = ((3L shl X_SHIFT) or (3L shl Z_SHIFT) or 7L).inv()
 
-		val EMPTY = SectionStore(Long2ObjectOpenHashMap(), 0, 0, 0, 0, 0)
+		val EMPTY = SectionStore(Long2ObjectOpenHashMap(), 0, IntArray(Int.SIZE_BITS))
 
 		fun of(sections: Map<Long, ImmutableSnapshotSection>): SectionStore =
 			EMPTY.with(Long2ObjectOpenHashMap<ImmutableSnapshotSection>(sections.size).also { it.putAll(sections) })
@@ -182,12 +146,12 @@ internal class SectionStore private constructor(
 		internal fun keyOf(region: Long, slot: Int): Long =
 			region or ((slot and 3).toLong() shl X_SHIFT) or (((slot ushr 2) and 3).toLong() shl Z_SHIFT) or (slot ushr 4).toLong()
 
-		private fun ImmutableSnapshotSection?.bouncyCount(): Int = if (this?.bouncy == true) 1 else 0
-
-		private fun ImmutableSnapshotSection?.softCount(): Int = if (this?.soft == true) 1 else 0
-
-		private fun ImmutableSnapshotSection?.bubblyCount(): Int = if (this?.bubbly == true) 1 else 0
-
-		private fun ImmutableSnapshotSection?.honeyCount(): Int = if (this?.honeyed == true) 1 else 0
+		private fun count(flagged: IntArray, section: ImmutableSnapshotSection, change: Int) {
+			var remaining = section.flags
+			while (remaining != 0) {
+				flagged[Integer.numberOfTrailingZeros(remaining)] += change
+				remaining = remaining and remaining - 1
+			}
+		}
 	}
 }

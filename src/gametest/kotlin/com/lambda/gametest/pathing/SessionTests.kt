@@ -25,7 +25,7 @@ import com.lambda.gametest.framework.suite
 import com.lambda.interaction.managers.rotating.MouseLook
 import com.lambda.interaction.managers.rotating.Rotation
 import com.lambda.pathing.core.Stance
-import com.lambda.pathing.search.TrajectoryPlan
+import com.lambda.pathing.search.plan.TrajectoryPlan
 import com.lambda.pathing.session.PathingSession.State
 import net.minecraft.util.math.Vec3d
 import kotlin.math.hypot

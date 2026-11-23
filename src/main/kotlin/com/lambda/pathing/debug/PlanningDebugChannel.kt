@@ -18,13 +18,13 @@
 package com.lambda.pathing.debug
 
 import com.lambda.Lambda.LOG
-import com.lambda.pathing.actions.CoarseEdge
 import com.lambda.pathing.coarse.CoarsePlanner
 import com.lambda.pathing.coarse.CoarseRoutePlan
 import com.lambda.pathing.core.CellBox
 import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.core.PathingSection
 import com.lambda.pathing.core.Stance
+import com.lambda.pathing.movement.CoarseEdge
 import com.lambda.pathing.rollout.TrajectoryDiagnostic
 import com.lambda.pathing.rollout.TrajectoryRollout
 import com.lambda.pathing.search.CandidatePath

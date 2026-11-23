@@ -22,9 +22,9 @@ import com.lambda.interaction.managers.rotating.RotationManager
 import com.lambda.pathing.execution.ExecutionDeviation
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.physics.Vanilla
-import com.lambda.pathing.search.PublishedPath
-import com.lambda.pathing.world.snapshot.BlockPhysicsCapture
-import com.lambda.pathing.world.snapshot.HazardRules
+import com.lambda.pathing.search.plan.PublishedPath
+import com.lambda.pathing.world.block.BlockPhysicsCapture
+import com.lambda.pathing.world.block.HazardRules
 import com.lambda.pathing.world.snapshot.SnapshotSimulationEnvironment
 import net.minecraft.block.ShapeContext
 import net.minecraft.entity.LivingEntity
@@ -125,7 +125,7 @@ private fun snapshotDifferences(snapshot: SnapshotSimulationEnvironment, boxes: 
 			for (z in MathHelper.floor(around.minZ)..MathHelper.floor(around.maxZ)) {
 				val state = world.getBlockState(cell.set(x, y, z))
 				val live = BlockPhysicsCapture.capture(state, world, cell, context, hazards)
-				val captured = snapshot.installedBlock(x, y, z)
+				val captured = snapshot.block(x, y, z)
 				if (captured == live) continue
 				differences += "($x,$y,$z) live ${state.block.translationKey.substringAfterLast('.')} ${live.collisionShape.boundingBoxes.map { it.short() }}" +
 						" snapshot ${captured?.collisionShape?.boundingBoxes?.map { it.short() } ?: "unknown"}"

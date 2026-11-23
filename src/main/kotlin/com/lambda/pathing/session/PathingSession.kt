@@ -28,7 +28,16 @@ import com.lambda.pathing.execution.TrajectoryExecutionCursor
 import com.lambda.pathing.physics.MovementSimulationInput
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.physics.PlayerPhysicsProfile
-import com.lambda.pathing.search.TrajectoryPlan
+import com.lambda.pathing.planning.PlanningJourney
+import com.lambda.pathing.planning.Rehearsal
+import com.lambda.pathing.planning.planned
+import com.lambda.pathing.planning.resolveGoalStance
+import com.lambda.pathing.search.plan.PublishedPath
+import com.lambda.pathing.search.plan.TrajectoryPlan
+import com.lambda.pathing.session.replay.AlignmentController
+import com.lambda.pathing.session.replay.ExecutionDriver
+import com.lambda.pathing.session.replay.Replay
+import com.lambda.pathing.session.replay.TapeAdmission
 import com.lambda.threading.runSafeAutomated
 import com.lambda.util.CommunicationUtils.info
 import com.lambda.util.CommunicationUtils.warn
@@ -56,7 +65,7 @@ class PathingSession internal constructor(
 
 	@Volatile
 	var state: State = State.Idle
-		internal set
+		private set
 
 	internal val telemetry = WalkTelemetry()
 
@@ -82,6 +91,51 @@ class PathingSession internal constructor(
 	internal var performPending = false
 
 	internal var tickInput: MovementSimulationInput? = null
+		private set
+
+	internal fun stand() {
+		tickInput = ALIGNMENT_INPUT
+	}
+
+	private fun settling() {
+		stand()
+		state = State.Settling(goalLabel())
+	}
+
+	internal fun planning() {
+		state = rehearsal?.let { State.Rehearsing(goalLabel(), it.history.size, it.bestFrames, finished = false) } ?: State.Planning(goalLabel())
+	}
+
+	internal fun awaitingSuccessor() {
+		state = State.Planning(goalLabel())
+	}
+
+	internal fun rehearsing(improvements: Int, bestFrames: Int, finished: Boolean) {
+		state = State.Rehearsing(goalLabel(), improvements, bestFrames, finished)
+	}
+
+	internal fun aligning(lookError: Double) {
+		state = State.Aligning(leg + 1, lookError)
+	}
+
+	internal fun executing(path: PublishedPath, frame: Int) {
+		state = State.Executing(frame, path.plan.tape.frameCount, leg)
+	}
+
+	internal fun executing(path: PublishedPath, frame: Int, input: MovementSimulationInput) {
+		tickInput = input
+		executing(path, frame)
+	}
+
+	internal fun leaveReplay() {
+		replay = null
+		tickInput = null
+	}
+
+	internal fun arrived(path: PublishedPath) {
+		leaveReplay()
+		state = State.Complete(path.plan.tape.frameCount, leg)
+	}
 
 	internal var afloatStart: AfloatStart? = null
 
@@ -231,8 +285,7 @@ class PathingSession internal constructor(
 		rehearsed.performRequested = true
 		if (!with(alignment) { atRest() }) {
 			alignment.beginSettling()
-			tickInput = ALIGNMENT_INPUT
-			state = State.Settling(goalLabel())
+			settling()
 			return
 		}
 		if (!TrajectoryExecutionCursor(best.plan).startsFrom(MovementSimulationState.from(player))) {
@@ -262,8 +315,7 @@ class PathingSession internal constructor(
 		}
 		if (!with(alignment) { atRest() }) {
 			alignment.beginSettling()
-			tickInput = ALIGNMENT_INPUT
-			state = State.Settling(goalLabel())
+			settling()
 			return
 		}
 		with(launcher) { capturePlan() }
@@ -330,7 +382,7 @@ class PathingSession internal constructor(
 		launcher.resumeRoute = resumeRoute && reuseCoarseState
 		replay = null
 		alignment.reset()
-		tickInput = ALIGNMENT_INPUT
+		stand()
 		telemetry.countRecovery()
 		state = State.Settling(goalLabel())
 		warn("Replanning after the certified environment changed: $reason", PATHING_SOURCE)

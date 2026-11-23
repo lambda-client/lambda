@@ -17,9 +17,9 @@
 
 package com.lambda.pathing.rollout
 
-import com.lambda.pathing.actions.MotionConstraints
 import com.lambda.pathing.core.HorizontalPoint
 import com.lambda.pathing.core.planarLength
+import com.lambda.pathing.movement.MotionConstraints
 import com.lambda.pathing.physics.FallRule
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.physics.SimulationSnapshotOutOfBoundsException

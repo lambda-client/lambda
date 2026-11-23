@@ -18,7 +18,9 @@
 package com.lambda.pathing.world.snapshot
 
 import com.lambda.pathing.world.TerrainJournal
+import com.lambda.pathing.world.block.SnapshotBlockPhysics
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap
+import net.minecraft.util.math.ChunkSectionPos
 
 data class CellEdit(val x: Int, val y: Int, val z: Int, val physics: SnapshotBlockPhysics)
 
@@ -46,23 +48,25 @@ internal class EditedSections(
 
 	override val size: Int get() = base.size
 
-	override val mayBounce: Boolean get() = base.mayBounce
+	private val patched: Int = patches.values.fold(0) { flags, section -> flags or section.flags }
 
-	override val maySoftLand: Boolean get() = base.maySoftLand
+	override val flags: Int get() = base.flags or patched
 
 	override val mayToggle: Boolean get() = base.mayToggle
 
-	override fun bouncyWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = base.bouncyWithin(minX, minY, minZ, maxX, maxY, maxZ)
+	override fun anyWithin(mask: Int, minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean {
+		if (base.anyWithin(mask, minX, minY, minZ, maxX, maxY, maxZ)) return true
+		if (patched and mask == 0) return false
+		for (entry in patches.long2ObjectEntrySet()) {
+			if (entry.value.flags and mask == 0) continue
+			val key = entry.longKey
+			if (ChunkSectionPos.unpackX(key) in (minX shr 4)..(maxX shr 4) && ChunkSectionPos.unpackY(key) in (minY shr 4)..(maxY shr 4) &&
+				ChunkSectionPos.unpackZ(key) in (minZ shr 4)..(maxZ shr 4)
+			) return true
+		}
+		return false
+	}
 
-	override fun waterWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = base.waterWithin(minX, minY, minZ, maxX, maxY, maxZ)
-
-	override fun bubblesWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = base.bubblesWithin(minX, minY, minZ, maxX, maxY, maxZ)
-
-	override fun honeyWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = base.honeyWithin(minX, minY, minZ, maxX, maxY, maxZ)
-
-	override fun hotWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = base.hotWithin(minX, minY, minZ, maxX, maxY, maxZ)
-
-	override fun softWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = base.softWithin(minX, minY, minZ, maxX, maxY, maxZ)
 
 	override fun forEachKnownKey(action: (Long) -> Unit) = base.forEachKnownKey(action)
 

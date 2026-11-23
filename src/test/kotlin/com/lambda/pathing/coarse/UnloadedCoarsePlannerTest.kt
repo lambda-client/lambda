@@ -1,0 +1,162 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+
+package com.lambda.pathing.coarse
+
+import com.lambda.pathing.core.PathingChunk
+import com.lambda.pathing.core.Stance
+import com.lambda.pathing.fixtures.ProbeScenarios.moveLibrary
+import com.lambda.pathing.fixtures.streamedSnapshot
+import com.lambda.pathing.world.CoarseVoxel
+import com.lambda.pathing.world.CoarseVoxelView
+import com.lambda.pathing.world.block.SnapshotBlockPhysics
+import com.lambda.pathing.world.snapshot.ImmutableSnapshotSection
+import com.lambda.pathing.world.snapshot.SimulationSnapshotBounds
+import net.minecraft.util.math.ChunkSectionPos
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The coarse layer where the client's world runs out.
+ *
+ * The contract is that unstreamed terrain is *absent*, not assumed: the graph holds
+ * only stances the client has, and the goal is reached by one optimistic edge from
+ * the streamed frontier that chunk arrivals retire.
+ */
+class UnloadedCoarsePlannerTest {
+    @Test
+    fun `a goal in unstreamed terrain is reached only through the optimistic edge`() {
+        val floor = ImmutableSnapshotSection.Builder().apply {
+            for (x in 0..15) for (z in 0..15) for (y in 0..15) {
+                set(x, y, z, if (y <= 4) SnapshotBlockPhysics.FULL_CUBE else SnapshotBlockPhysics.AIR)
+            }
+        }.build(expectedWrites = 4096)
+        val streamed = ChunkSectionPos.asLong(0, 0, 0)
+        val snapshot = streamedSnapshot(SimulationSnapshotBounds(0, 0, 0, 255, 15, 255), mapOf(streamed to floor))
+        val start = Stance(1, 5, 1)
+        val goal = Stance(200, 5, 1)
+        val moves = moveLibrary()
+        val planner = CoarsePlanner(snapshot, moves, start, goal)
+
+        val result = planner.repair(maxExpansions = 100_000)
+        val route = assertNotNull(planner.routePlan(snapshotRevision = 1L))
+
+        assertTrue(result.converged)
+        // Bounded by the streamed chunk, not by an invented surface stretching to the goal.
+        assertTrue(result.processedNodes < 2_000, "searched ${result.processedNodes} nodes")
+        assertEquals(start, route.nodes.first())
+        assertTrue(route.goal != goal, "the goal is not streamed and cannot be published as reached")
+        route.nodes.forEach { node ->
+            assertTrue(snapshot.isKnown(node.x, node.y, node.z), "$node is not streamed")
+        }
+        assertTrue(route.goal.x > start.x, "the route must head at the goal, ended at ${route.goal}")
+    }
+
+    @Test
+    fun `a goal walled off by streamed terrain is refused`() {
+        val view = object : CoarseVoxelView {
+            override val simulableStanceY = 0..20
+
+            override fun voxel(x: Int, y: Int, z: Int): CoarseVoxel = when {
+                x !in -8..8 || z !in 0..40 -> CoarseVoxel.HAZARD
+                z == 20 -> CoarseVoxel.FULL_BLOCK
+                y < 3 -> CoarseVoxel.FULL_BLOCK
+                else -> CoarseVoxel.AIR
+            }
+        }
+        val planner = CoarsePlanner(
+            view,
+            moveLibrary(),
+            Stance(0, 3, 0),
+            Stance(0, 3, 40),
+        )
+        planner.repair(maxExpansions = 100_000)
+
+        // Streamed terrain is not optimism: what it says is blocked is blocked, and no
+        // amount of further searching turns that into a route.
+        assertNull(planner.routePlan(snapshotRevision = 1L))
+        assertNull(planner.resynchronizedRoutePlan(snapshotRevision = 1L))
+        assertTrue(planner.optimisticAnchors.isEmpty(), "streamed terrain needs no optimistic edge")
+    }
+
+    @Test
+    fun `a route whose terrain changed unnoticed is rebuilt rather than refused`() {
+        var walled = false
+        val view = object : CoarseVoxelView {
+            override val simulableStanceY = 0..20
+
+            override fun voxel(x: Int, y: Int, z: Int): CoarseVoxel = when {
+                x !in -8..8 || z !in 0..40 -> CoarseVoxel.HAZARD
+                walled && z == 20 && x == 0 -> CoarseVoxel.FULL_BLOCK
+                y < 3 -> CoarseVoxel.FULL_BLOCK
+                else -> CoarseVoxel.AIR
+            }
+        }
+        val planner = CoarsePlanner(
+            view,
+            moveLibrary(),
+            Stance(0, 3, 0),
+            Stance(0, 3, 40),
+        )
+        assertTrue(planner.repair(maxExpansions = 100_000).converged)
+        val straight = assertNotNull(planner.routePlan(snapshotRevision = 1L))
+        assertTrue(straight.nodes.any { it.x == 0 && it.z == 20 })
+
+        // The world changed under the cached edges without anyone reporting it.
+        walled = true
+
+        val rebuilt = assertNotNull(
+            planner.resynchronizedRoutePlan(snapshotRevision = 2L),
+            "publication must not depend on cached edges agreeing with the world",
+        )
+        assertEquals(Stance(0, 3, 40), rebuilt.goal)
+        assertTrue(rebuilt.nodes.none { it.x == 0 && it.z == 20 })
+    }
+
+    @Test
+    fun `chunk arrivals retire the optimistic edge they replace`() {
+        val world = HashSet<PathingChunk>()
+        val view = object : CoarseVoxelView {
+            override val simulableStanceY = 0..20
+
+            override fun isKnown(x: Int, y: Int, z: Int) = PathingChunk(x shr 4, z shr 4) in world
+
+            override fun voxel(x: Int, y: Int, z: Int): CoarseVoxel = when {
+                !isKnown(x, y, z) -> CoarseVoxel.UNKNOWN
+                y < 3 -> CoarseVoxel.FULL_BLOCK
+                else -> CoarseVoxel.AIR
+            }
+        }
+        for (x in 0..1) for (z in -1..1) world += PathingChunk(x, z)
+        val moves = moveLibrary()
+        val start = Stance(0, 3, 0)
+        val goal = Stance(120, 3, 0)
+        val planner = CoarsePlanner(view, moves, start, goal)
+
+        planner.chunksChanged(world.toList())
+        planner.repair(maxExpansions = 100_000)
+        val before = planner.optimisticAnchors
+        assertTrue(before.isNotEmpty())
+
+        for (z in -1..1) world += PathingChunk(2, z)
+        planner.chunksChanged((-1..1).map { PathingChunk(2, it) })
+        planner.repair(maxExpansions = 100_000)
+        val after = planner.optimisticAnchors
+
+        assertTrue(after.values.min() < before.values.min(), "the optimistic remainder must shrink")
+        (before.keys - after.keys).forEach {
+            assertNull(planner.knownSuccessorsOf(it)[planner.goalStance])
+        }
+        val route = assertNotNull(planner.routePlan(snapshotRevision = 2L))
+        assertTrue(route.goal.x > 32, "the graph must advance with the world, ended at ${route.goal}")
+    }
+}
