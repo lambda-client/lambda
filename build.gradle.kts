@@ -112,7 +112,6 @@ loom {
         all {
             systemProperties.putAll(mapOf(
                 Pair("lambda.dev", "youtu.be/RYnFIRc0k6E"),
-                Pair("lambda.pathing.metrics", layout.buildDirectory.file("reports/pathing/pathing-metrics.jsonl").get().asFile.absolutePath),
                 Pair("org.lwjgl.util.Debug", "true"),
                 Pair("org.lwjgl.util.DebugStack", "true"),
                 Pair("org.lwjgl.util.DebugFunctions", "true"),
@@ -263,11 +262,11 @@ tasks {
     }
 
     withType<JavaExec>().matching { it.name == "runClientGameTest" }.configureEach {
-        if (project.findProperty("rebaseline") == "true") jvmArgs("-Dlambda.pathing.rebaseline=true")
-        if (project.findProperty("noRefine") == "true") jvmArgs("-Dlambda.pathing.noRefine=true")
-        (project.findProperty("pathing.filter") as String?)
-            ?.let { jvmArgs("-Dlambda.pathing.testFilter=$it") }
-        if (project.findProperty("noRefine") == "true") jvmArgs("-Dlambda.pathing.noRefine=true")
+        (project.findProperty("gametest.filter") as String?)?.let { jvmArgs("-Dlambda.gametest.filter=$it") }
+        if (project.hasProperty("gametest.quick")) jvmArgs("-Dlambda.gametest.quick=true")
+        jvmArgs("-Dlambda.gametest.report=${layout.buildDirectory.dir("reports/gametest").get().asFile.absolutePath}")
+        jvmArgs("-Dfabric.client.gametest.disableNetworkSynchronizer=true")
+        environment("ALSOFT_DRIVERS", "null")
     }
 
     shadowJar {

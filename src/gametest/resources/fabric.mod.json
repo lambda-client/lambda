@@ -8,7 +8,7 @@
     "fabric-client-gametest": [
       {
         "adapter": "kotlin",
-        "value": "com.lambda.LambdaTest"
+        "value": "com.lambda.gametest.LambdaGameTest"
       }
     ]
   }

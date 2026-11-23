@@ -1,0 +1,111 @@
+/*
+ * Copyright 2026 Lambda
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.lambda.gametest.pathing
+
+import com.lambda.config.automation.AutomationConfig
+import com.lambda.config.blocks.RotationConfig
+import com.lambda.gametest.framework.TestBed
+import com.lambda.gametest.framework.expect
+import com.lambda.gametest.framework.suite
+import com.lambda.interaction.managers.rotating.MouseLook
+import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.pathing.core.Stance
+import com.lambda.pathing.search.TrajectoryPlan
+import com.lambda.pathing.session.PathingSession.State
+import net.minecraft.util.math.Vec3d
+import kotlin.math.hypot
+
+private val HUMAN_HAND = object : RotationConfig by AutomationConfig.DEFAULT.rotationConfig {
+	override val turnSpeed = 20.0
+	override val turnAcceleration = 6.0
+	override val turnNoise = 3.0
+}
+
+private const val NOISE_SIGMAS = 5
+private const val COUNT_SLACK = 1.5
+private const val COW = "minecraft:cow 0.5 100 4.5 {NoAI:1b,Invulnerable:1b}"
+private const val MOB_LEAVES_TICK = 80
+
+private fun TestBed.expectHumanTurns(plan: TrajectoryPlan) {
+	val look = client { MouseLook(MouseLook.factor(it.options.mouseSensitivity.value)) }
+	val rotations = listOf(plan.initialState.rotation) + plan.frames.map { it.state.rotation }
+	val steps = rotations.zipWithNext { a, b -> Rotation(Rotation.wrap(b.yaw - a.yaw), b.pitch - a.pitch) }
+	val slack = look.degreesPerCount * COUNT_SLACK
+	val fastest = steps.maxOf { hypot(it.yaw, it.pitch) }
+	val jerk = steps.zipWithNext { a, b -> hypot(b.yaw - a.yaw, b.pitch - a.pitch) }.maxOrNull() ?: 0.0
+	val offLattice = rotations.zipWithNext().count { (a, b) ->
+		look.turn(a, look.countsX(Rotation.wrap(b.yaw - a.yaw)), look.countsY(b.pitch - a.pitch)) != b
+	}
+	note("fastest=%.2f jerk=%.2f offLattice=%d".format(fastest, jerk, offLattice))
+	expect(offLattice == 0) { "$offLattice turns were not whole mouse counts" }
+	expect(fastest <= HUMAN_HAND.turnSpeed + NOISE_SIGMAS * HUMAN_HAND.turnNoise + slack) { "turned %.2f degrees in one tick".format(fastest) }
+	expect(jerk <= HUMAN_HAND.turnAcceleration + slack) { "changed turn speed by %.2f degrees in one tick".format(jerk) }
+}
+
+internal val SessionTests = suite("session") {
+	scenario("start-while-drifting") {
+		standOnDeck()
+		player { it.velocity = Vec3d(0.18, 0.0, 0.12) }
+		walk(Stance(0, 100, 6), within = 100)
+	}
+
+	scenario("start-while-flying") {
+		teleport(0.5, 104.0, 0.5)
+		player {
+			it.abilities.flying = true
+			it.sendAbilitiesUpdate()
+		}
+		tick(10)
+		expect(player { it.abilities.flying && !it.isOnGround }) { "the player is not hovering" }
+		walk(Stance(0, 100, 5), within = 200)
+	}
+
+	scenario("turns-like-a-human-hand") {
+		standOnDeck()
+		val result = walk(Stance(-5, 100, 2), within = 160, settings = settings(rotation = HUMAN_HAND))
+		expectHumanTurns(result.publications.last().plan)
+	}
+
+	scenario("replans-when-a-wall-appears") {
+		standOnDeck()
+		val walk = startWalk(Stance(0, 100, 7))
+		walk.await(200, "execution starting") { state is State.Executing }
+		arena.fill(-8, 100, 4, 8, 101, 4, "stone")
+		walk.await(40, "the wall invalidating the tape") { telemetry.recoveries >= 1 }
+		expect(walk.telemetry.recoveries == 1) { "recovered ${walk.telemetry.recoveries} times for one change" }
+		arena.clear(-8, 100, 4, 8, 101, 4)
+		walk.finish(within = 300, recoveries = ANY_RECOVERIES)
+	}
+
+	scenario("walks-around-a-mob") {
+		command("/summon $COW")
+		standOnDeck()
+		walk(Stance(0, 100, 8), within = 140)
+	}
+
+	scenario("passes-a-mob-blocking-the-only-gap") {
+		arena.fill(-8, 100, 2, -1, 101, 6, "stone")
+		arena.fill(1, 100, 2, 8, 101, 6, "stone")
+		command("/summon $COW")
+		standOnDeck()
+		val walk = startWalk(Stance(0, 100, 8))
+		walk.run(MOB_LEAVES_TICK)
+		command("/kill @e[type=minecraft:cow]")
+		walk.finish(within = 300, recoveries = ANY_RECOVERIES)
+	}
+}
