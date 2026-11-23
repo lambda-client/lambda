@@ -46,7 +46,7 @@ interface Movement {
 
 	fun templates(context: MovementContext): List<TemplateSpec>
 
-	fun scans(options: SimpleMoveOptions): Boolean = false
+	val scans: Boolean get() = false
 
 	fun decisions(context: DecisionContext): List<TrajectoryDecision> = emptyList()
 

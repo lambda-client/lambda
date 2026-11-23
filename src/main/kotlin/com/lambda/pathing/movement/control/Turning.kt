@@ -30,8 +30,6 @@ class Turning(
 	private val look: MouseLook? = null,
 	private val hand: MouseHand.Limits? = null,
 ) {
-	val unlimited: Boolean get() = hand == null || hand.noise == 0.0 && hand.acceleration >= 2.0 * hand.speed
-
 	fun turn(observed: MovementSimulationState, desired: Rotation, cap: Double = Double.POSITIVE_INFINITY): Rotation {
 		val from = observed.rotation
 		val look = look

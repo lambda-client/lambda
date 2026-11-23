@@ -304,7 +304,7 @@ internal object PlanDump {
 		"options", allowDiagonal, allowStepUp, maxWalkOffDepth, allowJumpCandidates,
 		maxJumpSpan, maxJumpDrop, allowOffAxisJumps,
 		allowClimbing, allowSlimeBounces, maxBounceDrop, maxDropSpan,
-		allowDeepDropJumps, allowSwimming, allowDeepFalls,
+		allowDeepDropJumps, allowSwimming, true,
 		fallLimits.acceptedDamage, fallLimits.safeFallDistance, fallLimits.fallDamageMultiplier,
 		hazards == HazardRules.IGNORE_ALL, allowDiving, avoidMobs, allowNeoJumps,
 		hazards.avoidFire, hazards.avoidCacti, hazards.sneakOnMagma, airReserve, hazards.openDoors,
@@ -324,7 +324,6 @@ internal object PlanDump {
 		maxDropSpan = parts.getOrNull(11)?.toInt() ?: 2,
 		allowDeepDropJumps = parts.getOrNull(12)?.toBoolean() ?: false,
 		allowSwimming = parts.getOrNull(13)?.toBoolean() ?: true,
-		allowDeepFalls = parts.getOrNull(14)?.toBoolean() ?: true,
 		fallLimits = parts.getOrNull(15)?.let { accepted ->
 			val damage = accepted.toIntOrNull() ?: FallLimits.acceptingFallsOf(accepted.toDouble()).acceptedDamage
 			FallLimits(damage, parts[16].toDouble(), parts[17].toDouble())

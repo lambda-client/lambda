@@ -21,9 +21,11 @@ import com.lambda.config.automation.AutomationConfig
 import com.lambda.config.blocks.RotationConfig
 import com.lambda.gametest.framework.TestBed
 import com.lambda.gametest.framework.expect
+import com.lambda.gametest.framework.fail
 import com.lambda.gametest.framework.suite
 import com.lambda.interaction.managers.rotating.MouseLook
 import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.pathing.api.PathingService
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.search.plan.TrajectoryPlan
 import com.lambda.pathing.session.PathingSession.State
@@ -40,6 +42,16 @@ private const val NOISE_SIGMAS = 5
 private const val COUNT_SLACK = 1.5
 private const val COW = "minecraft:cow 0.5 100 4.5 {NoAI:1b,Invulnerable:1b}"
 private const val MOB_LEAVES_TICK = 80
+private const val REFINE_TICKS = 40
+
+private fun TestBed.startRehearsal(goal: Stance): Walk {
+	val stale = PathingService.telemetry.published
+	val request = client {
+		PathingService.clear()
+		PathingService.rehearse(AutomationConfig.DEFAULT, listOf(goal)) ?: fail("the rehearsal was not accepted")
+	}
+	return Walk(this, goal, AutomationConfig.DEFAULT.pathingConfig, request, stale)
+}
 
 private fun TestBed.expectHumanTurns(plan: TrajectoryPlan) {
 	val look = client { MouseLook(MouseLook.factor(it.options.mouseSensitivity.value)) }
@@ -90,6 +102,22 @@ internal val SessionTests = suite("session") {
 		expect(walk.telemetry.recoveries == 1) { "recovered ${walk.telemetry.recoveries} times for one change" }
 		arena.clear(-8, 100, 4, 8, 101, 4)
 		walk.finish(within = 300, recoveries = ANY_RECOVERIES)
+	}
+
+	scenario("rehearses-then-walks-the-plan") {
+		arena.fill(-2, 99, 9, 2, 99, 14, "stone")
+		arena.clear(-8, 99, 3, 8, 99, 4)
+		arena.clear(-8, 99, 9, 8, 99, 10)
+		standOnDeck()
+		val goal = Stance(0, 100, 13)
+		val walk = startRehearsal(goal)
+		walk.await(200, "a rehearsed spine") { (state as? State.Rehearsing)?.bestFrames != null }
+		val spine = (walk.state as State.Rehearsing).bestFrames
+		walk.run(REFINE_TICKS)
+		client { PathingService.route(AutomationConfig.DEFAULT, listOf(goal)) }
+		val result = walk.finish(within = 200)
+		note("spine=$spine walked=${result.publications.last().plan.tape.frameCount}")
+		expect(result.publications.last().plan.tape.frameCount <= checkNotNull(spine)) { "the walked plan is longer than the spine of $spine frames" }
 	}
 
 	scenario("walks-around-a-mob") {

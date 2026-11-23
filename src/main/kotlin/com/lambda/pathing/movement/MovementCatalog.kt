@@ -67,7 +67,7 @@ class MovementCatalog private constructor(
 
 			val active = movements.filter { movement ->
 				val contributed = movement.templates(context)
-				if (contributed.isEmpty() && !movement.scans(options)) return@filter false
+				if (contributed.isEmpty() && !movement.scans) return@filter false
 				owners[movement.id] = movement
 				contributed.forEach { owners.putIfAbsent(it.movement, movement) }
 				specs += contributed

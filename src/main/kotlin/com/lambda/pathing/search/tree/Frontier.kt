@@ -29,6 +29,7 @@ import com.lambda.pathing.search.SearchConfig
 import com.lambda.pathing.search.expansion.collisionEvents
 import com.lambda.pathing.search.expansion.inputSwitches
 import com.lambda.pathing.search.publication.Publications
+import com.lambda.pathing.world.snapshot.CellEdit
 import java.util.*
 import kotlin.math.acos
 import kotlin.math.atan2
@@ -45,6 +46,7 @@ private data class AnchorKey(
 	val airborne: Boolean,
 	val sprinting: Boolean,
 	val hazardKnown: Boolean,
+	val edits: List<CellEdit>,
 )
 
 internal class Frontier(
@@ -324,6 +326,7 @@ internal class Frontier(
 			airborne = !state.onGround,
 			sprinting = state.isSprinting,
 			hazardKnown = anchor.hazardFrame != null,
+			edits = anchor.edits,
 		)
 	}
 

@@ -49,7 +49,7 @@ object FallMovement : Movement {
 
 	override fun templates(context: MovementContext): List<TemplateSpec> = emptyList()
 
-	override fun scans(options: SimpleMoveOptions): Boolean = options.allowDeepFalls
+	override val scans: Boolean get() = true
 
 	override val inMedium: Boolean get() = true
 

@@ -441,25 +441,6 @@ class CoarsePlanner(
 		return search.synchronizeAffected(lifted)
 	}
 
-	private enum class SyncMode { CHANGED, LOCAL, ARRIVED }
-
-	private companion object {
-
-		const val ROUTE_RESYNCHRONIZATION_ROUNDS = 64
-
-		const val ROUTE_DESCENT_EXPANSIONS = 200_000
-
-		const val SEARCH_FIELD_TICKS = 36.0
-
-		const val SEARCH_FIELD_EXPANSIONS = 20_000
-
-		const val REPAIR_SLICE = 512
-
-		const val FORWARD_SHARE = 2
-
-		const val LOCAL_CHANGE = 16
-	}
-
 	fun valueField(): CoarseValueField = CoarseValueField(
 		view = view,
 		moves = moves,
@@ -502,6 +483,12 @@ class CoarsePlanner(
 		return minOf(search.g(node), search.rhs(node))
 	}
 
+	private val pending = SyncQueue()
+
+	private val pendingPullIns = ArrayList<CellBox>()
+
+	private val pullInScratch = EdgeList()
+
 	fun chunksChanged(chunks: Iterable<PathingChunk>) = terrainChanged(chunks.map(CellBox::column))
 
 	fun terrainChanged(
@@ -521,7 +508,7 @@ class CoarsePlanner(
 		val origins = changed.map { moves.originsReading(it, view) }
 		if (changed.isNotEmpty()) {
 			val local = !arrivalsOnly && changed.all(::local)
-			val pending = pending[(if (arrivalsOnly) SyncMode.ARRIVED else if (local) SyncMode.LOCAL else SyncMode.CHANGED).ordinal]
+			val mode = if (arrivalsOnly) SyncQueue.Mode.ARRIVED else if (local) SyncQueue.Mode.LOCAL else SyncQueue.Mode.CHANGED
 			if (local) pendingPullIns += origins
 			val shafted = edgeCache.shaftReaders(changed)
 			val falling = edgeCache.fallReaders(changed)
@@ -532,7 +519,7 @@ class CoarsePlanner(
 				val key = PackedStance.stanceKey(node)
 				if (CoarseEdgeCache.covers(origins, key) && !(arrivalsOnly && edgeCache.isComplete(key)) || edgeCache.fallsRead(falling, key) || edgeCache.chainsRead(changed, key) ||
 					CoarseEdgeCache.covers(shafted, key)
-				) pending.add(key)
+				) pending.add(mode, key)
 			}
 		}
 	}
@@ -548,73 +535,35 @@ class CoarsePlanner(
 	internal fun markForSync(stances: Iterable<Stance>) {
 		for (stance in stances) {
 			val key = PackedStance.stanceKey(PackedStance.pack(stance, SpeedClass.STOPPED))
-			if (search.isKnown(key) || search.isKnown(PackedStance.withSpeed(key, SpeedClass.MOVING))) pending[SyncMode.CHANGED.ordinal].add(key)
+			if (search.isKnown(key) || search.isKnown(PackedStance.withSpeed(key, SpeedClass.MOVING))) pending.add(SyncQueue.Mode.CHANGED, key)
 		}
 	}
 
 	fun continueSync(maxStances: Int = Int.MAX_VALUE, near: Stance? = null): Boolean {
-		if (pending.all { it.isEmpty() } && pendingPullIns.isEmpty()) return false
+		if (pending.isEmpty && pendingPullIns.isEmpty()) return false
 		if (maxStances <= 0) return true
-		if (near == null || pending.sumOf { it.size } <= maxStances) {
+		if (near == null || pending.size <= maxStances) {
 			var budget = maxStances
-			for (mode in SyncMode.entries) budget -= synchronize(mode, budget)
+			for (mode in SyncQueue.Mode.entries) budget -= synchronize(mode, pending.poll(mode, budget))
 		} else {
-			synchronizeNearest(near, maxStances)
+			val nearest = pending.pollNearest(near, maxStances)
+			for (mode in SyncQueue.Mode.entries) synchronize(mode, nearest[mode.ordinal])
 		}
 		pullInAround()
-		return pending.any { it.isNotEmpty() }
+		return !pending.isEmpty
 	}
 
-	private fun synchronizeNearest(near: Stance, budget: Int) {
-		val keys = LongArray(pending.sumOf { it.size })
-		val modes = IntArray(keys.size)
-		var count = 0
-		for (mode in SyncMode.entries) {
-			val iterator = pending[mode.ordinal].iterator()
-			while (iterator.hasNext()) {
-				modes[count] = mode.ordinal
-				keys[count++] = iterator.nextLong()
-			}
-		}
-		val order = LongArray(count) { index ->
-			val key = keys[index]
-			val dx = (PackedStance.unpackX(key) - near.x).toLong()
-			val dy = (PackedStance.unpackY(key) - near.y).toLong()
-			val dz = (PackedStance.unpackZ(key) - near.z).toLong()
-			(minOf(dx * dx + dy * dy + dz * dz, Int.MAX_VALUE.toLong()) shl 32) or index.toLong()
-		}
-		order.sort()
-		val chosen = Array(SyncMode.entries.size) { LongArrayList() }
-		for (position in 0 until budget) {
-			val index = order[position].toInt()
-			chosen[modes[index]].add(keys[index])
-		}
-		for (mode in SyncMode.entries) synchronize(mode, chosen[mode.ordinal].toLongArray())
-	}
-
-	private fun synchronize(mode: SyncMode, budget: Int): Int {
-		val keys = pending[mode.ordinal]
-		if (keys.isEmpty() || budget <= 0) return 0
-		val ordered = keys.toLongArray()
-		ordered.sort()
-		val count = minOf(budget, ordered.size)
-		synchronize(mode, ordered.copyOf(count))
-		return count
-	}
-
-	private fun synchronize(mode: SyncMode, chosen: LongArray) {
-		if (chosen.isEmpty()) return
-		chosen.sort()
+	private fun synchronize(mode: SyncQueue.Mode, chosen: LongArray): Int {
+		if (chosen.isEmpty()) return 0
 		syncedStances += chosen.size
-		val keys = pending[mode.ordinal]
 		val lifted = LongArrayList(chosen.size * 2)
 		for (key in chosen) {
-			keys.remove(key)
 			lifted.add(PackedStance.withSpeed(key, SpeedClass.MOVING))
 			lifted.add(key)
 		}
-		search.synchronizeAffected(lifted, pullIn = mode == SyncMode.CHANGED)
-		if (mode == SyncMode.LOCAL) pullInFallers(lifted)
+		search.synchronizeAffected(lifted, pullIn = mode == SyncQueue.Mode.CHANGED)
+		if (mode == SyncQueue.Mode.LOCAL) pullInFallers(lifted)
+		return chosen.size
 	}
 
 	private fun pullInFallers(synced: LongArrayList) {
@@ -666,9 +615,20 @@ class CoarsePlanner(
 		return if (low > high) 0L else (-1L ushr (63 - high)) and (-1L shl low)
 	}
 
-	private val pending = Array(SyncMode.entries.size) { LongOpenHashSet() }
+	private companion object {
 
-	private val pendingPullIns = ArrayList<CellBox>()
+		const val ROUTE_RESYNCHRONIZATION_ROUNDS = 64
 
-	private val pullInScratch = EdgeList()
+		const val ROUTE_DESCENT_EXPANSIONS = 200_000
+
+		const val SEARCH_FIELD_TICKS = 36.0
+
+		const val SEARCH_FIELD_EXPANSIONS = 20_000
+
+		const val REPAIR_SLICE = 512
+
+		const val FORWARD_SHARE = 2
+
+		const val LOCAL_CHANGE = 16
+	}
 }
