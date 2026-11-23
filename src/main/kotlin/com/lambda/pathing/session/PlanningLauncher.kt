@@ -20,6 +20,7 @@ package com.lambda.pathing.session
 import com.lambda.Lambda.LOG
 import com.lambda.context.SafeContext
 import com.lambda.pathing.core.Stance
+import com.lambda.pathing.debug.GraphViewLimits
 import com.lambda.pathing.debug.PlanningDebugChannel
 import com.lambda.pathing.planning.PathPlanResult
 import com.lambda.pathing.planning.PlanningJob
@@ -131,7 +132,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		PlanningDebugChannel.begin(
 			PlanningDebugChannel.hudWanted || request.pathingRenderConfig.enabled &&
 					(request.pathingRenderConfig.renderPlanning || request.pathingRenderConfig.renderGraph),
-			PlanningDebugChannel.GraphViewLimits(
+			GraphViewLimits(
 				radius = request.pathingRenderConfig.graphRadius,
 				cells = request.pathingRenderConfig.graphCellBudget,
 				edges = request.pathingRenderConfig.graphEdgeBudget,

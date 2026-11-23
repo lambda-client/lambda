@@ -51,6 +51,7 @@ internal class StallPolicy(
 	private var idleSlices = 0
 
 	fun stopReason(): SearchExit? = when {
+		escalation.detourStalled && incumbent.best == null -> SearchExit.EXHAUSTED
 		exhausted() -> SearchExit.EXHAUSTED
 		outOfBudget() -> SearchExit.BUDGET
 		else -> null
@@ -75,15 +76,15 @@ internal class StallPolicy(
 		}
 		if (frontier.extend()) return null
 		val toward = incumbent.best?.takeIf { !incumbent.ready(it) }?.anchor
-		if (!frontier.hasParked && toward == null) return SearchExit.DRAINED.takeUnless { refine() || idleUntilArrival() || admitLastResort() }
+		if (!frontier.hasParked && toward == null) return SearchExit.DRAINED.takeUnless { refine() || idleUntilArrival() || widen() }
 		if (publisher.commit(urgent = true, along = toward)) return null
-		return SearchExit.COMMIT_REFUSED.takeUnless { idleUntilArrival() || admitLastResort() }
+		return SearchExit.COMMIT_REFUSED.takeUnless { idleUntilArrival() || widen() }
 	}
 
 	private fun exhausted(): Boolean {
 		if (!frontier.isExhausted || frontier.hasBlocked || escalation.revivable || restartable() || extendable()) return false
 		if (refine() || walkingToGoal()) return false
-		return !admitLastResort()
+		return !widen()
 	}
 
 	private fun outOfBudget(): Boolean {
@@ -118,8 +119,8 @@ internal class StallPolicy(
 		return true
 	}
 
-	private fun admitLastResort(): Boolean {
-		if (incumbent.best != null || !escalation.admitLastResort()) return false
+	private fun widen(): Boolean {
+		if (incumbent.best != null || !escalation.widen(detouring = !tree.routeObstructed(world))) return false
 		recovery.rearm()
 		return true
 	}

@@ -32,6 +32,8 @@ import com.lambda.pathing.search.Exploration
 import com.lambda.pathing.search.tree.ValueAnchor
 import kotlin.math.atan2
 
+internal enum class Widening { NONE, LAST_RESORT, DETOURS, WALL_CONTACT }
+
 internal class ActionSet(
 	private val catalog: MovementCatalog,
 	private val field: ValueField,
@@ -39,12 +41,14 @@ internal class ActionSet(
 	private val exploration: Exploration? = null,
 	private val finalLeg: () -> Boolean = { true },
 ) {
-	private fun actions(anchor: ValueAnchor, temperature: Double, lastResort: Boolean): List<PricedDecision> {
+	private fun actions(anchor: ValueAnchor, temperature: Double, widening: Widening): List<PricedDecision> {
+		val detours = widening >= Widening.DETOURS
 		if (anchor.parent != null && anchor.finished && finalLeg()) {
 			return emptyList()
 		}
 
-		val steps = field.steps(anchor.stance, exploration?.corridorSteps ?: CORRIDOR_STEPS, exploration?.corridorMarginTicks ?: CORRIDOR_MARGIN_TICKS)
+		val steps = if (detours) field.steps(anchor.stance, DETOUR_STEPS, DETOUR_MARGIN_TICKS)
+		else field.steps(anchor.stance, exploration?.corridorSteps ?: CORRIDOR_STEPS, exploration?.corridorMarginTicks ?: CORRIDOR_MARGIN_TICKS)
 		if (steps.isEmpty()) return emptyList()
 
 		val costOf = HashMap<Stance, Double>(steps.size)
@@ -61,7 +65,7 @@ internal class ActionSet(
 				constraints = config,
 				view = field.view,
 				steering = field,
-				lastResort = lastResort,
+				lastResort = widening >= Widening.LAST_RESORT,
 			)
 		}
 
@@ -88,7 +92,7 @@ internal class ActionSet(
 			movement.proposals(proposalContext).forEach(::add)
 		}
 
-		for (step in steps.take(exploration?.launchSteps ?: LAUNCH_STEPS)) {
+		for (step in steps.take(if (detours) DETOUR_STEPS else exploration?.launchSteps ?: LAUNCH_STEPS)) {
 			val context = contextFor(step)
 			val owner = catalog[step.movement]
 			owner?.decisions(context)?.forEach(::add)
@@ -142,8 +146,8 @@ internal class ActionSet(
 		else -> false
 	}
 
-	fun next(anchor: ValueAnchor, temperature: Double, lastResort: Boolean, epoch: Int): TrajectoryDecision? {
-		val actions = cached(anchor, temperature, lastResort, epoch)
+	fun next(anchor: ValueAnchor, temperature: Double, widening: Widening, epoch: Int): TrajectoryDecision? {
+		val actions = cached(anchor, temperature, widening, epoch)
 		while (anchor.actionCursor < actions.size) {
 			val decision = actions[anchor.actionCursor++].decision
 			if (anchor.attempt(decision)) return decision
@@ -151,8 +155,8 @@ internal class ActionSet(
 		return null
 	}
 
-	fun nextSurcharge(anchor: ValueAnchor, temperature: Double, lastResort: Boolean, epoch: Int): Double? {
-		val actions = cached(anchor, temperature, lastResort, epoch)
+	fun nextSurcharge(anchor: ValueAnchor, temperature: Double, widening: Widening, epoch: Int): Double? {
+		val actions = cached(anchor, temperature, widening, epoch)
 		while (anchor.actionCursor < actions.size) {
 			val action = actions[anchor.actionCursor]
 			if (!anchor.hasAttempted(action.decision)) return action.price.surcharge
@@ -161,11 +165,11 @@ internal class ActionSet(
 		return null
 	}
 
-	private fun cached(anchor: ValueAnchor, temperature: Double, lastResort: Boolean, epoch: Int): List<PricedDecision> {
+	private fun cached(anchor: ValueAnchor, temperature: Double, widening: Widening, epoch: Int): List<PricedDecision> {
 		val hazard = anchor.hazardFrame
 		val cached = anchor.actions
 		if (cached != null && anchor.actionsHazardFrame == hazard && anchor.actionsEpoch == epoch) return cached
-		return actions(anchor, temperature, lastResort).also {
+		return actions(anchor, temperature, widening).also {
 			anchor.actions = it
 			anchor.actionCursor = 0
 			anchor.actionsHazardFrame = hazard
@@ -182,6 +186,10 @@ internal class ActionSet(
 		private const val CORRIDOR_MARGIN_TICKS = 4.0
 
 		private const val LAUNCH_STEPS = 2
+
+		private const val DETOUR_STEPS = 8
+
+		private const val DETOUR_MARGIN_TICKS = 24.0
 
 		private const val DIFFICULTY_TIER = 0.1
 

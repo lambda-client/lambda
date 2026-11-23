@@ -184,8 +184,11 @@ internal class Expansion(
 
 			is Outcome.Blocked -> Unit
 
-			is Outcome.Rejected -> if (action.seedsHazardOnFailure) {
-				launchSeedFrame(outcome.diagnostic)?.let { frame -> anchor.hazardFrame = anchor.hazardFrame?.coerceAtMost(frame) ?: frame }
+			is Outcome.Rejected -> {
+				if (outcome.diagnostic is TrajectoryDiagnostic.HorizontalCollision) escalation.noteBump(anchor, action)
+				if (action.seedsHazardOnFailure) {
+					launchSeedFrame(outcome.diagnostic)?.let { frame -> anchor.hazardFrame = anchor.hazardFrame?.coerceAtMost(frame) ?: frame }
+				}
 			}
 		}
 		return outcome

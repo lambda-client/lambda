@@ -48,10 +48,7 @@ internal class HorizonControl(
 		incumbent.arrival?.let { tape -> if (executing >= tape.frames - ARRIVAL_RETURN_FRAMES) return tape }
 		incumbent.best?.let { solution ->
 			if (tree.routeReachesFinalGoal() && incumbent.ready(solution)) {
-				val tipElapsed = publications.tip?.elapsed
-				val pressured = tipElapsed != null && tipElapsed - executing <= searchConfig.horizonRunwayFrames
-				val closing = pressured && publications.finalWindowClosing(solution.anchor)
-				if (incumbent.nearEnd(solution) || closing) publisher.seal(solution)?.let { return it }
+				if (incumbent.nearEnd(solution) || publications.finalWindowClosing(solution.anchor)) publisher.seal(solution)?.let { return it }
 			}
 		}
 		val tip = publications.tip ?: return null

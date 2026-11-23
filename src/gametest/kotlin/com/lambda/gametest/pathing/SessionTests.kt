@@ -41,7 +41,9 @@ private val HUMAN_HAND = object : RotationConfig by AutomationConfig.DEFAULT.rot
 private const val NOISE_SIGMAS = 5
 private const val COUNT_SLACK = 1.5
 private const val COW = "minecraft:cow 0.5 100 4.5 {NoAI:1b,Invulnerable:1b}"
+private const val FAR_COW = "minecraft:cow 0.5 100 25.5 {NoAI:1b,Invulnerable:1b}"
 private const val MOB_LEAVES_TICK = 80
+private const val ARENA_SYNC_TICKS = 10
 private const val REFINE_TICKS = 40
 
 private fun TestBed.startRehearsal(goal: Stance): Walk {
@@ -118,6 +120,17 @@ internal val SessionTests = suite("session") {
 		val result = walk.finish(within = 200)
 		note("spine=$spine walked=${result.publications.last().plan.tape.frameCount}")
 		expect(result.publications.last().plan.tape.frameCount <= checkNotNull(spine)) { "the walked plan is longer than the spine of $spine frames" }
+	}
+
+	scenario("pushes-past-a-mob-met-mid-walk") {
+		arena.fill(-2, 99, 9, 2, 99, 34, "stone")
+		arena.fill(-2, 100, 24, -1, 101, 27, "stone")
+		arena.fill(1, 100, 24, 2, 101, 27, "stone")
+		tick(ARENA_SYNC_TICKS)
+		command("/summon $FAR_COW")
+		standOnDeck()
+		val result = walk(Stance(0, 100, 31), within = 500, recoveries = ANY_RECOVERIES)
+		expect(result.telemetry.pushes >= 1) { "the mob never pushed the body" }
 	}
 
 	scenario("walks-around-a-mob") {

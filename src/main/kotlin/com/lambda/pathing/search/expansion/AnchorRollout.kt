@@ -70,6 +70,7 @@ internal class AnchorRollout(
 	private val probe: SearchProbe,
 	private val routePoints: RoutePoints,
 	private val visits: VisitIndex?,
+	private val wallContact: () -> Boolean = { false },
 	private val pressingGoalArrives: () -> Boolean = { false },
 ) {
 	private val doors = DoorPrograms(field, profile, config)
@@ -135,7 +136,7 @@ internal class AnchorRollout(
 			program = doors.along(program, anchor, field.chain(anchor.stance, action.step, DOOR_LOOKAHEAD), anchor.worldOver(environment)),
 			evaluator = RolloutEvaluator(
 				anchor.state, points, route.goalPoint, config,
-				allowHorizontalContact = movement.inMedium || movement.allowsWallContact || Footing.involvesPartial(field.view, action.step.x, action.step.y, action.step.z) ||
+				allowHorizontalContact = wallContact() || movement.inMedium || movement.allowsWallContact || Footing.involvesPartial(field.view, action.step.x, action.step.y, action.step.z) ||
 						action.delayFrames != null && Footing.involvesPartial(field.view, anchor.stance.x, anchor.stance.y, anchor.stance.z),
 				descentAllowance = movement.descentAllowance(action),
 				climbing = climbingAt,

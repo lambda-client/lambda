@@ -98,7 +98,7 @@ internal class SearchLoop(
 	private val escalation = Escalation(field, frontier, actions, budget, searchConfig.maxTemperature)
 	private val routePoints = RoutePoints(environment)
 	private val visits = VisitIndex { frontier.root }
-	private val rollouts = AnchorRollout(catalog, field, config, environment, profile, route, attempts, probe, routePoints, visits) { config.touchArrival || legs?.hasNext() == true }
+	private val rollouts = AnchorRollout(catalog, field, config, environment, profile, route, attempts, probe, routePoints, visits, escalation::bumpsWalls) { config.touchArrival || legs?.hasNext() == true }
 	private val ownsCrew = sharedCrew == null
 	private val crew = sharedCrew ?: if (parallelism > 1) RolloutCrew(parallelism - 1) else null
 	private val certifier = Certifier(initialState, profile, environment, cancelled, route, attempts, publications)
@@ -135,7 +135,7 @@ internal class SearchLoop(
 		if (unsupported.isNotEmpty()) return MotionPlanResult.UnsupportedRoute(unsupported)
 		val root = plantRoot()
 		if (live) publisher.publishAfloat(root)
-		if (searchConfig.lastResortFromStart) escalation.admitLastResort()
+		if (searchConfig.lastResortFromStart) escalation.widen(detouring = false)
 		val planted = graft?.plant(root)
 		if (planted != null) incumbent.offer(planted) else constructSpine(root)
 		probeLines(root)

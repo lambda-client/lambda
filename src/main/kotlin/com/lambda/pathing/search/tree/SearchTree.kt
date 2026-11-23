@@ -19,6 +19,7 @@ package com.lambda.pathing.search.tree
 
 import com.lambda.pathing.coarse.CoarseRoutePlan
 import com.lambda.pathing.core.Stance
+import com.lambda.pathing.search.WorldLink
 import com.lambda.pathing.search.expansion.RouteState
 import com.lambda.pathing.search.plan.LegSource
 import com.lambda.pathing.search.publication.Finisher
@@ -117,6 +118,8 @@ internal class SearchTree(
 			publisher.forgetRefusedCommit()
 		}
 	}
+
+	fun routeObstructed(world: WorldLink?): Boolean = world?.obstacles()?.let(route.plan::passes) == true
 
 	fun routeReachesFinalGoal(): Boolean = (legs?.finalGoal ?: finalGoal).let { it == null || route.goal == it }
 

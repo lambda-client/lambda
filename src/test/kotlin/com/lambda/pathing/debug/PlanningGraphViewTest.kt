@@ -151,7 +151,7 @@ class PlanningGraphViewTest {
      */
     @Test
     fun `the graph view honours the budgets it was given`() {
-        val limits = PlanningDebugChannel.GraphViewLimits(radius = 6.0, cells = 12, edges = 5)
+        val limits = GraphViewLimits(radius = 6.0, cells = 12, edges = 5)
         PlanningDebugChannel.begin(true, limits)
         val planner = plannerOverFlatGround()
         planner.repair()

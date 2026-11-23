@@ -49,6 +49,7 @@ class PathingSession internal constructor(
 	internal val request: PathingRequest,
 	internal var journey: PlanningJourney?,
 	private val waypointRoute: WaypointRoute,
+	private val spares: SpareJourneys,
 ) {
 	sealed interface State {
 		data object Idle : State
@@ -243,7 +244,7 @@ class PathingSession internal constructor(
 		launcher.cancel()
 		active = false
 		val parked = journey?.takeIf { park && request.waypoints.isEmpty() && rehearsal == null }
-		if (parked != null) PathingManager.park(parked) else journey?.cancel()
+		if (parked != null) spares.park(parked) else journey?.cancel()
 		journey = null
 	}
 
@@ -325,7 +326,7 @@ class PathingSession internal constructor(
 		if (state is State.Planning) alignment.holdPlanningYaw()
 		if (!active) return
 		journey?.world?.advance()
-		waypointRoute.advanceWorld()
+		spares.advanceWarm()
 	}
 
 	internal fun dumpEvent(kind: String, note: String, execution: PlanDump.ExecutionTrace? = replayTrace()) {

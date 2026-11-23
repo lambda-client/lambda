@@ -45,7 +45,6 @@ import net.minecraft.util.math.Vec3d
 import net.minecraft.util.shape.VoxelShape
 import net.minecraft.util.shape.VoxelShapes
 import java.util.*
-import java.util.concurrent.ConcurrentHashMap
 
 class SnapshotSimulationEnvironment internal constructor(
 	bounds: SimulationSnapshotBounds,

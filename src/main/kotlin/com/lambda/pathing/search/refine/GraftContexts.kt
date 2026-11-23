@@ -35,6 +35,7 @@ import com.lambda.pathing.search.expansion.Outcome
 import com.lambda.pathing.search.expansion.RolloutGate
 import com.lambda.pathing.search.expansion.RoutePoints
 import com.lambda.pathing.search.expansion.RouteState
+import com.lambda.pathing.search.expansion.Widening
 import com.lambda.pathing.search.expansion.collisionEvents
 import com.lambda.pathing.search.expansion.heldStanceOf
 import com.lambda.pathing.search.expansion.inputSwitches
@@ -78,7 +79,7 @@ internal class GraftContexts(
 				legRollouts.transition(anchor, decision, chain)
 			},
 			replay = { anchor, inputs -> replayInputs(anchor, inputs, plan.field) },
-			alternative = { anchor -> legActions.next(anchor, searchConfig.maxTemperature, lastResort = false, epoch = 0) },
+			alternative = { anchor -> legActions.next(anchor, searchConfig.maxTemperature, Widening.NONE, epoch = 0) },
 			finish = legFinisher?.let { finish -> { anchor: ValueAnchor -> finish.finishFrom(anchor) } },
 		)
 	}

@@ -21,6 +21,7 @@ import com.lambda.pathing.coarse.field.ValueField
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.movement.TrajectoryDecision
 import com.lambda.pathing.search.expansion.ActionSet
+import com.lambda.pathing.search.expansion.Widening
 
 internal class Escalation(
 	private val field: ValueField,
@@ -39,9 +40,25 @@ internal class Escalation(
 
 	private val spentAnchors = ArrayList<ValueAnchor>()
 
-	private var lastResort = false
+	private var widening = Widening.NONE
 
-	private val lastResortCandidates = ArrayList<ValueAnchor>()
+	private val detours: Boolean get() = widening >= Widening.DETOURS
+
+	private val bumped = ArrayList<Pair<ValueAnchor, TrajectoryDecision>>()
+
+	private var widenedBest = Double.POSITIVE_INFINITY
+
+	private var widenedProgressAt = 0
+
+	val detourStalled: Boolean get() = detours && budget.count - widenedProgressAt >= DETOUR_STALL_EXPANSIONS
+
+	fun bumpsWalls(): Boolean = widening == Widening.WALL_CONTACT
+
+	fun noteBump(anchor: ValueAnchor, decision: TrajectoryDecision) {
+		if (widening < Widening.WALL_CONTACT) bumped += anchor to decision
+	}
+
+	private val exhaustedAnchors = ArrayList<ValueAnchor>()
 
 	val spent: List<ValueAnchor> get() = spentAnchors
 
@@ -52,12 +69,16 @@ internal class Escalation(
 	private var heatedAt = 0
 	private var escalationRoot: ValueAnchor? = null
 
-	fun next(anchor: ValueAnchor): TrajectoryDecision? = vocabulary.next(anchor, temperature, lastResort, actionsEpoch)
+	fun next(anchor: ValueAnchor): TrajectoryDecision? = vocabulary.next(anchor, temperature, widening, actionsEpoch)
 
-	fun surcharge(anchor: ValueAnchor): Double? = vocabulary.nextSurcharge(anchor, temperature, lastResort, actionsEpoch)
+	fun surcharge(anchor: ValueAnchor): Double? = vocabulary.nextSurcharge(anchor, temperature, widening, actionsEpoch)
 
 	fun noteGuide(stance: Stance) {
 		val guide = field.guide(stance)
+		if (detours && guide <= widenedBest - GUIDE_PROGRESS_HYSTERESIS_TICKS) {
+			widenedBest = guide
+			widenedProgressAt = budget.count
+		}
 		if (guide < bestGuideSeen) bestGuideSeen = guide
 		if (bestGuideSeen <= progressBaseline - GUIDE_PROGRESS_HYSTERESIS_TICKS) {
 			progressBaseline = bestGuideSeen
@@ -66,24 +87,42 @@ internal class Escalation(
 	}
 
 	fun spend(anchor: ValueAnchor) {
-		if (!exhausted) spentAnchors += anchor else if (!lastResort) lastResortCandidates += anchor
+		if (!exhausted) spentAnchors += anchor else if (widening < Widening.WALL_CONTACT) exhaustedAnchors += anchor
 	}
 
 	fun clearSpent() {
 		spentAnchors.clear()
-		lastResortCandidates.clear()
+		exhaustedAnchors.clear()
+		bumped.clear()
 	}
 
-	fun admitLastResort(): Boolean {
-		if (lastResort) return false
-		lastResort = true
+	fun widen(detouring: Boolean): Boolean {
+		if (widening == Widening.WALL_CONTACT || widening >= Widening.LAST_RESORT && !detouring) return false
+		widening = Widening.entries[widening.ordinal + 1]
 		actionsEpoch++
-		for (anchor in lastResortCandidates) {
+		val candidates = LinkedHashSet(exhaustedAnchors)
+		exhaustedAnchors.clear()
+		if (detours) {
+			widenedBest = bestGuideSeen
+			widenedProgressAt = budget.count
+		}
+		if (widening == Widening.WALL_CONTACT) {
+			for ((anchor, decision) in bumped) {
+				anchor.retry(decision)
+				candidates += anchor
+			}
+			bumped.clear()
+		}
+		for (anchor in candidates) {
 			if (!frontier.canReach(anchor)) continue
-			anchor.pendingSurcharge = surcharge(anchor) ?: continue
+			val surcharge = surcharge(anchor)
+			if (surcharge == null) {
+				if (widening < Widening.WALL_CONTACT) exhaustedAnchors += anchor
+				continue
+			}
+			anchor.pendingSurcharge = surcharge
 			frontier.reopen(anchor)
 		}
-		lastResortCandidates.clear()
 		return true
 	}
 
@@ -116,6 +155,8 @@ internal class Escalation(
 		if (root === escalationRoot) return
 		escalationRoot = root
 		heatedAt = budget.count
+		exhaustedAnchors.retainAll { it.descendsFrom(root) }
+		bumped.retainAll { it.first.descendsFrom(root) }
 		if (cool()) actionsEpoch++
 		restartProgress(root.stance)
 	}
@@ -145,6 +186,8 @@ internal class Escalation(
 	}
 
 	private companion object {
+		const val DETOUR_STALL_EXPANSIONS = 120_000
+
 		const val INITIAL_TEMPERATURE = 0.3
 
 		const val GROWTH = 1.6

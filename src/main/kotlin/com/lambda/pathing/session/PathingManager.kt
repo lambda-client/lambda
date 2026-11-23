@@ -36,7 +36,6 @@ import com.lambda.interaction.managers.rotating.RotationManager
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.debug.PlanningDebugChannel
 import com.lambda.pathing.debug.ServerCorrections
-import com.lambda.pathing.planning.PlanningJourney
 import com.lambda.pathing.planning.resolveGoalStance
 import com.lambda.pathing.session.PathingSession.State
 import com.lambda.pathing.world.store.TerrainStores
@@ -64,37 +63,17 @@ object PathingManager : Manager<PathingRequest>(0) {
 	val isRouting: Boolean
 		get() = session?.active == true || queuedRequest != null || waypointRoute.queuedWaypoints > 0
 
-	private val waypointRoute = WaypointRoute()
+	private val spares = SpareJourneys()
 
-	private var parked: PlanningJourney? = null
+	private val waypointRoute = WaypointRoute(spares)
 
-	private var parkedAt = 0L
-
-	internal fun park(journey: PlanningJourney) {
-		parked?.cancel()
-		parked = journey
-		parkedAt = System.currentTimeMillis()
-	}
-
-	private fun takeParked(): PlanningJourney? {
-		expireParked()
-		return parked.also { parked = null }
-	}
-
-	private fun expireParked() {
-		val journey = parked ?: return
-		if (System.currentTimeMillis() - parkedAt <= PARKED_JOURNEY_MILLIS) return
-		journey.cancel()
-		parked = null
-	}
 
 	private fun SafeContext.followBody() {
 		val previous = body
 		if (previous === player) return
 		body = player
 		if (previous == null) return
-		parked?.cancel()
-		parked = null
+		spares.dropParked()
 		session?.takeIf { it.active }?.let { with(it) { fail("the player respawned or changed dimension") } }
 		waypointRoute.drop()
 	}
@@ -131,8 +110,7 @@ object PathingManager : Manager<PathingRequest>(0) {
 	}
 
 	fun clear() {
-		parked?.cancel()
-		parked = null
+		spares.dropParked()
 		waypointRoute.drop()
 		session?.release()
 		session = null
@@ -150,10 +128,10 @@ object PathingManager : Manager<PathingRequest>(0) {
 		var journey = previous?.takeJourney()
 		if (previous?.active != true) {
 			journey?.cancel()
-			journey = takeParked()
+			journey = spares.takeParked()
 		}
 
-		waypointRoute.adoptWarmJourney(goal)?.let { warmed ->
+		spares.takeWarm(goal)?.let { warmed ->
 			journey?.cancel()
 			journey = warmed
 		}
@@ -166,7 +144,7 @@ object PathingManager : Manager<PathingRequest>(0) {
 		}
 		PlanningDebugChannel.reset()
 
-		val walk = PathingSession(request, journey, waypointRoute)
+		val walk = PathingSession(request, journey, waypointRoute, spares)
 		session = walk
 		renderConfig = request.pathingRenderConfig
 
@@ -185,8 +163,7 @@ object PathingManager : Manager<PathingRequest>(0) {
 				!ChunkPacketLoadContext.isActive()
 			) {
 				session?.onBlockChanged(event.pos)
-				parked?.world?.onBlockChanged(event.pos)
-				waypointRoute.onBlockChanged(event.pos)
+				spares.onBlockChanged(event.pos)
 			}
 		}
 		listenUnsafe<PacketEvent.Receive.Pre> { event ->
@@ -195,19 +172,17 @@ object PathingManager : Manager<PathingRequest>(0) {
 		listenUnsafe<WorldEvent.ChunkEvent.Load> { event ->
 			val pos = event.chunk.pos
 			session?.onChunkLoaded(pos.x, pos.z)
-			parked?.world?.onChunkLoaded(pos.x, pos.z)
-			waypointRoute.onChunkLoaded(pos.x, pos.z)
+			spares.onChunkLoaded(pos.x, pos.z)
 		}
 		listenUnsafe<WorldEvent.ChunkEvent.Unload> { event ->
 			val pos = event.chunk.pos
 			val sections = event.chunk.sectionArray
 			session?.onChunkUnloaded(pos.x, pos.z, sections)
-			parked?.world?.onChunkUnloaded(pos.x, pos.z, sections)
-			waypointRoute.onChunkUnloaded(pos.x, pos.z, sections)
+			spares.onChunkUnloaded(pos.x, pos.z, sections)
 		}
 		listen<TickEvent.Pre> {
 			followBody()
-			expireParked()
+			spares.expire()
 			val walk = session
 			updateLeases(walk)
 			if (walk != null) with(walk) { tick() }
@@ -246,6 +221,4 @@ object PathingManager : Manager<PathingRequest>(0) {
 		InteractManager.release(held)
 		leaseHolder = null
 	}
-
-	private const val PARKED_JOURNEY_MILLIS = 30_000L
 }

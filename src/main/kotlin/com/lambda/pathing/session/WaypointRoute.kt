@@ -32,7 +32,7 @@ import net.minecraft.client.network.ClientPlayerEntity
 import net.minecraft.util.math.BlockPos
 import net.minecraft.world.chunk.ChunkSection
 
-internal class WaypointRoute {
+internal class WaypointRoute(private val spares: SpareJourneys) {
 
 	private class Group(val through: List<Stance>, val goal: Stance) {
 		val size: Int get() = through.size + 1
@@ -43,8 +43,6 @@ internal class WaypointRoute {
 
 	var expectedLeg: Stance? = null
 		private set
-
-	private var nextJourney: PlanningJourney? = null
 
 	val queuedWaypoints: Int get() = queue.sumOf { it.size }
 
@@ -67,14 +65,7 @@ internal class WaypointRoute {
 		queue.clear()
 		automated = null
 		expectedLeg = null
-		nextJourney?.cancel()
-		nextJourney = null
-	}
-
-	fun adoptWarmJourney(resolvedGoal: Stance): PlanningJourney? {
-		val warmed = nextJourney?.takeIf { it.goal == resolvedGoal } ?: return null
-		nextJourney = null
-		return warmed
+		spares.dropWarm()
 	}
 
 	fun primeNextLeg(player: ClientPlayerEntity, request: PathingRequest, running: PublishedPath?) {
@@ -82,9 +73,8 @@ internal class WaypointRoute {
 		if (running == null || running.partial) return
 		val terminal = running.plan.frames.lastOrNull()?.state ?: return
 		val resolved = resolveGoalStance(player, next.goal)
-		if (nextJourney?.goal == resolved) return
-		nextJourney?.cancel()
-		nextJourney = null
+		if (spares.warmGoal == resolved) return
+		spares.dropWarm()
 
 		val preparation = when (
 			val prepared = preparePlanning(player, request, next.goal, next.through, initialOverride = terminal)
@@ -92,7 +82,7 @@ internal class WaypointRoute {
 			is PlanningPreparationResult.Ready -> prepared.preparation
 			else -> return
 		}
-		nextJourney = PlanningJourney.open(preparation, player)
+		spares.warm(PlanningJourney.open(preparation, player))
 		LOG.info("Pre-warming the next route leg toward {}", preparation.finalGoal)
 	}
 
@@ -107,21 +97,5 @@ internal class WaypointRoute {
 			PATHING_SOURCE,
 		)
 		PathingRequest(automated, next.goal, next.through).submit()
-	}
-
-	fun advanceWorld() {
-		nextJourney?.world?.advance()
-	}
-
-	fun onBlockChanged(pos: BlockPos) {
-		nextJourney?.world?.onBlockChanged(pos)
-	}
-
-	fun onChunkLoaded(x: Int, z: Int) {
-		nextJourney?.world?.onChunkLoaded(x, z)
-	}
-
-	fun onChunkUnloaded(x: Int, z: Int, sections: Array<ChunkSection>?) {
-		nextJourney?.world?.onChunkUnloaded(x, z, sections)
 	}
 }

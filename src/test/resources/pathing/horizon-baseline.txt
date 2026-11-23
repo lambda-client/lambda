@@ -10,14 +10,14 @@ bedrock-01             arrived  reach=15/15   frames=174  excess=-5%  collisions
 bedrock-02             arrived  reach=20/20   frames=231  excess=-6%  collisions=0   jumps=19  pubs=10  adopt=10  refuse=0   firstPub=5    maxCommit=61  turn=199  stalled=0
 bedrock-03             arrived  reach=18/18   frames=208  excess=-6%  collisions=0   jumps=15  pubs=9   adopt=9   refuse=0   firstPub=6    maxCommit=42  turn=282  stalled=0
 bedrock-04             arrived  reach=15/16   frames=189  excess=-7%  collisions=0   jumps=15  pubs=8   adopt=8   refuse=0   firstPub=6    maxCommit=53  turn=213  stalled=0
-bedrock-05             arrived  reach=13/13   frames=138  excess=-8%  collisions=0   jumps=10  pubs=6   adopt=6   refuse=0   firstPub=8    maxCommit=67  turn=194  stalled=0
+bedrock-05             arrived  reach=12/13   frames=137  excess=-8%  collisions=1   jumps=9   pubs=5   adopt=5   refuse=0   firstPub=8    maxCommit=67  turn=160  stalled=0
 bedrock-06             no-route reach=-       frames=0    excess=0%   collisions=0   jumps=0   pubs=0   adopt=0   refuse=0   firstPub=-1   maxCommit=0   turn=0    stalled=0
 bedrock-07             arrived  reach=17/17   frames=185  excess=-8%  collisions=0   jumps=14  pubs=9   adopt=9   refuse=0   firstPub=5    maxCommit=64  turn=159  stalled=0
 bedrock-08             arrived  reach=30/30   frames=345  excess=-3%  collisions=1   jumps=28  pubs=19  adopt=19  refuse=0   firstPub=6    maxCommit=63  turn=353  stalled=0
-bedrock-09             arrived  reach=24/24   frames=273  excess=-5%  collisions=10  jumps=20  pubs=15  adopt=15  refuse=0   firstPub=5    maxCommit=73  turn=959  stalled=0
+bedrock-09             arrived  reach=24/24   frames=275  excess=-4%  collisions=11  jumps=21  pubs=16  adopt=16  refuse=0   firstPub=5    maxCommit=73  turn=1172 stalled=0
 bedrock-10             arrived  reach=24/24   frames=247  excess=0%   collisions=7   jumps=19  pubs=16  adopt=16  refuse=0   firstPub=5    maxCommit=65  turn=478  stalled=0
 bedrock-11             no-route reach=-       frames=0    excess=0%   collisions=0   jumps=0   pubs=0   adopt=0   refuse=0   firstPub=-1   maxCommit=0   turn=0    stalled=0
-bedrock-traverse       arrived  reach=31/31   frames=380  excess=-2%  collisions=4   jumps=30  pubs=19  adopt=19  refuse=0   firstPub=5    maxCommit=50  turn=723  stalled=0
+bedrock-traverse       arrived  reach=31/31   frames=380  excess=-2%  collisions=4   jumps=30  pubs=20  adopt=20  refuse=0   firstPub=5    maxCommit=50  turn=723  stalled=0
 flat-straight          arrived  reach=4/5     frames=50   excess=-26% collisions=0   jumps=3   pubs=0   adopt=0   refuse=0   firstPub=-1   maxCommit=0   turn=0    stalled=0
 flat-diagonal          arrived  reach=3/4     frames=50   excess=-23% collisions=0   jumps=3   pubs=0   adopt=0   refuse=0   firstPub=-1   maxCommit=0   turn=0    stalled=0
 flat-shallow           arrived  reach=0/5     frames=52   excess=-24% collisions=0   jumps=3   pubs=0   adopt=0   refuse=0   firstPub=-1   maxCommit=0   turn=23   stalled=0
