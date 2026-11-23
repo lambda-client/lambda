@@ -22,6 +22,8 @@ import com.lambda.pathing.physics.MovementSimulationState
 
 fun interface ControlProgram {
 	fun input(frame: Int, observed: MovementSimulationState): MovementSimulationInput
+
+	fun defersStop(frame: Int): Boolean = false
 }
 
 class InputTape(inputs: Iterable<MovementSimulationInput>) : ControlProgram {

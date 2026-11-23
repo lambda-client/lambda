@@ -128,7 +128,7 @@ object FallMovement : Movement {
 		return fall.solution.airTicks + fall.plungeTicks + APPROACH_FRAMES
 	}
 
-	const val MIN_DROP = 4
+	const val MIN_DROP = SimpleMoveOptions.FULL_WALK_OFF_DEPTH + 1
 
 	private const val LANDING_SLACK = 1
 

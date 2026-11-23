@@ -26,7 +26,6 @@ import com.lambda.pathing.movement.MovementContext
 import com.lambda.pathing.movement.SimpleMoveOptions
 import com.lambda.pathing.movement.StanceRules
 import com.lambda.pathing.movement.TemplateSpec
-import com.lambda.pathing.movement.families.fall.FallMovement
 import com.lambda.pathing.movement.launch.LaunchMode
 import com.lambda.pathing.movement.launch.LaunchSolver
 import com.lambda.pathing.world.CoarseVoxel
@@ -42,7 +41,7 @@ internal object JumpTemplates {
 
 		val tuned = minOf(options.maxJumpSpan, SimpleMoveOptions.TUNED_JUMP_SPAN)
 		val reach = if (options.allowDeepDropJumps) maxOf(options.maxJumpSpan, WIDE_DROP_SPAN) else options.maxJumpSpan
-		val deepest = if (options.allowDeepDropJumps) maxOf(options.maxJumpDrop, FallMovement.MIN_DROP - 1) else options.maxJumpDrop
+		val deepest = if (options.allowDeepDropJumps) maxOf(options.maxJumpDrop, SimpleMoveOptions.FULL_JUMP_DROP) else options.maxJumpDrop
 		val stretching = options.allowDeepDropJumps && options.maxJumpSpan > SimpleMoveOptions.TUNED_JUMP_SPAN
 		for (rise in -deepest..LaunchMode.MAX_JUMP_STEP) {
 			for (dx in -reach..reach) {

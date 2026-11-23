@@ -21,6 +21,7 @@ import com.lambda.pathing.coarse.CoarseRoutePlan
 import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.search.plan.LegTouch
+import com.lambda.pathing.search.plan.PublishedPath
 import com.lambda.pathing.search.plan.TrajectoryPlan
 
 
@@ -35,7 +36,20 @@ sealed interface MotionPlanResult {
 		val safeAnchorFrame: Int,
 		val attemptCount: Int,
 		val legTouches: List<LegTouch> = emptyList(),
-	) : MotionPlanResult
+	) : MotionPlanResult {
+		fun published(startedMillis: Long, finalGoal: Stance, partial: Boolean, sequence: Int) = PublishedPath(
+			route = sourceRoute,
+			plan = plan,
+			safeAnchorStance = safeAnchorStance,
+			safeAnchorFrame = safeAnchorFrame,
+			attempts = attemptCount,
+			planMillis = System.currentTimeMillis() - startedMillis,
+			finalGoal = finalGoal,
+			partial = partial,
+			publicationSequence = sequence,
+			legTouches = legTouches,
+		)
+	}
 
 	data class UnsupportedRoute(val movements: Set<MovementId>) : MotionPlanResult
 

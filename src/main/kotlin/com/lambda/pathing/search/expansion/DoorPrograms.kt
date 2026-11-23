@@ -21,10 +21,17 @@ import com.lambda.pathing.coarse.field.ValueField
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.core.VoxelPos
 import com.lambda.pathing.movement.CoarseEdge
+import com.lambda.pathing.movement.ControlProgram
+import com.lambda.pathing.movement.MotionConstraints
+import com.lambda.pathing.movement.control.Toggling
+import com.lambda.pathing.physics.PlayerPhysicsProfile
+import com.lambda.pathing.search.tree.ValueAnchor
 import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.block.SnapshotBlockPhysics
+import com.lambda.pathing.world.edit.DoorRules
 import com.lambda.pathing.world.edit.FlippedView
 import com.lambda.pathing.world.edit.ToggleTarget
+import com.lambda.pathing.world.snapshot.SnapshotSimulationEnvironment
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.minecraft.util.math.BlockPos
 
@@ -71,4 +78,24 @@ internal fun ValueField.toggleTargets(chain: List<Stance>, world: CoarseVoxelVie
 		}
 	}
 	return targets ?: emptyList()
+}
+
+internal class DoorPrograms(private val field: ValueField, private val profile: PlayerPhysicsProfile, private val config: MotionConstraints) {
+	fun edited(anchor: ValueAnchor): Set<VoxelPos> = anchor.edits.mapTo(HashSet()) { VoxelPos(it.x, it.y, it.z) }
+
+	fun along(program: ControlProgram, anchor: ValueAnchor, chain: List<Stance>, world: SnapshotSimulationEnvironment): ControlProgram {
+		if (!config.openDoors) return program
+		val targets = field.toggleTargets(chain, world, edited(anchor), holds = config.closeDoors)
+		val originals = if (config.closeDoors) DoorRules.originals(anchor.edits) else null
+		val steering = anchor.inputs.lastOrNull()?.steering
+		if (targets.isEmpty() && originals.isNullOrEmpty() && steering == null) return program
+		return Toggling(program, world, profile, config.turning, targets, chain, originals, steering)
+	}
+
+	fun closingBehind(brake: (Double) -> ControlProgram, anchor: ValueAnchor, chain: List<Stance>, world: SnapshotSimulationEnvironment): ControlProgram {
+		if (!config.closesDoors || anchor.edits.isEmpty()) return brake(anchor.state.rotation.yaw)
+		val steering = anchor.inputs.lastOrNull()?.steering
+		val holds = field.toggleTargets(chain, world, edited(anchor), holds = true).filter { world.readBlock(it.pos.x, it.pos.y, it.pos.z)?.toggle?.open == it.open }
+		return Toggling(brake(steering?.yaw ?: anchor.state.rotation.yaw), world, profile, config.turning, holds, chain, DoorRules.originals(anchor.edits), steering)
+	}
 }

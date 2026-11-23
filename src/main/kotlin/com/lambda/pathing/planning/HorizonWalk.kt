@@ -65,20 +65,8 @@ internal fun walkHorizon(
 	var lastTape: List<MovementSimulationInput>? = null
 
 	fun stamp(seed: MotionPlanResult.Success, partial: Boolean, sequence: Int): PublishedPath {
-		val planMillis = System.currentTimeMillis() - started
-		val finalGoal = legs?.finalGoal ?: finalGoal
-		return PublishedPath(
-			route = seed.sourceRoute,
-			plan = seed.plan,
-			safeAnchorStance = seed.safeAnchorStance,
-			safeAnchorFrame = seed.safeAnchorFrame,
-			attempts = seed.attemptCount,
-			planMillis = planMillis,
-			finalGoal = finalGoal,
-			partial = partial || seed.sourceRoute.goal != finalGoal,
-			publicationSequence = sequence,
-			legTouches = seed.legTouches,
-		)
+		val goal = legs?.finalGoal ?: finalGoal
+		return seed.published(started, goal, partial || seed.sourceRoute.goal != goal, sequence)
 	}
 
 	val result = SearchLoop(

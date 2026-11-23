@@ -55,13 +55,14 @@ internal object JumpDecisions {
 
 	fun solutionsFor(context: DecisionContext): List<LaunchSolution> {
 		val onward = onwardEntryWindow(context)
-		val dodge = context.edge.launch?.lateralOffset ?: 0.0
+		val launch = context.edge.launch?.takeUnless { it.mode.drops }
+		val dodge = launch?.lateralOffset ?: 0.0
 		val via = context.edge.via ?: run {
-			val solutions = solve(context, onward, null, 0.0, context.edge.launch)
+			val solutions = solve(context, onward, null, 0.0, launch)
 			if (dodge == 0.0) return solutions
 			return solutions.map { if (it.lateralOffset == 0.0) it.copy(lateralOffset = dodge) else it } + solutions.filter { it.lateralOffset == 0.0 }
 		}
-		val bent = solve(context, onward, via, dodge, context.edge.launch)
+		val bent = solve(context, onward, via, dodge, launch)
 		if (dodge == 0.0) return bent
 		return bent + solve(context, onward, null, 0.0, null).map { it.copy(lateralOffset = dodge) }
 	}

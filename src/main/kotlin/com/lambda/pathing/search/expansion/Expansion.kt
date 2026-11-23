@@ -179,7 +179,7 @@ internal class Expansion(
 			}
 
 			is Outcome.Arrived -> if (!tree.hasNextLeg()) incumbent.offer(
-				Solution(anchor, outcome.frames, config.openDoors && config.closeDoors)
+				Solution(anchor, outcome.frames, config.closesDoors)
 			)
 
 			is Outcome.Blocked -> Unit

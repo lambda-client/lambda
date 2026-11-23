@@ -35,8 +35,10 @@ import com.lambda.pathing.movement.TemplateSpec
 import com.lambda.pathing.movement.TrajectoryDecision
 import com.lambda.pathing.movement.control.PursuitTracker
 import com.lambda.pathing.movement.control.SegmentFollowerProgram
+import com.lambda.pathing.movement.families.fall.DropMovement
 import com.lambda.pathing.movement.launch.AirPlan
 import com.lambda.pathing.movement.launch.landingRisk
+import kotlin.math.abs
 
 object JumpMovement : Movement {
 	override val id = MovementId.JUMP
@@ -44,9 +46,13 @@ object JumpMovement : Movement {
 	override fun templates(context: MovementContext): List<TemplateSpec> =
 		JumpTemplates.templates(context)
 
-	override fun offersFor(edge: CoarseEdge): Boolean = edge.to.y >= edge.from.y && edge.movement !in MovementId.AQUATIC && edge.movement != MovementId.NEO
+	override fun offersFor(edge: CoarseEdge): Boolean =
+		edge.movement !in MovementId.AQUATIC && edge.movement != MovementId.NEO && (edge.to.y >= edge.from.y || edge.movement == MovementId.DROP && crossesGap(edge))
+
+	private fun crossesGap(edge: CoarseEdge): Boolean = maxOf(abs(edge.to.x - edge.from.x), abs(edge.to.z - edge.from.z)) > 1
 
 	override fun decisions(context: DecisionContext): List<TrajectoryDecision> {
+		if (context.edge.movement == MovementId.DROP && DropMovement.walkOff(context) != null) return emptyList()
 		val solutions = JumpDecisions.solutionsFor(context)
 			.filter { context.constraints.sprintModes.contains(it.sprint) }
 			.distinctBy { Triple(it.mode, it.launchOffset to it.lateralOffset, it.via) }

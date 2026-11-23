@@ -20,7 +20,6 @@ package com.lambda.pathing.search.expansion
 import com.lambda.pathing.coarse.field.ValueField
 import com.lambda.pathing.core.PathingSection
 import com.lambda.pathing.core.Stance
-import com.lambda.pathing.core.VoxelPos
 import com.lambda.pathing.movement.CompletionContext
 import com.lambda.pathing.movement.ControlProgram
 import com.lambda.pathing.movement.LaunchTrigger
@@ -30,7 +29,6 @@ import com.lambda.pathing.movement.MovementCatalog
 import com.lambda.pathing.movement.ProgramContext
 import com.lambda.pathing.movement.SteeringField
 import com.lambda.pathing.movement.TrajectoryDecision
-import com.lambda.pathing.movement.control.Toggling
 import com.lambda.pathing.physics.FallRule
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.physics.PlayerPhysicsProfile
@@ -51,7 +49,6 @@ import com.lambda.pathing.search.tree.traceOf
 import com.lambda.pathing.world.Footing
 import com.lambda.pathing.world.Medium
 import com.lambda.pathing.world.climbableAt
-import com.lambda.pathing.world.edit.DoorRules
 import com.lambda.pathing.world.snapshot.SnapshotSimulationEnvironment
 import net.minecraft.util.math.Vec3d
 
@@ -75,6 +72,8 @@ internal class AnchorRollout(
 	private val visits: VisitIndex?,
 	private val pressingGoalArrives: () -> Boolean = { false },
 ) {
+	private val doors = DoorPrograms(field, profile, config)
+
 	private val climbingAt: (Vec3d) -> Boolean = { field.view.climbableAt(it) }
 
 	private val landingRuleOf: (MovementSimulationState) -> FallRule = { environment.landingRule(it) }
@@ -133,7 +132,7 @@ internal class AnchorRollout(
 			action = action,
 			chain = chain,
 			movement = movement,
-			program = openingDoors(program, anchor, action),
+			program = doors.along(program, anchor, field.chain(anchor.stance, action.step, DOOR_LOOKAHEAD), anchor.worldOver(environment)),
 			evaluator = RolloutEvaluator(
 				anchor.state, points, route.goalPoint, config,
 				allowHorizontalContact = movement.inMedium || movement.allowsWallContact || Footing.involvesPartial(field.view, action.step.x, action.step.y, action.step.z) ||
@@ -148,18 +147,6 @@ internal class AnchorRollout(
 			launch = launch,
 			siblings = recentRollouts[anchor]?.toList().orEmpty(),
 		)
-	}
-
-	private fun openingDoors(program: ControlProgram, anchor: ValueAnchor, action: TrajectoryDecision): ControlProgram {
-		if (!config.openDoors) return program
-		val chain = field.chain(anchor.stance, action.step, DOOR_LOOKAHEAD)
-		val world = anchor.worldOver(environment)
-		val edited = anchor.edits.mapTo(HashSet()) { VoxelPos(it.x, it.y, it.z) }
-		val targets = field.toggleTargets(chain, world, edited, holds = config.closeDoors)
-		val originals = if (config.closeDoors) DoorRules.originals(anchor.edits) else null
-		val steering = anchor.inputs.lastOrNull()?.steering
-		if (targets.isEmpty() && originals.isNullOrEmpty() && steering == null) return program
-		return Toggling(program, world, profile, config.turning, targets, chain, originals, steering)
 	}
 
 	fun execute(prepared: PreparedRollout) {
@@ -186,7 +173,7 @@ internal class AnchorRollout(
 				}
 
 				is RolloutVerdict.Stopped -> {
-					if ((prepared.program as? Toggling)?.defersStop(verdict.frame) == true) {
+					if (prepared.program.defersStop(verdict.frame)) {
 						deferred = frame.index
 						return@rollout false
 					}

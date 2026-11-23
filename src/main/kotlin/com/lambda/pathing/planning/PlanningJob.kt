@@ -20,23 +20,21 @@ package com.lambda.pathing.planning
 import com.lambda.Lambda.LOG
 import com.lambda.pathing.coarse.SpeedClass
 import com.lambda.pathing.core.PlannerThreads
-import com.lambda.pathing.debug.ImprovementDiff
 import com.lambda.pathing.debug.PlanDump
 import com.lambda.pathing.debug.PlanningDebugChannel
 import com.lambda.pathing.search.ExecutionFeedback
-import com.lambda.pathing.search.MotionPlanResult
+import com.lambda.pathing.search.SearchClock
 import com.lambda.pathing.search.SearchProbe
 import com.lambda.pathing.search.SearchStats
+import com.lambda.pathing.search.SystemSearchClock
 import com.lambda.pathing.search.plan.PlanLeg
-import com.lambda.pathing.search.plan.PlanSegment
 import com.lambda.pathing.search.plan.PublishedPath
-import com.lambda.pathing.search.refine.PlanImprover
-import com.lambda.pathing.search.refine.PlanRefiner
 import com.lambda.pathing.world.snapshot.CellEdit
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import kotlin.random.Random
+
+
 
 internal class PlanningJob(
 	private val preparation: PlanningPreparation,
@@ -56,6 +54,16 @@ internal class PlanningJob(
 	private val snapshot = if (throughMobs) world.terrainSnapshot else world.snapshot
 	private val start = preparation.start
 	private val goal = coarse.goal(leg)
+	private val dumps = JobDumps(preparation, journey, snapshot, start, goal)
+	private val improvement by lazy {
+		PlanImprovement(
+			preparation, journey.planner(leg).moves.catalog, snapshot, cancelled, execution, publish, rehearsal, onRehearsal,
+			onProgress = {
+				enter(it)
+				onRehearsalProgress(it)
+			},
+		)
+	}
 
 	@Volatile
 	var phase = "queued"
@@ -116,7 +124,7 @@ internal class PlanningJob(
 		return CoarseFollower(coarse, world, snapshot, leg, frame, preparation.initial.air, preparation.profile.canDrown, keepsWalkedFrames = preparation.liveImprover, avoidsMobs = !throughMobs).use { follower ->
 			walk(follower).let { if (it is PathPlanResult.Failed && !throughMobs && mobsOnRoute(follower)) it.copy(mobs = true) else it }.also {
 				enter("finished: ${it::class.simpleName}")
-				dumpOutcome(it, follower)
+				dumps.outcome(it, follower)
 			}.let { improveLive(it, follower) }
 		}
 	}
@@ -133,26 +141,10 @@ internal class PlanningJob(
 			onRehearsalProgress(if (attempt == 0) "planning the spine" else "planning the spine, attempt ${attempt + 1}")
 			val pacing = VirtualPacing(micros)
 			outcome = CoarseFollower(coarse, world, snapshot, leg, frame, preparation.initial.air, preparation.profile.canDrown, keepsWalkedFrames = true).use { follower ->
-				walkHorizon(
-					follower.route, journey.planner(leg), preparation.initial, preparation.profile, snapshot, preparation.seedConfig, pacing,
-					publish = { path, _ -> pacing.offer(path) },
-					started = preparation.startedMillis,
-					searchConfig = preparation.searchConfig,
-					world = follower,
-					clock = pacing,
-					cancelled = cancelled,
-					finalGoal = preparation.finalGoal,
-					field = follower.field,
-					probe = probe,
-					onConcluded = {
-						record(it)
-						LOG.info("Rehearsal spine at {} us {} -> {}: {} {}", micros, start, preparation.finalGoal, it, follower.ledger)
-					},
-					legs = follower,
-					parallelism = preparation.plannerThreads,
-					rootEdits = rootEdits(),
-				).also {
-					dumpOutcome(it, follower)
+				horizon(follower, pacing, pacing, publish = { path, _ -> pacing.offer(path) }) {
+					LOG.info("Rehearsal spine at {} us {} -> {}: {} {}", micros, start, preparation.finalGoal, it, follower.ledger)
+				}.also {
+					dumps.outcome(it, follower)
 					planLegs = follower.planLegs(leg)
 				}
 			}
@@ -163,7 +155,7 @@ internal class PlanningJob(
 		LOG.info("Rehearsal spine: {} frames in {} ms, {} hold ticks", spine.plan.tape.frameCount, System.currentTimeMillis() - began, holdTicks)
 		onRehearsal(RehearsalPoint(System.currentTimeMillis() - began, spine.plan.tape.frameCount, "spine"), spine)
 		val legs = planLegs ?: return PathPlanResult.Planned(spine)
-		return improve(spine, legs, began, live = false)
+		return improvement.run(spine, legs, began, live = false)
 	}
 
 	private fun improveLive(outcome: PathPlanResult, follower: CoarseFollower): PathPlanResult {
@@ -171,113 +163,51 @@ internal class PlanningJob(
 		val path = (outcome as? PathPlanResult.Planned)?.path?.takeUnless { it.partial } ?: return outcome
 		if (execution.cursorFrame() == null) return outcome
 		val legs = follower.planLegs(leg) ?: return outcome
-		return improve(path, legs, preparation.startedMillis, live = true)
+		return improvement.run(path, legs, preparation.startedMillis, live = true)
 	}
 
-	private fun improve(spine: PublishedPath, legs: List<PlanLeg>, began: Long, live: Boolean): PathPlanResult =
-		PlanRefiner(
-			journey.planner(leg).moves.catalog, legs, preparation.initial, preparation.profile, snapshot, preparation.seedConfig,
-			preparation.plannerThreads, cancelled,
-		).use { refiner -> improve(refiner, spine, legs, began, live) }
-
-	private fun improve(refiner: PlanRefiner, spine: PublishedPath, legs: List<PlanLeg>, began: Long, live: Boolean): PathPlanResult {
-		val label = if (live) "Live improver" else "Rehearsal improver"
-		var plan = PlanRefiner.Plan(spine.plan.segments, spine.legTouches)
-		var best = spine
-		val versions = HashMap<Int, Pair<PlanRefiner.Plan, PublishedPath>>()
-		versions[spine.publicationSequence] = plan to spine
-		val offered = HashSet<Int>()
-		val improver = PlanImprover(refiner, plan, Random(System.nanoTime()))
-		var improvedAt = System.currentTimeMillis()
-		var certifyFailures = 0
-		while (!cancelled()) {
-			val performing = live || rehearsal?.performing == true
-			var minFrame = 0
-			if (performing) {
-				val runningSequence = execution.adoptedSequence().toInt()
-				versions.keys.removeIf { it < runningSequence }
-				val running = versions[runningSequence]
-				if (running != null && best.publicationSequence > runningSequence) {
-					if (execution.refusedSequence() >= best.publicationSequence) {
-						plan = running.first
-						best = running.second
-						improver.reset(plan)
-					} else if (offered.add(best.publicationSequence)) {
-						publish(best, true)
-					}
-				}
-				minFrame = (execution.cursorFrame() ?: if (live) break else 0) + LIVE_REFINE_LEAD_FRAMES
-				if (plan.segments.none { it is PlanSegment.Move && it.startFrame >= minFrame }) break
-			} else if (System.currentTimeMillis() - improvedAt > IMPROVER_PATIENCE_MILLIS) break
-			val progress = "improving: ${plan.frames} frames after ${improver.iterations} tries"
-			enter(progress)
-			onRehearsalProgress(progress)
-			if (improver.iterations % IMPROVER_LOG_TRIES == 0) {
-				LOG.info("{}: {} frames after {} tries, outcomes {}, certify failures {}, grafts {}", label, plan.frames, improver.iterations, refiner.outcomes, certifyFailures, refiner.grafts)
-			}
-			val improved = improver.step(minFrame, annealing = !performing)
-			rehearsal?.temperature = improver.temperature.takeUnless { performing }
-			if (improved == null) continue
-			val certified = refiner.certify(improved)
-			if (certified == null) {
-				certifyFailures++
-				LOG.info("{}: a {}-frame candidate failed certification", label, improved.frames)
-				improver.reset(plan)
-				continue
-			}
-			plan = improved
-			val previous = best
-			best = stamp(certified, best.publicationSequence + 1)
-			PlanningDebugChannel.publishImprovement(ImprovementDiff.of(previous.plan, best.plan))
-			improvedAt = System.currentTimeMillis()
-			LOG.info("{} improved to {} frames after {} tries, {} ms", label, plan.frames, improver.iterations, System.currentTimeMillis() - began)
-			versions[best.publicationSequence] = plan to best
-			onRehearsal(RehearsalPoint(System.currentTimeMillis() - began, best.plan.tape.frameCount, "try ${improver.iterations}"), best)
-			if (performing && offered.add(best.publicationSequence)) publish(best, true)
-		}
-		LOG.info("{} finished: {} -> {} frames, {} expansions, {} grafts", label, spine.plan.tape.frameCount, best.plan.tape.frameCount, refiner.expansions, refiner.grafts)
-		return PathPlanResult.Planned(best)
-	}
-
-	private fun stamp(certified: MotionPlanResult.Success, sequence: Int) = PublishedPath(
-		route = certified.sourceRoute,
-		plan = certified.plan,
-		safeAnchorStance = certified.safeAnchorStance,
-		safeAnchorFrame = certified.safeAnchorFrame,
-		attempts = certified.attemptCount,
-		planMillis = System.currentTimeMillis() - preparation.startedMillis,
-		finalGoal = preparation.finalGoal,
-		partial = false,
-		publicationSequence = sequence,
-		legTouches = certified.legTouches,
-	)
+	fun dumpEvent(kind: String, note: String, execution: PlanDump.ExecutionTrace?) = dumps.event(kind, note, execution)
 
 	private fun mobsOnRoute(follower: CoarseFollower): Boolean = follower.route.passes(world.obstacleCells)
 
 	private fun noRoute(): PathPlanResult {
 		val reason = coarse.failure(leg, start) ?: "no coarse route to the goal"
 		LOG.warn("No coarse route {} -> {}: {}", start, goal, reason)
-		dump("no-route", reason)
+		dumps.write("no-route", reason)
 		return PathPlanResult.Failed(reason)
 	}
 
-	private fun walk(follower: CoarseFollower): PathPlanResult = walkHorizon(
-		follower.route, journey.planner(leg), preparation.initial, preparation.profile, snapshot, preparation.seedConfig, execution,
+	private fun walk(follower: CoarseFollower): PathPlanResult = horizon(
+		follower, execution, SystemSearchClock(),
 		publish = { path, running ->
 			publications++
 			publish(path, running)
 		},
+	) {
+		LOG.info("Trajectory search {} -> {}: {} {}", start, preparation.finalGoal, it, follower.ledger)
+		PlanningDebugChannel.publishExhaustion(it)
+	}
+
+	private fun horizon(
+		follower: CoarseFollower,
+		feedback: ExecutionFeedback,
+		clock: SearchClock,
+		publish: (PublishedPath, Boolean) -> Unit,
+		onConcluded: (SearchStats) -> Unit,
+	): PathPlanResult = walkHorizon(
+		follower.route, journey.planner(leg), preparation.initial, preparation.profile, snapshot, preparation.seedConfig, feedback,
+		publish = publish,
 		started = preparation.startedMillis,
 		searchConfig = preparation.searchConfig,
+		world = follower,
+		clock = clock,
 		cancelled = cancelled,
 		finalGoal = preparation.finalGoal,
-		world = follower,
 		field = follower.field,
 		probe = probe,
 		onConcluded = {
 			record(it)
-			LOG.info("Trajectory search {} -> {}: {} {}", start, preparation.finalGoal, it, follower.ledger)
-			PlanningDebugChannel.publishExhaustion(it)
+			onConcluded(it)
 		},
 		legs = follower,
 		parallelism = preparation.plannerThreads,
@@ -286,100 +216,9 @@ internal class PlanningJob(
 
 	private fun rootEdits(): List<CellEdit> = if (preparation.seedConfig.closeDoors) journey.changedToggles() else emptyList()
 
-	private fun dumpOutcome(outcome: PathPlanResult, follower: CoarseFollower) {
-		if (outcome is PathPlanResult.Failed) {
-			val note = buildString {
-				append(outcome.reason)
-				append("; route ").append(follower.route.nodes.joinToString(" "))
-				append("; anchors ").append(follower.anchorCount)
-			}
-			dump("failed plan", note)
-		}
-		if (outcome is PathPlanResult.Planned && preparation.dumpAllPlans) {
-			val path = outcome.path
-			dump(
-				"planned",
-				"planned ${path.plan.frames.size} frames in ${System.currentTimeMillis() - preparation.startedMillis} ms; " +
-						"${path.movementProfile()}; route ${path.route.nodes.joinToString(" ")}",
-			)
-		}
-	}
-
-	fun dumpEvent(kind: String, note: String, execution: PlanDump.ExecutionTrace?) {
-		if (preparation.dumpDirectory == null || journey.terrain == null) return
-		DUMPS.execute { dump(kind, "$kind: $note", execution) }
-	}
-
-	private fun dump(kind: String, note: String, execution: PlanDump.ExecutionTrace? = null) {
-		val directory = preparation.dumpDirectory ?: return
-		val terrain = journey.terrain ?: return
-		runCatching {
-			PlanDump.write(
-				directory, terrain.store, terrain.recordedSections(), snapshot.bounds, start, goal, preparation.initial,
-				preparation.profile, preparation.moveOptions, preparation.seedConfig, note = note, execution = execution,
-				obstacles = journey.world.obstacleCells,
-			)
-		}.onFailure { LOG.error("Could not write the $kind dump", it) }
-			.onSuccess { LOG.info("Wrote the {} dump: {}", kind, it) }
-	}
-
 	private companion object {
 		val SPINE_MICROS_PER_EXPANSION = longArrayOf(83, 70, 100, 60, 120)
 
-		const val LIVE_REFINE_LEAD_FRAMES = 60
-
-		const val IMPROVER_LOG_TRIES = 100
-
-		const val IMPROVER_PATIENCE_MILLIS = 600_000L
-
 		val PLANNER: ExecutorService = Executors.newSingleThreadExecutor { PlannerThreads.thread("NeoLambda-PathPlanner", it) }
-
-		val DUMPS: ExecutorService = Executors.newSingleThreadExecutor { PlannerThreads.thread("NeoLambda-PlanDumps", it) }
-	}
-}
-
-internal class PlanningSession(@Volatile private var attached: Boolean = true) : ExecutionFeedback {
-	@Volatile
-	var isCancelled = false
-		private set
-
-	var launchRevision: Long = -1L
-
-	var job: PlanningJob? = null
-
-	@Volatile
-	private var executionFrame: Int? = null
-
-	@Volatile
-	private var adopted: Long = 0L
-
-	@Volatile
-	private var refused: Long = 0L
-
-	fun attach() {
-		attached = true
-	}
-
-	fun updateExecutionFrame(frame: Int?) {
-		executionFrame = frame
-	}
-
-	fun adopt(frame: Int, sequence: Long) {
-		executionFrame = frame
-		adopted = sequence
-	}
-
-	fun refuse(sequence: Long) {
-		refused = maxOf(refused, sequence)
-	}
-
-	override fun cursorFrame(): Int? = if (attached) executionFrame else null
-
-	override fun adoptedSequence(): Long = if (attached) adopted else Long.MAX_VALUE
-
-	override fun refusedSequence(): Long = if (attached) refused else 0L
-
-	fun cancel() {
-		isCancelled = true
 	}
 }

@@ -19,6 +19,7 @@ package com.lambda.pathing.world.block
 
 import com.lambda.pathing.physics.WaterPhysics
 import com.lambda.pathing.physics.bubbles
+import com.lambda.pathing.physics.flow
 import com.lambda.pathing.physics.isLadderHatch
 import net.minecraft.block.BlockState
 import net.minecraft.block.ShapeContext
@@ -44,7 +45,7 @@ class BlockPhysicsTable private constructor(val hazards: HazardRules) {
 		entry.physics?.let { return it }
 		if (!entry.waterKeyed) return intern(capture(state, view, pos))
 		val fluid = state.fluidState
-		val key = WaterKey(state, WaterPhysics(fluid.getHeight(view, pos), fluid.getVelocity(view, pos), state.bubbles()))
+		val key = WaterKey(state, WaterPhysics(fluid.getHeight(view, pos), fluid.flow(view, pos), state.bubbles()))
 		return waters[key] ?: intern(capture(state, view, pos)).also { waters.putIfAbsent(key, it) }
 	}
 

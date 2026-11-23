@@ -102,7 +102,7 @@ class PlanDumpRoundTripTest {
             onGround = true,
         ).copy(isSprinting = true, jumpingCooldown = 3, collidedSoftly = true)
         val moveOptions = SimpleMoveOptions(
-            allowDiagonal = false, allowStepUp = true, maxWalkOffDepth = 5,
+            allowDiagonal = false, allowStepUp = true, maxWalkOffDepth = 5, maxDropSpan = 2,
             allowJumpCandidates = true, maxJumpSpan = 5, maxJumpDrop = 2, allowOffAxisJumps = false,
             allowDeepDropJumps = false,
         )

@@ -48,6 +48,7 @@ class FinisherTest {
         every { field.reachesGoal(any()) } returns true
         every { field.view } returns environment
         every { gate.run(any(), any(), any(), any(), any(), any()) } returns successful
+        every { gate.profile } returns ProbeScenarios.PROFILE
     }
 
     @Test

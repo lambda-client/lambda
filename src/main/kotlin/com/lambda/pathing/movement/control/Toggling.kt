@@ -62,7 +62,7 @@ internal class Toggling(
 
 	override fun input(frame: Int, observed: MovementSimulationState): MovementSimulationInput = control(frame, observed).copy(steering = this.frame)
 
-	fun defersStop(frame: Int): Boolean {
+	override fun defersStop(frame: Int): Boolean {
 		if (stopAsked < 0) stopAsked = frame
 		return restoring && frame - stopAsked < STOP_GRACE_FRAMES
 	}

@@ -75,13 +75,7 @@ object DropMovement : Movement {
 
 	override fun decisions(context: DecisionContext): List<TrajectoryDecision> {
 		val ideal = context.edge.launch
-		val asIs = LaunchSolver.solve(
-			context.edge.from, context.edge.to,
-			modes = MODES,
-			maxEntrySpeed = { context.body.speed },
-			preferredEntrySpeed = { context.body.speed },
-		).firstOrNull()
-		val drops = listOfNotNull(ideal, asIs)
+		val drops = listOfNotNull(ideal, walkOff(context))
 			.filter { context.constraints.sprintModes.contains(it.sprint) }
 			.distinctBy { it.mode to it.holdForward }
 			.sortedWith(LaunchSolution.BEST_FIRST)
@@ -90,6 +84,13 @@ object DropMovement : Movement {
 		if (context.view.medium(from.x, from.y, from.z) != Medium.CLIMBABLE) return drops
 		return drops + drops.map { it.copy(climbOut = true) }
 	}
+
+	fun walkOff(context: DecisionContext): LaunchSolution? = LaunchSolver.solve(
+		context.edge.from, context.edge.to,
+		modes = MODES,
+		maxEntrySpeed = { context.body.speed },
+		preferredEntrySpeed = { context.body.speed },
+	).firstOrNull()
 
 	override fun price(decision: TrajectoryDecision, context: DecisionContext): DecisionPrice {
 		val drop = decision as DropDecision

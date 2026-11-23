@@ -25,9 +25,12 @@ import net.minecraft.block.LadderBlock
 import net.minecraft.block.PointedDripstoneBlock
 import net.minecraft.block.TrapdoorBlock
 import net.minecraft.block.enums.Thickness
+import net.minecraft.fluid.FlowableFluid
+import net.minecraft.fluid.FluidState
 import net.minecraft.registry.tag.BlockTags
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Direction
+import net.minecraft.util.math.Vec3d
 import net.minecraft.world.BlockView
 
 object Vanilla {
@@ -168,6 +171,14 @@ object Vanilla {
 	const val HONEY_GRAVITY = 0.08
 
 	const val HONEY_DRAG = 0.98F
+}
+
+internal fun FluidState.flow(world: BlockView, pos: BlockPos): Vec3d {
+	if (!get(FlowableFluid.FALLING)) {
+		val beside = BlockPos.Mutable()
+		if (Direction.Type.HORIZONTAL.all { world.getFluidState(beside.set(pos, it)) === this }) return Vec3d.ZERO
+	}
+	return getVelocity(world, pos)
 }
 
 internal fun BlockState.climbable(world: BlockView, pos: BlockPos): Boolean = isIn(BlockTags.CLIMBABLE) || isLadderHatch() &&

@@ -43,6 +43,8 @@ data class MotionConstraints(
 ) {
 	val turning: Turning = Turning(maxYawDegreesPerFrame, look, hand)
 
+	val closesDoors: Boolean get() = openDoors && closeDoors
+
 	init {
 		require(maxFrames > 0)
 		require(maxYawDegreesPerFrame > 0.0 && maxYawDegreesPerFrame.isFinite())

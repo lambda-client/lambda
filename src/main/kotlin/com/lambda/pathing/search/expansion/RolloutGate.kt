@@ -20,7 +20,6 @@ package com.lambda.pathing.search.expansion
 import com.lambda.pathing.core.HorizontalPoint
 import com.lambda.pathing.movement.ControlProgram
 import com.lambda.pathing.movement.MotionConstraints
-import com.lambda.pathing.movement.control.Toggling
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.physics.PlayerPhysicsProfile
 import com.lambda.pathing.physics.besideHoney
@@ -74,7 +73,7 @@ internal class RolloutGate(
 		) { frame ->
 			when (val verdict = evaluator.observe(frame.index, frame.state)) {
 				is RolloutVerdict.Stopped -> {
-					if ((program as? Toggling)?.defersStop(verdict.frame) == true) {
+					if (program.defersStop(verdict.frame)) {
 						deferred = frame.index
 						false
 					} else {

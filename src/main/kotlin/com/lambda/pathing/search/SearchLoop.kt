@@ -107,7 +107,7 @@ internal class SearchLoop(
 	private val recovery = StallRecovery(frontier, publications, world)
 	private val graft = spine?.let {
 		val contexts = GraftContexts(it.legs, catalog, config, searchConfig, environment, profile, attempts, probe, routePoints, budget)
-		SpineGraft(it.steps, contexts::of, config.openDoors && config.closeDoors)
+		SpineGraft(it.steps, contexts::of, config.closesDoors)
 	}
 
 	private val tree = SearchTree(frontier, incumbent, escalation, visits, finisher, budget, publisher, recovery, publications, route, legs, finalGoal, keepsIncumbent = spine != null)

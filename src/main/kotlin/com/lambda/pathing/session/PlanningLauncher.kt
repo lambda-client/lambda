@@ -29,7 +29,6 @@ import com.lambda.pathing.planning.PlanningPreparationResult
 import com.lambda.pathing.planning.PlanningSession
 import com.lambda.pathing.planning.Rehearsal
 import com.lambda.pathing.planning.RehearsalPoint
-import com.lambda.pathing.planning.planned
 import com.lambda.pathing.planning.preparePlanning
 import com.lambda.pathing.planning.resolveGoalStance
 import com.lambda.pathing.search.plan.PublishedPath
@@ -55,9 +54,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 	private var deadEnd: String? = null
 	private var deadEndMobs = false
 	private var throughMobsUntil = 0L
-	private var successor: PlanningSession? = null
-	private var successorPath: PublishedPath? = null
-	private var successorJoin = -1
+	private var successor: Successor? = null
 
 	fun cancel() {
 		val planning = current
@@ -67,33 +64,32 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 	}
 
 	private fun dropSuccessor() {
-		successor?.cancel()
+		successor?.session?.cancel()
 		successor = null
-		successorPath = null
-		successorJoin = -1
+	}
+
+	private fun promote(next: Successor) {
+		if (!next.searching) return
+		current = next.session
+		lastJob = next.session.job
+		next.session.attach()
 	}
 
 	fun SafeContext.joinBridge(replay: Replay): Boolean {
 		val frame = replay.cursor.nextFrame
-		if (successorJoin >= 0 && frame >= successorJoin) {
-			val next = successor
-			val path = successorPath
-			val joins = frame == successorJoin && path != null && path.plan.initialState == joinState(replay, frame)
+		val next = successor
+		if (next != null && next.joins && frame >= next.joinFrame) {
+			val path = next.path
+			val joins = frame == next.joinFrame && path != null && path.plan.initialState == joinState(replay, frame)
 			if (!joins) dropSuccessor() else {
 				successor = null
-				successorPath = null
-				successorJoin = -1
-				if (next != null) {
-					current = next
-					lastJob = next.job
-					next.attach()
-				}
+				promote(next)
 				with(walk.admission) { join(path) }
 				return true
 			}
 		}
 		val join = frame + JOIN_LEAD_FRAMES
-		if (successorJoin < 0 && frame >= BRIDGE_SETTLE_FRAMES && (frame - BRIDGE_SETTLE_FRAMES) % JOIN_LEAD_FRAMES == 0 && join < replay.path.plan.tape.frameCount) {
+		if (successor?.joins != true && frame >= BRIDGE_SETTLE_FRAMES && (frame - BRIDGE_SETTLE_FRAMES) % JOIN_LEAD_FRAMES == 0 && join < replay.path.plan.tape.frameCount) {
 			planJoin(replay, join)
 		}
 		return false
@@ -106,10 +102,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		val preparation = (prepared as? PlanningPreparationResult.Ready)?.preparation ?: return
 		val journey = walk.journey?.takeIf { it.compatibleWith(preparation) } ?: return
 		dropSuccessor()
-		val session = PlanningSession(attached = false)
-		successor = session
-		successorJoin = join
-		launch(session, preparation, journey, resumed = true)
+		launch(Successor(join).also { successor = it }.session, preparation, journey, resumed = true)
 	}
 
 	fun reset() {
@@ -268,7 +261,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 	}
 
 	fun SafeContext.resumeAfterHold() {
-		if (successorJoin >= 0) dropSuccessor()
+		if (successor?.joins == true) dropSuccessor()
 		val reason = deadEnd
 		val mobs = deadEndMobs
 		deadEnd = null
@@ -287,18 +280,15 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		walk.leaveReplay()
 
 		val next = successor
-		val planned = successorPath
+		val planned = next?.path
 		successor = null
-		successorPath = null
-		if (next != null) {
-			current = next
-			lastJob = next.job
-			next.attach()
+		if (next?.searching == true) {
+			promote(next)
 			LOG.info("Continuing with the successor search planned during replay")
 		}
 		when {
 			planned != null -> with(walk.admission) { begin(planned) }
-			next != null -> walk.awaitingSuccessor()
+			next?.searching == true -> walk.awaitingSuccessor()
 			else -> with(walk) { planTrajectory() }
 		}
 	}
@@ -309,7 +299,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 	}
 
 	fun SafeContext.planSuccessor() {
-		if (successor != null || successorPath != null) return
+		if (successor?.pending == true) return
 		val running = walk.replay?.path ?: return
 		val terminal = running.plan.frames.lastOrNull()?.state ?: return
 		val request = walk.request
@@ -327,15 +317,13 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		}
 
 		val successorJourney = walk.journey?.takeIf { it.compatibleWith(preparation) } ?: return
-		val session = PlanningSession(attached = false)
-		successor = session
-		launch(session, preparation, successorJourney, resumed = true)
+		launch(Successor().also { successor = it }.session, preparation, successorJourney, resumed = true)
 	}
 
 	private fun SafeContext.published(session: PlanningSession, path: PublishedPath, running: Boolean) {
 		if (!walk.active) return
-		if (session === successor) {
-			successorPath = path
+		successor?.takeIf { it.session === session }?.let {
+			it.path = path
 			return
 		}
 		if (session !== current) return
@@ -349,9 +337,10 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 
 	private fun SafeContext.completed(session: PlanningSession, result: PathPlanResult?, failure: Throwable?) {
 		if (!walk.active) return
-		if (session !== successor) return completePlanning(session, result, failure)
-		if (failure == null && result is PathPlanResult.Planned) successorPath = result.path
-		successor = null
+		val next = successor?.takeIf { it.session === session } ?: return completePlanning(session, result, failure)
+		if (failure == null && result is PathPlanResult.Planned) next.path = result.path
+		next.searching = false
+		if (!next.pending && !next.joins) successor = null
 	}
 
 	private fun SafeContext.launch(session: PlanningSession, preparation: PlanningPreparation, journey: PlanningJourney, resumed: Boolean) {
@@ -379,8 +368,17 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		return root.message ?: root::class.simpleName ?: "unknown error"
 	}
 
-	private companion object {
+	private class Successor(val joinFrame: Int = -1) {
+		val session = PlanningSession(attached = false)
+		var path: PublishedPath? = null
+		var searching = true
 
+		val joins: Boolean get() = joinFrame >= 0
+
+		val pending: Boolean get() = searching || path != null
+	}
+
+	private companion object {
 		const val WAYPOINT_UNDERFOOT_BLOCKS = 1.5
 
 		const val MAX_SESSION_RESTARTS = 3

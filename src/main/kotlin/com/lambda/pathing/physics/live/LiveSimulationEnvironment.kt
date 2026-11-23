@@ -25,6 +25,7 @@ import com.lambda.pathing.physics.bubbles
 import com.lambda.pathing.physics.climbable
 import com.lambda.pathing.physics.closestSupportingBlock
 import com.lambda.pathing.physics.fallRule
+import com.lambda.pathing.physics.flow
 import com.lambda.util.BlockUtils.isFenceLike
 import net.minecraft.block.Blocks
 import net.minecraft.client.network.ClientPlayerEntity
@@ -91,7 +92,7 @@ class LiveSimulationEnvironment(
 	override fun fallRule(pos: BlockPos): FallRule = world.getBlockState(pos).fallRule()
 
 	override fun water(pos: BlockPos): WaterPhysics? = world.getFluidState(pos).takeIf { it.isIn(FluidTags.WATER) }?.let {
-		WaterPhysics(it.getHeight(world, pos), it.getVelocity(world, pos), world.getBlockState(pos).bubbles())
+		WaterPhysics(it.getHeight(world, pos), it.flow(world, pos), world.getBlockState(pos).bubbles())
 	}
 
 	override fun containsFluid(box: Box): Boolean = world.containsFluid(box)

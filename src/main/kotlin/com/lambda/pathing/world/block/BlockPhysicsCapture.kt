@@ -27,6 +27,7 @@ import com.lambda.pathing.physics.bounceFactor
 import com.lambda.pathing.physics.bubbles
 import com.lambda.pathing.physics.climbable
 import com.lambda.pathing.physics.fallRule
+import com.lambda.pathing.physics.flow
 import com.lambda.pathing.world.CoarseVoxel
 import com.lambda.pathing.world.CollisionClass
 import com.lambda.util.BlockUtils.isFenceLike
@@ -135,7 +136,7 @@ object BlockPhysicsCapture {
 			bounceFactor = state.bounceFactor(),
 			dampensSteppingSpeed = slime,
 			water = state.fluidState.takeIf { it.isIn(FluidTags.WATER) }?.let {
-				WaterPhysics(it.getHeight(world, pos), it.getVelocity(world, pos), state.bubbles())
+				WaterPhysics(it.getHeight(world, pos), it.flow(world, pos), state.bubbles())
 			},
 			hotFloor = hazards.sneakOnMagma && state.isOf(Blocks.MAGMA_BLOCK),
 			fallRule = if (cushionedByWater(state, shape, world, pos)) FallRule.NONE else state.fallRule(),

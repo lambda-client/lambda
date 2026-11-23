@@ -27,7 +27,6 @@ import com.lambda.pathing.movement.MeasuredMotion
 import com.lambda.pathing.movement.MotionConstraints
 import com.lambda.pathing.movement.control.CorridorFollowerProgram
 import com.lambda.pathing.movement.control.TerminalApproach
-import com.lambda.pathing.movement.control.Toggling
 import com.lambda.pathing.movement.control.brakeToStop
 import com.lambda.pathing.movement.control.hover
 import com.lambda.pathing.movement.control.treadWater
@@ -35,6 +34,7 @@ import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.rollout.SimulatedTrajectoryFrame
 import com.lambda.pathing.rollout.VERTICAL_GOAL_TOLERANCE
 import com.lambda.pathing.search.AttemptAccumulator
+import com.lambda.pathing.search.expansion.DoorPrograms
 import com.lambda.pathing.search.expansion.RolloutGate
 import com.lambda.pathing.search.expansion.RoutePoints
 import com.lambda.pathing.search.expansion.RouteState
@@ -67,7 +67,8 @@ internal class Finisher(
 	private val route: RouteState,
 	private val routePoints: RoutePoints,
 ) {
-	private val closing = config.openDoors && config.closeDoors
+	private val closing = config.closesDoors
+	private val doors = DoorPrograms(field, gate.profile, config)
 	private var provenApproach: TerminalApproach? = null
 	private var sweepEpoch = 0
 	private var sweeps = 0
@@ -229,15 +230,8 @@ internal class Finisher(
 		return Solution(anchor, frames, closing)
 	}
 
-	private fun closingBehind(anchor: ValueAnchor, world: SnapshotSimulationEnvironment): ControlProgram {
-		if (!closing || anchor.edits.isEmpty()) return brakeToStop(anchor.state.rotation.yaw, config.turning)
-		val steering = anchor.inputs.lastOrNull()?.steering
-		val edited = anchor.edits.mapTo(HashSet()) { VoxelPos(it.x, it.y, it.z) }
-		val chain = field.chain(anchor.stance, null, FINISH_CHAIN_LENGTH)
-		val holds = field.toggleTargets(chain, world, edited, holds = true).filter { world.readBlock(it.pos.x, it.pos.y, it.pos.z)?.toggle?.open == it.open }
-		val brake = brakeToStop(steering?.yaw ?: anchor.state.rotation.yaw, config.turning)
-		return Toggling(brake, world, gate.profile, config.turning, holds, chain, DoorRules.originals(anchor.edits), steering)
-	}
+	private fun closingBehind(anchor: ValueAnchor, world: SnapshotSimulationEnvironment): ControlProgram =
+		doors.closingBehind({ brakeToStop(it, config.turning) }, anchor, field.chain(anchor.stance, null, FINISH_CHAIN_LENGTH), world)
 
 	private fun strandedByToggles(world: SnapshotSimulationEnvironment, edited: Set<VoxelPos>, resting: Stance, state: MovementSimulationState): Boolean {
 		if (!config.openDoors) return false
@@ -255,13 +249,7 @@ internal class Finisher(
 		approach: TerminalApproach,
 	): List<SimulatedTrajectoryFrame>? {
 		val world = anchor.worldOver(environment)
-		val follower = CorridorFollowerProgram(chain, approach, config)
-		val edited = anchor.edits.mapTo(HashSet()) { VoxelPos(it.x, it.y, it.z) }
-		val targets = if (config.openDoors) field.toggleTargets(chain, world, edited, holds = config.closeDoors) else emptyList()
-		val originals = if (closing) DoorRules.originals(anchor.edits) else null
-		val steering = anchor.inputs.lastOrNull()?.steering
-		val program = if (targets.isEmpty() && originals.isNullOrEmpty() && steering == null) follower
-		else Toggling(follower, world, gate.profile, config.turning, targets, chain, originals, steering)
+		val program = doors.along(CorridorFollowerProgram(chain, approach, config), anchor, chain, world)
 		val gated = gate.run(anchor.state, points, program, config.maxFrames, world = world)
 		attempts.record(gated.rollout, gated.stopFrame != null, route.goalPoint, gated.diagnostic)
 		return gated.rollout.frames.takeIf { gated.stopFrame != null && !gated.failed }

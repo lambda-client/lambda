@@ -118,13 +118,10 @@ internal fun preparePlanning(
 	val profile = PlayerPhysicsProfile.capture(player).planned(config)
 	val sprints = config.allowSprint && !config.saveFood && profile.canSprint
 	val moveOptions = SimpleMoveOptions(
-		maxWalkOffDepth = SimpleMoveOptions.FULL_WALK_OFF_DEPTH,
-		maxDropSpan = SimpleMoveOptions.FULL_DROP_SPAN,
 		allowClimbing = config.allowClimbing,
 		allowSwimming = config.allowSwimming,
 		allowDiving = config.allowDiving,
 		maxJumpSpan = config.maxJumpSpan,
-		maxJumpDrop = SimpleMoveOptions.FULL_JUMP_DROP,
 		allowSlimeBounces = config.allowSlimeBounces,
 		maxBounceDrop = config.maxBounceDrop,
 		allowNeoJumps = config.allowNeoJumps && sprints && turnSpeed >= NeoMovement.MIN_TURN_DEGREES_PER_FRAME &&

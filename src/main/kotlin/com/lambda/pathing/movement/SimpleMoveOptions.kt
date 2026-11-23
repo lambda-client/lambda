@@ -17,7 +17,6 @@
 
 package com.lambda.pathing.movement
 
-import com.lambda.pathing.movement.families.fall.FallMovement
 import com.lambda.pathing.physics.FallLimits
 import com.lambda.pathing.physics.Vanilla
 import com.lambda.pathing.world.block.HazardRules
@@ -25,14 +24,14 @@ import com.lambda.pathing.world.block.HazardRules
 data class SimpleMoveOptions(
 	val allowDiagonal: Boolean = true,
 	val allowStepUp: Boolean = true,
-	val maxWalkOffDepth: Int = 3,
-	val maxDropSpan: Int = 2,
+	val maxWalkOffDepth: Int = FULL_WALK_OFF_DEPTH,
+	val maxDropSpan: Int = FULL_DROP_SPAN,
 	val allowClimbing: Boolean = false,
 	val allowSwimming: Boolean = true,
 	val allowDiving: Boolean = true,
 	val allowJumpCandidates: Boolean = true,
 	val maxJumpSpan: Int = 5,
-	val maxJumpDrop: Int = 1,
+	val maxJumpDrop: Int = FULL_JUMP_DROP,
 	val allowOffAxisJumps: Boolean = true,
 	val allowDeepDropJumps: Boolean = true,
 	val allowSlimeBounces: Boolean = false,
@@ -61,7 +60,7 @@ data class SimpleMoveOptions(
 
 		const val DEFAULT_AIR_RESERVE = 60
 
-		const val FULL_WALK_OFF_DEPTH = FallMovement.MIN_DROP - 1
+		const val FULL_WALK_OFF_DEPTH = 3
 
 		const val FULL_DROP_SPAN = 4
 
@@ -69,6 +68,6 @@ data class SimpleMoveOptions(
 
 		const val FULL_JUMP_SPAN = 8
 
-		const val FULL_JUMP_DROP = FallMovement.MIN_DROP - 1
+		const val FULL_JUMP_DROP = FULL_WALK_OFF_DEPTH
 	}
 }
