@@ -26,7 +26,6 @@ import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Box
 import net.minecraft.util.math.Direction
 import net.minecraft.util.math.MathHelper
-import net.minecraft.util.math.Vec2f
 import net.minecraft.util.math.Vec3d
 import kotlin.math.abs
 import kotlin.math.acos
@@ -138,12 +137,18 @@ class MovementSimulator(
 		rotation = turned
 		isSneaking = input.sneak
 
-		var movementInput = Vec2f(
-			input.strafe.coerceIn(-1.0, 1.0).toFloat(),
-			input.forward.coerceIn(-1.0, 1.0).toFloat(),
-		).normalize()
+		var strafe = input.strafe.coerceIn(-1.0, 1.0).toFloat()
+		var forward = input.forward.coerceIn(-1.0, 1.0).toFloat()
+		val pressed = MathHelper.sqrt(strafe * strafe + forward * forward)
+		if (pressed < Vanilla.MIN_INPUT_LENGTH) {
+			strafe = 0.0F
+			forward = 0.0F
+		} else {
+			strafe /= pressed
+			forward /= pressed
+		}
 
-		val hasForwardMovement = movementInput.y > Vanilla.FORWARD_INPUT_EPSILON
+		val hasForwardMovement = forward > Vanilla.FORWARD_INPUT_EPSILON
 		if (inSneakingPose || input.forward < 0.0) doubleTapSprintTicks = 0
 
 		if (!isSprinting && profile.canSprint && hasForwardMovement && !partlyInWater && (!slowedDown || submergedInWater)) {
@@ -162,18 +167,33 @@ class MovementSimulator(
 		if (touchingWater && input.sneak) velocity = velocity.add(0.0, -Vanilla.WATER_SINK_SPEED.toDouble(), 0.0)
 		hadForwardMovement = hasForwardMovement
 
-		if (movementInput.lengthSquared() != 0.0F) {
-			movementInput = movementInput.multiply(Vanilla.INPUT_DAMPING)
+		if (strafe * strafe + forward * forward != 0.0F) {
+			strafe *= Vanilla.INPUT_DAMPING
+			forward *= Vanilla.INPUT_DAMPING
 
 			if (input.useItemSlowdown) {
-				movementInput = movementInput.multiply(profile.useItemSpeed)
+				strafe *= profile.useItemSpeed
+				forward *= profile.useItemSpeed
 			}
 
 			if (slowedDown) {
-				movementInput = movementInput.multiply(profile.sneakSpeedModifier.toFloat())
+				val sneaking = profile.sneakSpeedModifier.toFloat()
+				strafe *= sneaking
+				forward *= sneaking
 			}
 
-			movementInput = applyDirectionalMovementSpeedFactors(movementInput)
+			val length = MathHelper.sqrt(strafe * strafe + forward * forward)
+			if (length > 0.0F) {
+				val inverse = 1.0F / length
+				val unitStrafe = strafe * inverse
+				val unitForward = forward * inverse
+				val absStrafe = abs(unitStrafe)
+				val absForward = abs(unitForward)
+				val ratio = if (absForward > absStrafe) absStrafe / absForward else absForward / absStrafe
+				val scale = minOf(length * MathHelper.sqrt(1.0F + ratio * ratio), 1.0F)
+				strafe = unitStrafe * scale
+				forward = unitForward * scale
+			}
 		}
 
 		if (jumpingCooldown > 0) {
@@ -210,8 +230,8 @@ class MovementSimulator(
 		tickStartBox = boundingBox
 		sweepFrom = null
 		travel(
-			forwardSpeed = movementInput.y.toDouble(),
-			strafeSpeed = movementInput.x.toDouble(),
+			forwardSpeed = forward.toDouble(),
+			strafeSpeed = strafe.toDouble(),
 		)
 
 		tickBlockCollision()
@@ -314,18 +334,6 @@ class MovementSimulator(
 		} else {
 			isSprinting && submergedInWater && environment.water(cell.set(position.x, position.y, position.z)) != null
 		}
-	}
-
-	private fun applyDirectionalMovementSpeedFactors(input: Vec2f): Vec2f {
-		val length = input.length()
-		if (length <= 0.0F) return input
-
-		val normalized = input.multiply(1.0F / length)
-		val absStrafe = abs(normalized.x)
-		val absForward = abs(normalized.y)
-		val ratio = if (absForward > absStrafe) absStrafe / absForward else absForward / absStrafe
-		val directionalMultiplier = MathHelper.sqrt(1.0F + ratio * ratio)
-		return normalized.multiply(minOf(length * directionalMultiplier, 1.0F))
 	}
 
 	private fun travel(
@@ -449,7 +457,7 @@ class MovementSimulator(
 		verticalCollision = yCollide
 		onGround = yCollide && requested.y < 0.0
 
-		boundingBox = normalizedBoundingBox().offset(position)
+		boundingBox = boxAt(position)
 		updateSupportingBlockPos(movement)
 		if (!touchingWater) updateWaterState()
 
@@ -510,7 +518,7 @@ class MovementSimulator(
 			if (step == 0.0) continue
 			val next = at.offset(axis.positiveDirection, step)
 			val delta = next.subtract(at)
-			val end = normalizedBoundingBox().offset(next).contract(Vanilla.BUBBLE_CONTRACTION.toDouble())
+			val end = boxAt(next).contract(Vanilla.BUBBLE_CONTRACTION.toDouble())
 			if (delta.lengthSquared() < Vanilla.BLOCK_SWEEP_STILL_SQUARED.toDouble()) {
 				forEachCell(end) { x, y, z -> if (collided.add(BlockPos.asLong(x, y, z))) action(x, y, z, true) }
 			} else {
@@ -720,9 +728,16 @@ class MovementSimulator(
 		if (abs(delta) <= Vanilla.LEDGE_CLIP_STEP) 0.0
 		else delta - sign(delta) * Vanilla.LEDGE_CLIP_STEP
 
-	private fun normalizedBoundingBox(): Box =
-		boundingBox.offset(-boundingBox.minX, -boundingBox.minY, -boundingBox.minZ)
-			.offset(-boundingBox.lengthX * 0.5, 0.0, -boundingBox.lengthZ * 0.5)
+	private fun boxAt(at: Vec3d): Box {
+		val lengthX = boundingBox.maxX - boundingBox.minX
+		val lengthZ = boundingBox.maxZ - boundingBox.minZ
+		val shiftX = -lengthX * 0.5
+		val shiftZ = -lengthZ * 0.5
+		return Box(
+			shiftX + at.x, 0.0 + at.y, shiftZ + at.z,
+			lengthX + shiftX + at.x, boundingBox.maxY - boundingBox.minY + at.y, lengthZ + shiftZ + at.z,
+		)
+	}
 
 	private fun movementInputToVelocity(input: Vec3d, speed: Float, yaw: Float): Vec3d {
 		val lengthSquared = input.lengthSquared()

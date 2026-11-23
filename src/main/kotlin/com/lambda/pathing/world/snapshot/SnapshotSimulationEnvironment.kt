@@ -246,12 +246,13 @@ class SnapshotSimulationEnvironment internal constructor(
 		val minZ = MathHelper.floor(query.minZ - Vanilla.COLLISION_EPSILON)
 		val maxZ = MathHelper.floor(query.maxZ + Vanilla.COLLISION_EPSILON)
 		val pos = BlockPos.Mutable()
-		for (y in minY - 1..maxY + 1) {
+		val reach = if (onRead == null && cubesOnly(minX - 1, minY - 1, minZ - 1, maxX + 1, maxY + 1, maxZ + 1, sections)) 0 else 1
+		for (y in minY - reach..maxY + reach) {
 			val marginY = if (y < minY || y > maxY) 1 else 0
-			for (z in minZ - 1..maxZ + 1) {
+			for (z in minZ - reach..maxZ + reach) {
 				val marginYZ = marginY + if (z < minZ || z > maxZ) 1 else 0
 				if (marginYZ > maxMargins) continue
-				for (x in minX - 1..maxX + 1) {
+				for (x in minX - reach..maxX + reach) {
 					val margins = marginYZ + if (x < minX || x > maxX) 1 else 0
 					if (margins > maxMargins) continue
 					pos.set(x, y, z)
@@ -263,6 +264,14 @@ class SnapshotSimulationEnvironment internal constructor(
 				}
 			}
 		}
+	}
+
+	private fun cubesOnly(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int, sections: PinnedSections): Boolean {
+		if (!bounds.contains(minX, minY, minZ) || !bounds.contains(maxX, maxY, maxZ)) return false
+		for (y in (minY shr 4)..(maxY shr 4)) for (z in (minZ shr 4)..(maxZ shr 4)) for (x in (minX shr 4)..(maxX shr 4)) {
+			if (sections.at(ChunkSectionPos.asLong(x, y, z))?.exceeding != false) return false
+		}
+		return true
 	}
 
 	private fun blockAt(pos: BlockPos): SnapshotBlockPhysics {

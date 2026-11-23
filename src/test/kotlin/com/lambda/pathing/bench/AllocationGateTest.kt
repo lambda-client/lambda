@@ -45,6 +45,6 @@ class AllocationGateTest {
     }
 
     companion object {
-        const val MAX_BYTES_PER_TICK = 5_000L // 8 Sep 2026: cached support geometry 6,620 -> 3,576; allow JIT headroom
+        const val MAX_BYTES_PER_TICK = 2_000L
     }
 }

@@ -71,6 +71,7 @@ object Vanilla {
 	const val USING_ITEM_SPEED_FACTOR = 0.2F
 	const val MIN_INPUT_LENGTH_SQUARED = 1.0E-7
 	const val FORWARD_INPUT_EPSILON = 1.0E-5F
+	const val MIN_INPUT_LENGTH = 1.0E-4F
 
 	const val MOVEMENT_SPEED = 0.1F
 	const val SPRINT_SPEED_MODIFIER = 0.3F
