@@ -21,8 +21,8 @@ bedrock-traverse       arrived  reach=31/31   frames=380  excess=-2%  collisions
 flat-straight          arrived  reach=4/5     frames=50   excess=-26% collisions=0   jumps=3   pubs=0   adopt=0   refuse=0   firstPub=-1   maxCommit=0   turn=0    stalled=0
 flat-diagonal          arrived  reach=3/4     frames=50   excess=-23% collisions=0   jumps=3   pubs=0   adopt=0   refuse=0   firstPub=-1   maxCommit=0   turn=0    stalled=0
 flat-shallow           arrived  reach=0/5     frames=52   excess=-24% collisions=0   jumps=3   pubs=0   adopt=0   refuse=0   firstPub=-1   maxCommit=0   turn=23   stalled=0
-parkour-chain          arrived  reach=2/2     frames=30   excess=-29% collisions=0   jumps=2   pubs=0   adopt=0   refuse=0   firstPub=-1   maxCommit=0   turn=232  stalled=0
-parkour-chain-offaxis  arrived  reach=2/2     frames=29   excess=-31% collisions=0   jumps=2   pubs=0   adopt=0   refuse=0   firstPub=-1   maxCommit=0   turn=117  stalled=0
+parkour-chain          arrived  reach=2/2     frames=27   excess=-36% collisions=0   jumps=2   pubs=0   adopt=0   refuse=0   firstPub=-1   maxCommit=0   turn=102  stalled=0
+parkour-chain-offaxis  arrived  reach=2/2     frames=32   excess=-24% collisions=0   jumps=2   pubs=0   adopt=0   refuse=0   firstPub=-1   maxCommit=0   turn=186  stalled=0
 parkour-course-1       arrived  reach=22/23   frames=183  excess=-22% collisions=1   jumps=11  pubs=7   adopt=7   refuse=0   firstPub=5    maxCommit=62  turn=299  stalled=0
 parkour-course-2       arrived  reach=21/23   frames=195  excess=-18% collisions=0   jumps=12  pubs=7   adopt=7   refuse=0   firstPub=5    maxCommit=66  turn=334  stalled=0
 parkour-course-3       arrived  reach=21/22   frames=211  excess=-15% collisions=2   jumps=15  pubs=10  adopt=10  refuse=0   firstPub=5    maxCommit=48  turn=351  stalled=0

@@ -47,13 +47,13 @@ class ReliabilitySweepTest {
 
     @Test
     fun `every routed pair on the bedrock field plans with the client's options`() {
-        assertEquals(STRANDED_ON_A_PLATFORM, unplanned(BedrockFieldLayout.randomEndpointPairs(count = PAIRS)), "pairs without a plan")
+        assertEquals(emptyList(), unplanned(BedrockFieldLayout.randomEndpointPairs(count = PAIRS)), "pairs without a plan")
     }
 
     @Test
     fun `a second draw of bedrock pairs plans with the client's options`() {
         val pairs = BedrockFieldLayout.randomEndpointPairs(count = MORE_PAIRS, pairSeed = SECOND_DRAW)
-        assertEquals(STRANDED_IN_THE_SECOND_DRAW, unplanned(pairs), "pairs without a plan")
+        assertEquals(emptyList(), unplanned(pairs), "pairs without a plan")
     }
 
     private fun unplanned(pairs: List<Pair<BedrockFieldLayout.SurfacePoint, BedrockFieldLayout.SurfacePoint>>): List<Int> {
@@ -79,7 +79,5 @@ class ReliabilitySweepTest {
         const val PAIRS = 80
         const val MORE_PAIRS = 240
         const val SECOND_DRAW = 9001
-        val STRANDED_ON_A_PLATFORM = listOf(63, 68)
-        val STRANDED_IN_THE_SECOND_DRAW = listOf(49, 202)
     }
 }

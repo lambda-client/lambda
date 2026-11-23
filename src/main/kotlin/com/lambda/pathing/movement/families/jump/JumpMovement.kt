@@ -28,6 +28,7 @@ import com.lambda.pathing.movement.CompletionContext
 import com.lambda.pathing.movement.ControlProgram
 import com.lambda.pathing.movement.DecisionContext
 import com.lambda.pathing.movement.DecisionPrice
+import com.lambda.pathing.movement.MotionConstraints
 import com.lambda.pathing.movement.Movement
 import com.lambda.pathing.movement.MovementContext
 import com.lambda.pathing.movement.ProgramContext
@@ -117,6 +118,7 @@ object JumpMovement : Movement {
 			lookAheadNodes = PursuitTracker.DEFAULT_LOOK_AHEAD_NODES,
 			launch = context.launch,
 			turning = context.constraints.turning,
+			easeTurns = context.body.speed <= MotionConstraints.STOPPED_SPEED,
 			holdTicks = solution.heldForwardTicks,
 			airPlan = if (context.openLanding) null else AirPlan.toward(context.body.stance, step, solution, solution.lateralOffset),
 			via = solution.via?.let { nodes.first() + it },

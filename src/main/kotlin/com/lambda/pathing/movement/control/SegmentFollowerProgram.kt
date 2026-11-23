@@ -50,12 +50,13 @@ internal class SegmentFollowerProgram(
 
 	override fun input(frame: Int, observed: MovementSimulationState): MovementSimulationInput {
 		pursuit.advance(observed)
-		val jump = launch?.press(observed) == true
 		via = via?.takeIf { alongEdge(origin, it, observed.position.x, observed.position.z) < horizontalDistance(origin, it) - VIA_RELEASE_LEAD }
 
 		val desiredYaw = yawTowards(via ?: pursuit.target(lookAheadNodes), observed)
 		val yawError = Rotation.wrap(desiredYaw - observed.rotation.yaw)
 		val rotation = turning.yawTo(observed, desiredYaw)
+		val turningAway = easeTurns && abs(yawError) > EASE_TURN_DEGREES
+		val jump = !(turningAway && launch?.hasFired == false) && launch?.press(observed) == true
 
 		val flying = jump || (launch?.hasFired == true && !observed.onGround)
 		val jumpKey = jump || (holdJumpInFlight && flying)
@@ -68,7 +69,7 @@ internal class SegmentFollowerProgram(
 			forward = when {
 				steered != null -> steered.forward
 				coasting -> 0.0
-				easeTurns && abs(yawError) > EASE_TURN_DEGREES -> 0.0
+				turningAway -> 0.0
 				else -> 1.0
 			},
 			strafe = steered?.strafe ?: 0.0,
