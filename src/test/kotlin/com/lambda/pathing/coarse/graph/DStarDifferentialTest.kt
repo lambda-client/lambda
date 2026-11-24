@@ -19,13 +19,10 @@ package com.lambda.pathing.coarse.graph
 
 import com.lambda.pathing.coarse.PackedStance
 import com.lambda.pathing.fixtures.GridGraphTestUtil.Connectivity
-import com.lambda.pathing.fixtures.GridGraphTestUtil.affectedNodes
 import com.lambda.pathing.fixtures.GridGraphTestUtil.euclidean
 import com.lambda.pathing.fixtures.GridGraphTestUtil.forEachNeighbor
 import com.lambda.pathing.fixtures.GridGraphTestUtil.manhattan
-import com.lambda.pathing.fixtures.GridGraphTestUtil.neighborhood
 import com.lambda.pathing.fixtures.GridGraphTestUtil.node
-import it.unimi.dsi.fastutil.longs.LongArrayList
 import java.util.PriorityQueue
 import kotlin.math.abs
 import kotlin.random.Random
@@ -145,41 +142,14 @@ class DStarDifferentialTest {
 	}
 
 	@Test
-	fun `edge cost updates and start moves stay exact`() {
+	fun `start moves stay exact`() {
 		repeat(60) { seed ->
 			val random = Random(seed * 31 + 7)
 			val grid = Grid(random)
 			grid.assertExact("seed=$seed init")
 			repeat(20) { step ->
-				val context = "seed=$seed step=$step"
-				if (random.nextInt(4) == 0) {
-					grid.moveStart(randomNode(random))
-				} else {
-					val from = randomNode(random)
-					val to = neighborhood(from, grid.connectivity).keys.random(random)
-					if (!grid.blocked(from) && !grid.blocked(to)) {
-						grid.overrides[from to to] = if (random.nextInt(4) == 0) Double.POSITIVE_INFINITY else random.nextInt(1, 9).toDouble()
-						grid.engine.refresh(from)
-					}
-				}
+				grid.moveStart(randomNode(random))
 				if (random.nextBoolean()) grid.engine.computeShortestPath(Duration.INFINITE, maxExpansions = random.nextInt(1, 12))
-				grid.assertExact(context)
-			}
-		}
-	}
-
-	@Test
-	fun `blocked cells and their neighbourhood stay exact`() {
-		repeat(60) { seed ->
-			val random = Random(seed * 131 + 3)
-			val grid = Grid(random)
-			grid.assertExact("seed=$seed init")
-			repeat(12) { step ->
-				val cell = randomNode(random)
-				if (cell == grid.goal || cell == grid.start) return@repeat
-				grid.toggle(cell)
-				grid.engine.synchronizeAffected(LongArrayList(affectedNodes(cell, grid.connectivity)))
-				if (random.nextInt(3) == 0) grid.moveStart(randomNode(random))
 				grid.assertExact("seed=$seed step=$step")
 			}
 		}

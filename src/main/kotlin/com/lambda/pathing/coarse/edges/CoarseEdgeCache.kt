@@ -38,7 +38,7 @@ import com.lambda.pathing.world.Medium
 import com.lambda.pathing.world.WaterCells
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet
+import it.unimi.dsi.fastutil.longs.LongArrayList
 import it.unimi.dsi.fastutil.longs.LongSet
 import net.minecraft.util.math.BlockPos
 
@@ -65,17 +65,13 @@ internal class CoarseEdgeCache(
 ) {
 	private val outgoing = Long2ObjectLinkedOpenHashMap<List<CoarseEdge>>()
 
-	private val checkedOrigins = LongOpenHashSet()
-
-	private val completeOrigins = LongOpenHashSet()
-
 	private val standable = StanceMemo(view, moves, goals)
 
 	private val stamper = EdgeStamper(view, moves, standable)
 
-	private val originRows = RowCache(stamper::row)
+	private val originRows = RowCache(moves.groups.rank, stamper::row)
 
-	private val targetRows = RowCache(::gather)
+	private val targetRows = RowCache(build = ::gather)
 
 	private val gathered = LongArray(moves.templates.size * 4)
 
@@ -112,7 +108,6 @@ internal class CoarseEdgeCache(
 		val key = PackedStance.stanceKey(node)
 		return outgoing.get(key) ?: run {
 			val stance = PackedStance.stance(key)
-			check(key, stance)
 			val edges = if (!standable.isStance(stance)) {
 				if (shafts != null && WaterCells.openWater(view, stance.x, stance.y, stance.z)) openWaterEdges(shafts, stance) else emptyList()
 			} else {
@@ -143,7 +138,6 @@ internal class CoarseEdgeCache(
 	fun forEachEdgeFrom(node: Long, pending: PendingFilter? = null, visitor: EdgeVisitor) {
 		val key = PackedStance.stanceKey(node)
 		val origin = PackedStance.stance(key)
-		check(key, origin)
 		if (!standable.isStance(origin)) return
 		val row = row(originRows, origin.x shr 6, origin.y, origin.z)
 		val bit = origin.x and 63
@@ -169,16 +163,6 @@ internal class CoarseEdgeCache(
 		if (index < 0) return
 		if (row.isPending(index, lane)) settle(row, index, bit, origin)
 		if (row.hasEdge(index, lane)) visit(row, index, bit, lane, visitor, origin)
-	}
-
-	fun forEachStance(word: Int, y: Int, z: Int, lanes: Long, action: (Int) -> Unit) {
-		stamper.synchronize()
-		var bits = stamper.candidates(word, y, z) and lanes
-		while (bits != 0L) {
-			val x = (word shl 6) + java.lang.Long.numberOfTrailingZeros(bits)
-			bits = bits and (bits - 1)
-			if (standable.isStance(Stance(x, y, z))) action(x)
-		}
 	}
 
 	fun forEachSettledEdgeFrom(node: Long, visitor: EdgeVisitor) {
@@ -244,15 +228,10 @@ internal class CoarseEdgeCache(
 		shafts.forEachFrom(stance, visitor)
 	}
 
-	fun shaftReaders(changed: List<CellBox>): List<CellBox> = if (shafts == null) emptyList() else changed.map(WaterShafts::readers)
 
-	fun fallsRead(readers: List<CellBox>, key: Long): Boolean = falls?.reads(readers, key) == true
 
-	fun fallReaders(changed: List<CellBox>): List<CellBox> = falls?.let { changed.map(it::readers) }.orEmpty()
 
-	fun chainsRead(changed: List<CellBox>, key: Long): Boolean = chains?.reads(changed, key) == true
 
-	fun chainReaders(changed: List<CellBox>): List<CellBox> = chains?.let { changed.map(it::readers) }.orEmpty()
 
 	private fun bounces(stance: Stance): Boolean =
 		bounceTemplates.isNotEmpty() && moves.bouncesAt(view, stance.x, stance.y, stance.z)
@@ -311,12 +290,6 @@ internal class CoarseEdgeCache(
 		if (origin != null && !standable.isStance(origin.offset(template.dx, template.dy, template.dz))) return
 		val ticks = if (row.isIrregular(index, lane)) row.ticksOf(id, bit) else template.stampedTicks
 		visitor.visit(template, ticks, row.isStanding(index, lane))
-	}
-
-	fun isComplete(node: Long): Boolean = completeOrigins.contains(PackedStance.stanceKey(node))
-
-	private fun check(key: Long, origin: Stance) {
-		if (view.journal == null && checkedOrigins.add(key) && !moves.readsUnknown(view, origin)) completeOrigins.add(key)
 	}
 
 	private fun row(cache: RowCache, word: Int, y: Int, z: Int): RowEdges {
@@ -379,8 +352,6 @@ internal class CoarseEdgeCache(
 		for (stance in stances) {
 			val k = key(stance)
 			outgoing.remove(k)
-			checkedOrigins.remove(k)
-			completeOrigins.remove(k)
 			standable.remove(stance)
 		}
 		stamper.invalidate()
@@ -394,19 +365,16 @@ internal class CoarseEdgeCache(
 		shafts?.clear()
 	}
 
-	fun invalidate(changed: List<CellBox>, arrivalsOnly: Boolean) {
+	fun invalidate(changed: List<CellBox>) {
 		if (changed.isEmpty()) return
 		val origins = changed.map { moves.originsReading(it, view) }
 		val targets = changed.map { moves.targetsReading(it, view) }
-		val kept = if (arrivalsOnly) completeOrigins else null
-		remove(outgoing.keys, origins, kept)
-		if (shafts != null) remove(outgoing.keys, shaftReaders(changed))
-		remove(checkedOrigins, origins, kept)
-		if (!arrivalsOnly) remove(completeOrigins, origins)
+		remove(outgoing.keys, origins)
+		if (shafts != null) remove(outgoing.keys, changed.map(WaterShafts::readers))
 		standable.remove(targets)
 		originRows.remove(origins)
 		targetRows.remove(targets)
-		remove(bouncesFrom.keys, origins, kept)
+		remove(bouncesFrom.keys, origins)
 		remove(bouncesTo.keys, targets)
 		chains?.invalidate(changed)
 		if (view.journal != null) return
@@ -416,13 +384,12 @@ internal class CoarseEdgeCache(
 		shafts?.clear()
 	}
 
-	private fun remove(keys: LongSet, boxes: List<CellBox>, keep: LongSet? = null) {
+	private fun remove(keys: LongSet, boxes: List<CellBox>) {
 		val bounds = CellBox.enclosing(boxes)
 		val iterator = keys.iterator()
 		while (iterator.hasNext()) {
 			val k = iterator.nextLong()
 			if (!bounds.contains(PackedStance.unpackX(k), PackedStance.unpackY(k), PackedStance.unpackZ(k))) continue
-			if (keep != null && keep.contains(k)) continue
 			if (covers(boxes, k)) iterator.remove()
 		}
 	}
@@ -440,8 +407,11 @@ internal class CoarseEdgeCache(
 		}
 	}
 
-	private class RowCache(private val build: (Int, Int, Int) -> RowEdges) {
+	private class RowCache(private val rank: IntArray? = null, private val build: (Int, Int, Int) -> RowEdges) {
+		private class Kept(val row: RowEdges, var lanes: Long)
+
 		private val rows = Long2ObjectLinkedOpenHashMap<RowEdges>()
+		private val kept = Long2ObjectLinkedOpenHashMap<Kept>()
 		private var bytes = 0L
 
 		operator fun get(word: Int, y: Int, z: Int): RowEdges {
@@ -451,6 +421,7 @@ internal class CoarseEdgeCache(
 				return cached
 			}
 			val row = build(word, y, z)
+			if (rank != null) kept.remove(key)?.let { row.inherit(it.row, it.lanes, rank) }
 			rows.putAndMoveToLast(key, row)
 			bytes += row.bytes
 			while (bytes > BUDGET_BYTES && rows.size > 1) {
@@ -470,26 +441,69 @@ internal class CoarseEdgeCache(
 
 		fun clear() {
 			rows.clear()
+			kept.clear()
 			bytes = 0L
 		}
 
 		fun remove(boxes: List<CellBox>) {
-			if (boxes.sumOf(::rowCount) <= rows.size) {
+			if (boxes.sumOf(::rowCount) <= rows.size + kept.size) {
 				for (box in boxes) for (z in box.zs) for (y in maxOf(box.ys.first, MIN_ROW_Y)..minOf(box.ys.last, MAX_ROW_Y)) {
-					for (word in (box.xs.first shr 6)..(box.xs.last shr 6)) rows.remove(BlockPos.asLong(word, y, z))?.let { bytes -= it.bytes }
+					for (word in (box.xs.first shr 6)..(box.xs.last shr 6)) {
+						val key = BlockPos.asLong(word, y, z)
+						val row = rows.remove(key)
+						if (row != null) {
+							bytes -= row.bytes
+							keep(key, row, untouched(word, box.xs))
+						} else if (rank != null) kept.get(key)?.let { it.lanes = it.lanes and untouched(word, box.xs) }
+					}
 				}
 				return
 			}
+			val removed = LongArrayList()
+			val removedRows = ArrayList<RowEdges>()
+			val removedLanes = LongArrayList()
 			val iterator = rows.long2ObjectEntrySet().fastIterator()
 			while (iterator.hasNext()) {
 				val entry = iterator.next()
-				val minX = BlockPos.unpackLongX(entry.longKey) shl 6
-				val y = BlockPos.unpackLongY(entry.longKey)
-				val z = BlockPos.unpackLongZ(entry.longKey)
-				if (boxes.none { it.overlaps(minX, y, z, minX + 63, y, z) }) continue
-				bytes -= entry.value.bytes
+				val key = entry.longKey
+				val row = entry.value
+				val lanes = untouched(key, boxes)
+				if (lanes == -1L) continue
+				bytes -= row.bytes
 				iterator.remove()
+				removed.add(key)
+				removedRows.add(row)
+				removedLanes.add(lanes)
 			}
+			val earlier = kept.long2ObjectEntrySet().fastIterator()
+			while (earlier.hasNext()) {
+				val entry = earlier.next()
+				val lanes = entry.value.lanes and untouched(entry.longKey, boxes)
+				entry.value.lanes = lanes
+				if (lanes == 0L) earlier.remove()
+			}
+			for (index in 0 until removed.size) keep(removed.getLong(index), removedRows[index], removedLanes.getLong(index))
+		}
+
+		private fun keep(key: Long, row: RowEdges, lanes: Long) {
+			if (rank == null || lanes == 0L || row === RowEdges.EMPTY) return
+			kept.putAndMoveToLast(key, Kept(row, lanes))
+			if (kept.size > KEPT_ROWS) kept.removeFirst()
+		}
+
+		private fun untouched(key: Long, boxes: List<CellBox>): Long {
+			val word = BlockPos.unpackLongX(key)
+			val y = BlockPos.unpackLongY(key)
+			val z = BlockPos.unpackLongZ(key)
+			var lanes = -1L
+			for (box in boxes) if (box.overlaps(word shl 6, y, z, (word shl 6) + 63, y, z)) lanes = lanes and untouched(word, box.xs)
+			return lanes
+		}
+
+		private fun untouched(word: Int, xs: IntRange): Long {
+			val low = maxOf(xs.first.toLong() - (word.toLong() shl 6), 0L).toInt()
+			val high = minOf(xs.last.toLong() - (word.toLong() shl 6), 63L).toInt()
+			return if (low > high) -1L else ((-1L ushr (63 - high)) and (-1L shl low)).inv()
 		}
 
 		private fun rowCount(box: CellBox): Long {
@@ -499,6 +513,8 @@ internal class CoarseEdgeCache(
 
 		private companion object {
 			const val BUDGET_BYTES = 128L shl 20
+
+			const val KEPT_ROWS = 1 shl 15
 
 			const val MIN_ROW_Y = -2048
 

@@ -24,10 +24,6 @@ fun interface LongEdgeProvider {
 	fun edges(node: Long, sink: EdgeList)
 }
 
-fun interface FilteredEdgeProvider {
-	fun edges(node: Long, sink: EdgeList, wanted: java.util.function.LongPredicate)
-}
-
 fun interface ValuedEdgeProvider {
 	fun edges(node: Long, sink: EdgeList, value: java.util.function.LongToDoubleFunction)
 }

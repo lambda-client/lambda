@@ -32,7 +32,6 @@ import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.Medium
 import it.unimi.dsi.fastutil.doubles.DoubleArrayList
 import it.unimi.dsi.fastutil.ints.IntArrayList
-import java.util.function.LongPredicate
 import java.util.function.LongToDoubleFunction
 
 enum class SpeedClass {
@@ -133,7 +132,7 @@ internal class MomentumRules(templates: List<MotionTemplate>) {
 		for (i in 0 until deferred.size) if (deferredBounds.getDouble(i) < best) edges.settleFrom(node, deferred.getInt(i), visitor)
 	}
 
-	fun predecessors(edges: CoarseEdgeCache, node: Long, out: EdgeList, wanted: LongPredicate? = null, relevance: EdgeRelevance? = null, templates: Boolean = true) {
+	fun predecessors(edges: CoarseEdgeCache, node: Long, out: EdgeList, relevance: EdgeRelevance? = null) {
 		val speed = PackedStance.speed(node)
 		if (speed == SpeedClass.STOPPED) {
 			out.add(PackedStance.withSpeed(node, SpeedClass.MOVING), MeasuredMotion.stopTicks)
@@ -144,20 +143,15 @@ internal class MomentumRules(templates: List<MotionTemplate>) {
 		val pending = PendingFilter { template ->
 			val id = template.id.value
 			if (arrival[id] != speed) return@PendingFilter false
-			if (wanted == null && relevance == null) return@PendingFilter true
+			if (relevance == null) return@PendingFilter true
 			val originX = x - template.dx
 			val originY = y - template.dy
 			val originZ = z - template.dz
-			if (relevance != null) {
-				val ticks = template.minimumTicks
-				!departsStoppedOnly[id] && relevance.relevant(PackedStance.pack(originX, originY, originZ, SpeedClass.MOVING), ticks) ||
-						relevance.relevant(PackedStance.pack(originX, originY, originZ, SpeedClass.STOPPED), stoppedCost(id, ticks))
-			} else {
-				!departsStoppedOnly[id] && wanted!!.test(PackedStance.pack(originX, originY, originZ, SpeedClass.MOVING)) ||
-						wanted!!.test(PackedStance.pack(originX, originY, originZ, SpeedClass.STOPPED))
-			}
+			val ticks = template.minimumTicks
+			!departsStoppedOnly[id] && relevance.relevant(PackedStance.pack(originX, originY, originZ, SpeedClass.MOVING), ticks) ||
+					relevance.relevant(PackedStance.pack(originX, originY, originZ, SpeedClass.STOPPED), stoppedCost(id, ticks))
 		}
-		if (templates) edges.forEachEdgeTo(node, pending) { template, ticks, standingStart ->
+		edges.forEachEdgeTo(node, pending) { template, ticks, standingStart ->
 			val id = template.id.value
 			if (arrival[id] != speed) return@forEachEdgeTo
 			val originX = x - template.dx

@@ -19,9 +19,7 @@ package com.lambda.pathing.coarse.graph
 
 import it.unimi.dsi.fastutil.longs.LongArrayList
 import it.unimi.dsi.fastutil.longs.LongConsumer
-import it.unimi.dsi.fastutil.longs.LongIterable
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
-import java.util.function.LongPredicate
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.time.Duration
@@ -242,89 +240,6 @@ class LongDStarLite(
 		recompute(nodes.slot(newStart))
 	}
 
-	fun rekey() {
-		for (slot in heap.slots()) {
-			val minCost = min(nodes.g(slot), nodes.rhs(slot))
-			heap.insert(slot, firstKey(slot, minCost), minCost)
-		}
-	}
-
-	fun synchronizeAffected(affectedNodes: LongIterable, pullIn: Boolean = true): Boolean {
-		val unique = LongOpenHashSet()
-		val iterator = affectedNodes.iterator()
-		while (iterator.hasNext()) unique.add(iterator.nextLong())
-		val ordered = unique.toLongArray()
-		ordered.sort()
-
-		var changed = false
-		for (node in ordered) {
-			val slot = nodes.find(node)
-			if (slot < 0) continue
-			if (reconsider(slot)) changed = true
-			if (!pullIn || !sameCost(nodes.g(slot), nodes.rhs(slot))) continue
-			val predecessors = graph.unknownPredecessorsInto(node, predecessorScratch, unknown).copy()
-			for (i in 0 until predecessors.size) if (pullIn(predecessors.node(i))) changed = true
-		}
-		return changed
-	}
-
-	fun pullIn(candidates: LongIterable): Boolean {
-		var changed = false
-		val iterator = candidates.iterator()
-		while (iterator.hasNext()) if (pullIn(iterator.nextLong())) changed = true
-		return changed
-	}
-
-	private fun pullIn(node: Long): Boolean {
-		if (nodes.find(node) >= 0) return false
-		val cost = minSuccessorCost(node)
-		if (!cost.isFinite()) return false
-		val best = bestSuccessor
-		val added = nodes.slot(node)
-		setRhs(added, cost)
-		nodes.setBest(added, best)
-		updateVertex(added)
-		return true
-	}
-
-	fun isConsistent(node: Long): Boolean {
-		val slot = nodes.find(node)
-		return slot >= 0 && sameCost(nodes.g(slot), nodes.rhs(slot))
-	}
-
-	private fun reconsider(slot: Int): Boolean {
-		val before = nodes.rhs(slot)
-		recompute(slot)
-		return !sameCost(before, nodes.rhs(slot))
-	}
-
-	fun refresh(node: Long) = recompute(nodes.slot(node))
-
-	fun refreshIfReaching(node: Long) {
-		val slot = nodes.find(node)
-		if (slot >= 0) recompute(slot)
-		else if (node != goal && hasSettledNodes && minSuccessorCost(node).isFinite()) recompute(nodes.slot(node))
-	}
-
-	fun edgeAdded(from: Long, to: Long, cost: Double) {
-		val source = nodes.find(from)
-		val target = nodes.find(to)
-		if (source < 0 || target < 0 || source == goalSlot) return
-		val through = cost + nodes.g(target)
-		if (through < nodes.rhs(source)) {
-			setRhs(source, through)
-			nodes.setBest(source, target)
-			updateVertex(source)
-		}
-	}
-
-	fun edgeRemoved(from: Long, to: Long, cost: Double) {
-		val source = nodes.find(from)
-		val target = nodes.find(to)
-		if (source < 0 || target < 0 || source == goalSlot) return
-		if (sameCost(nodes.rhs(source), cost + nodes.g(target))) recompute(source)
-	}
-
 	private fun recompute(slot: Int) {
 		if (slot != goalSlot) {
 			setRhs(slot, minSuccessorCost(slot))
@@ -524,7 +439,6 @@ class LongDStarLite(
 		slot < 0 || nodes.best(slot) == expanding || nodes.best(slot) == NodeTable.NONE
 	}
 
-	private val unknown = LongPredicate { node -> nodes.find(node) < 0 }
 
 	private fun minSuccessorCost(key: Long): Double {
 		var best = INF
@@ -545,13 +459,9 @@ class LongDStarLite(
 	var revision = 0L
 		private set
 
-	var hasSettledNodes = false
-		private set
-
 	private fun setG(node: Int, value: Double) {
 		require(!value.isNaN()) { "D* Lite g must not be NaN: ${describe(nodes.key(node))}" }
 		revision++
-		if (value < INF) hasSettledNodes = true
 		nodes.setG(node, value)
 	}
 

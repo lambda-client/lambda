@@ -93,7 +93,6 @@ internal class CoarseService(
 	private var revision = 0L
 	private val settledRevisions = AtomicLongArray(goals.size)
 
-	private val backlogs = BooleanArray(goals.size)
 	private var sequence = 0L
 	private var settled = -1
 
@@ -263,7 +262,7 @@ internal class CoarseService(
 			revision = batch.revision
 			val applied = HashSet<SharedEdges>()
 			for (leg in legs.indices) {
-				legs[leg].applyEvents(batch, maxStances = 0, applied = applied)
+				legs[leg].applyEvents(batch, applied)
 				dirty[leg] = true
 			}
 		}
@@ -301,24 +300,23 @@ internal class CoarseService(
 		dirty[leg] = false
 		val through = revision
 		val timings = PhaseTimings()
-		val planner = legs[leg].planner
-		val synced = planner.syncedStances
-		val exact = planner.exactEdgeChecks
-		val arrivals = planner.arrivalEdgeChecks
+		val exact = legs[leg].planner.exactEdgeChecks
+		val arrivals = legs[leg].planner.arrivalEdgeChecks
 		settlingLeg = leg
 		settling = timings
 		try {
 			settleRoute(leg, timings)
 		} finally {
-			if (!backlogs[leg]) settledRevisions.set(leg, through)
+			settledRevisions.set(leg, through)
 			settling = null
 		}
 		val millis = timings.elapsedMillis
 		if (millis >= SLOW_SETTLE_MILLIS) {
+			val planner = legs[leg].planner
 			LOG.info(
-				"Coarse leg {} from {} settled ({} graph nodes, {} anchors, {} stances synced, {} exact edge checks, {} predecessor edge checks): {}",
-				leg, starts[leg], planner.graphSize, planner.anchorCount, planner.syncedStances - synced,
-				planner.exactEdgeChecks - exact, planner.arrivalEdgeChecks - arrivals, timings,
+				"Coarse leg {} from {} settled ({} graph nodes, {} anchors, {} exact edge checks, {} predecessor edge checks): {}",
+				leg, starts[leg], planner.graphSize, planner.anchorCount,
+				maxOf(planner.exactEdgeChecks - exact, 0L), maxOf(planner.arrivalEdgeChecks - arrivals, 0L), timings,
 			)
 		}
 	}
@@ -327,8 +325,6 @@ internal class CoarseService(
 		val state = legs[leg]
 		val planner = state.planner
 		val start = starts[leg]
-		backlogs[leg] = timings.measure("sync") { planner.continueSync(SYNC_SLICE_STANCES, near = start) }
-		if (backlogs[leg]) dirty[leg] = true
 		val repair = timings.measure("repair") { planner.repair(maxExpansions = expansionBudget, cancelled = ::closed) }
 		if (closed) return
 		if (!repair.converged && !repair.provenUnreachable) {
@@ -337,7 +333,7 @@ internal class CoarseService(
 		}
 		val route = if (repair.provenUnreachable) null else {
 			val framed = lock.withLock { frames[leg] } != null
-			if (expandsField && framed && !backlogs[leg]) timings.measure("field") { planner.expandSearchField(cancelled = ::closed) }
+			if (expandsField && framed) timings.measure("field") { planner.expandSearchField(cancelled = ::closed) }
 			if (!framed) dirty[leg] = true
 			timings.measure("route") { state.routePlan(revision, ::closed, expansionBudget) }
 		}
@@ -398,7 +394,6 @@ internal class CoarseService(
 		const val REFRAME_BLOCKS = 12
 		const val REFRAME_NANOS = 300_000_000L
 		const val SLOW_SETTLE_MILLIS = 1_000L
-		const val SYNC_SLICE_STANCES = 3_000
 		const val LABEL_RADIUS_BLOCKS = 128
 		const val ROUTE_LABEL_BAND_BLOCKS = 48
 		const val LABEL_HEIGHT_BLOCKS = FallEdges.MAX_DEPTH + 32

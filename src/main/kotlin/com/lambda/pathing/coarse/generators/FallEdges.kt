@@ -42,7 +42,6 @@ import com.lambda.pathing.world.TerrainWatch
 import com.lambda.pathing.world.WaterCells
 import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.minecraft.util.math.ChunkSectionPos
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -83,7 +82,6 @@ internal class FallEdges(
 	private var ceilingRead = 0
 	private val rimMemo = Long2ObjectOpenHashMap<LongArray>()
 	private val gates = Long2BooleanOpenHashMap()
-	private val rims = LongOpenHashSet()
 	private val normalFloors = limits.maxFallOnto(FallRule.NORMAL) >= MIN_DROP
 
 	fun synchronize() {
@@ -142,36 +140,6 @@ internal class FallEdges(
 		return arrivals
 	}
 
-	fun readers(changed: CellBox): CellBox {
-		synchronize()
-		val reach = minOf(MAX_DEPTH + 2, exposedAbove(changed) - changed.ys.last)
-		return changed.grown(-MAX_REACH - 1, MAX_REACH + 1, -HEADROOM_CELLS - 1, reach, -MAX_REACH - 1, MAX_REACH + 1)
-	}
-
-	private fun exposedAbove(changed: CellBox): Int {
-		val highest = changed.ys.last.toLong() + MAX_DEPTH + 2
-		if (highest > Int.MAX_VALUE / 2) return Int.MAX_VALUE / 2
-		var exposed = changed.ys.last
-		for (x in changed.xs) for (z in changed.zs) {
-			val cover = occupancy.lowestAbove(x, changed.ys.last, z, highest.toInt())
-			if (cover >= highest) return Int.MAX_VALUE / 2
-			exposed = maxOf(exposed, cover - 2)
-		}
-		return exposed
-	}
-
-	fun reads(readers: List<CellBox>, key: Long): Boolean {
-		val x = PackedStance.unpackX(key)
-		val y = PackedStance.unpackY(key)
-		val z = PackedStance.unpackZ(key)
-		if (readers.none { it.contains(x, y, z) }) return false
-		if (rims.contains(key)) return true
-		if (idle) return false
-		synchronize()
-		val origin = Stance(x, y, z)
-		return hanging(origin) || rim(origin)
-	}
-
 	fun coarseEdge(origin: Stance, edge: FallEdge): CoarseEdge {
 		val target = origin.offset(edge.dx, edge.dy, edge.dz)
 		return CoarseEdge(
@@ -217,18 +185,13 @@ internal class FallEdges(
 		if (bits[word] and mask != 0L) return bits[MEMO_WORDS + word] and mask != 0L
 		val rim = view.medium(origin.x, origin.y, origin.z) == Medium.AIR && standable.isStance(origin) && openSides(origin) != 0
 		bits[word] = bits[word] or mask
-		if (rim) {
-			bits[MEMO_WORDS + word] = bits[MEMO_WORDS + word] or mask
-			rims.add(key(origin))
-		}
+		if (rim) bits[MEMO_WORDS + word] = bits[MEMO_WORDS + word] or mask
 		return rim
 	}
 
 	private fun hanging(origin: Stance): Boolean {
 		if (view.medium(origin.x, origin.y, origin.z) != Medium.WATER || !WaterCells.hangsOverAir(view, origin.x, origin.y, origin.z)) return false
-		if (!standable.isStance(origin)) return false
-		rims.add(key(origin))
-		return true
+		return standable.isStance(origin)
 	}
 
 	private fun waterDrop(origin: Stance): Array<FallEdge> {

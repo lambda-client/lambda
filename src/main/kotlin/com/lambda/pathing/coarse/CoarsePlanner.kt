@@ -32,11 +32,9 @@ import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.Medium
 import com.lambda.pathing.world.WaterCells
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap
-import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongArrayList
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
-import net.minecraft.util.math.BlockPos
 import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -57,14 +55,14 @@ class CoarsePlanner(
 	}
 
 	private val edgeCache: CoarseEdgeCache = shared?.cache(view, moves)
-		?: reuse?.edgeCache?.takeIf { reuse.shared == null && !goalColumn(reuse.goalStance) && !goalColumn(goalStance) }
+		?: reuse?.edgeCache?.takeIf { reuse.shared == null && (reuse.goalStance == goalStance || !goalColumn(reuse.goalStance) && !goalColumn(goalStance)) }
 		?: CoarseEdgeCache(view.cursor(), moves, listOf(goalStance))
 
 	private fun goalColumn(goal: Stance): Boolean = view.medium(goal.x, goal.y, goal.z) == Medium.WATER
 
 	private val momentum = MomentumRules(moves.templates)
 
-	private val anchors = FrontierIndex(view, moves, goalStance, ::updateAnchorEdges)
+	private val anchors = FrontierIndex(view, moves, goalStance)
 
 	private var goalKnown = FrontierAnchors.goalResolved(view, goalStance)
 
@@ -91,11 +89,6 @@ class CoarsePlanner(
 		},
 		predecessorProvider = { node, sink ->
 			momentum.predecessors(edgeCache, node, sink)
-			anchorPredecessors(node, sink)
-			alternativePredecessors(node, sink)
-		},
-		unknownPredecessorProvider = { node, sink, unknown ->
-			momentum.predecessors(edgeCache, node, sink, unknown)
 			anchorPredecessors(node, sink)
 			alternativePredecessors(node, sink)
 		},
@@ -143,13 +136,15 @@ class CoarsePlanner(
 
 	private var grounded = !view.mayBounce
 
-	private val search = LongDStarLite(
+	private fun searchFrom(start: Long) = LongDStarLite(
 		graph = graph,
-		start = PackedStance.pack(entry(start), SpeedClass.STOPPED),
+		start = start,
 		goal = goalNode,
 		heuristic = { a, b -> momentum.heuristic(a, b, grounded && b != goalNode) },
 		describe = PackedStance::describe,
 	)
+
+	private var search = searchFrom(PackedStance.pack(entry(start), SpeedClass.STOPPED))
 
 	init {
 		anchors.rebuild()
@@ -227,9 +222,6 @@ class CoarsePlanner(
 	val exactEdgeChecks: Long get() = edgeCache.exactChecks
 
 	val arrivalEdgeChecks: Long get() = edgeCache.arrivalChecks
-
-	var syncedStances = 0L
-		private set
 
 	fun knownSuccessorsOf(node: Stance): Map<Stance, Double> {
 		val merged = HashMap<Stance, Double>()
@@ -317,33 +309,6 @@ class CoarsePlanner(
 
 	fun isAnchor(stance: Stance): Boolean = stance in anchors
 
-	private fun updateAnchorEdges(anchor: Stance, added: Boolean) {
-		if (!search.hasSettledNodes) return
-		val moving = PackedStance.pack(anchor, SpeedClass.MOVING)
-		val stopped = PackedStance.pack(anchor, SpeedClass.STOPPED)
-		if (goalKnown) {
-			anchors.forEachKey { from ->
-				if (from == stopped) return@forEachKey
-				val cost = transitCost(from, stopped)
-				for (source in longArrayOf(PackedStance.withSpeed(from, SpeedClass.MOVING), from)) {
-					if (added) search.edgeAdded(source, moving, cost) else search.edgeRemoved(source, moving, cost)
-				}
-			}
-		}
-		search.refreshIfReaching(moving)
-		search.refreshIfReaching(stopped)
-	}
-
-	private fun updateGoalKnowledge() {
-		val known = FrontierAnchors.goalResolved(view, goalStance)
-		if (known == goalKnown) return
-		goalKnown = known
-		anchors.forEachKey { key ->
-			search.refreshIfReaching(PackedStance.withSpeed(key, SpeedClass.MOVING))
-			search.refreshIfReaching(key)
-		}
-	}
-
 	fun expandField(
 		extraTicks: Double,
 		timeBudget: Duration = 50.milliseconds,
@@ -423,22 +388,12 @@ class CoarsePlanner(
 		repeat(ROUTE_RESYNCHRONIZATION_ROUNDS) {
 			if (cancelled()) return null
 			val stale = route()?.nodes ?: return null
-			if (!synchronizeStances(stale)) return routePlan(snapshotRevision)
+			edgeCache.invalidateStances(stale)
+			if (shared != null) shared.restart() else restart()
 			repair(maxExpansions = maxExpansions, cancelled = cancelled)
 			routePlan(snapshotRevision)?.let { return it }
 		}
 		return null
-	}
-
-	private fun synchronizeStances(affected: Iterable<Stance>): Boolean {
-		edgeCache.invalidateStances(affected)
-		shared?.stancesInvalidated(affected, this)
-		val lifted = LongArrayList()
-		for (stance in affected) {
-			lifted.add(PackedStance.pack(stance, SpeedClass.MOVING))
-			lifted.add(PackedStance.pack(stance, SpeedClass.STOPPED))
-		}
-		return search.synchronizeAffected(lifted)
 	}
 
 	fun valueField(): CoarseValueField = CoarseValueField(
@@ -483,141 +438,31 @@ class CoarsePlanner(
 		return minOf(search.g(node), search.rhs(node))
 	}
 
-	private val pending = SyncQueue()
-
-	private val pendingPullIns = ArrayList<CellBox>()
-
-	private val pullInScratch = EdgeList()
-
 	fun chunksChanged(chunks: Iterable<PathingChunk>) = terrainChanged(chunks.map(CellBox::column))
 
-	fun terrainChanged(
-		changed: List<CellBox>,
-		maxStances: Int = Int.MAX_VALUE,
-		arrivalsOnly: Boolean = false,
-	) {
-		if (shared != null) return shared.terrainChanged(changed, maxStances, arrivalsOnly)
-		collectChanged(changed, arrivalsOnly)
-		edgeCache.invalidate(changed, arrivalsOnly)
-		afterChange(maxStances)
+	fun terrainChanged(changed: List<CellBox>) {
+		if (changed.isEmpty()) return
+		if (shared != null) return shared.terrainChanged(changed)
+		edgeCache.invalidate(changed)
+		worldChanged(changed)
 	}
 
-	internal fun collectChanged(changed: List<CellBox>, arrivalsOnly: Boolean) {
-		updateGoalKnowledge()
+	internal fun worldChanged(changed: List<CellBox>) {
+		goalKnown = FrontierAnchors.goalResolved(view, goalStance)
 		anchors.refresh(changed)
-		val origins = changed.map { moves.originsReading(it, view) }
-		if (changed.isNotEmpty()) {
-			val local = !arrivalsOnly && changed.all(::local)
-			val mode = if (arrivalsOnly) SyncQueue.Mode.ARRIVED else if (local) SyncQueue.Mode.LOCAL else SyncQueue.Mode.CHANGED
-			if (local) pendingPullIns += origins
-			val shafted = edgeCache.shaftReaders(changed)
-			val falling = edgeCache.fallReaders(changed)
-			val readers = origins + falling + edgeCache.chainReaders(changed) + shafted
-			val bounds = CellBox.enclosing(readers)
-			forEachNodeIn(columnsOf(readers)) { node ->
-				if (!bounds.contains(PackedStance.unpackX(node), PackedStance.unpackY(node), PackedStance.unpackZ(node))) return@forEachNodeIn
-				val key = PackedStance.stanceKey(node)
-				if (CoarseEdgeCache.covers(origins, key) && !(arrivalsOnly && edgeCache.isComplete(key)) || edgeCache.fallsRead(falling, key) || edgeCache.chainsRead(changed, key) ||
-					CoarseEdgeCache.covers(shafted, key)
-				) pending.add(mode, key)
-			}
-		}
+		restart()
 	}
 
-	internal fun afterChange(maxStances: Int) {
-		if (grounded == view.mayBounce) {
-			grounded = !view.mayBounce
-			search.rekey()
-		}
-		continueSync(maxStances)
-	}
-
-	internal fun markForSync(stances: Iterable<Stance>) {
-		for (stance in stances) {
-			val key = PackedStance.stanceKey(PackedStance.pack(stance, SpeedClass.STOPPED))
-			if (search.isKnown(key) || search.isKnown(PackedStance.withSpeed(key, SpeedClass.MOVING))) pending.add(SyncQueue.Mode.CHANGED, key)
-		}
-	}
-
-	fun continueSync(maxStances: Int = Int.MAX_VALUE, near: Stance? = null): Boolean {
-		if (pending.isEmpty && pendingPullIns.isEmpty()) return false
-		if (maxStances <= 0) return true
-		if (near == null || pending.size <= maxStances) {
-			var budget = maxStances
-			for (mode in SyncQueue.Mode.entries) budget -= synchronize(mode, pending.poll(mode, budget))
-		} else {
-			val nearest = pending.pollNearest(near, maxStances)
-			for (mode in SyncQueue.Mode.entries) synchronize(mode, nearest[mode.ordinal])
-		}
-		pullInAround()
-		return !pending.isEmpty
-	}
-
-	private fun synchronize(mode: SyncQueue.Mode, chosen: LongArray): Int {
-		if (chosen.isEmpty()) return 0
-		syncedStances += chosen.size
-		val lifted = LongArrayList(chosen.size * 2)
-		for (key in chosen) {
-			lifted.add(PackedStance.withSpeed(key, SpeedClass.MOVING))
-			lifted.add(key)
-		}
-		search.synchronizeAffected(lifted, pullIn = mode == SyncQueue.Mode.CHANGED)
-		if (mode == SyncQueue.Mode.LOCAL) pullInFallers(lifted)
-		return chosen.size
-	}
-
-	private fun pullInFallers(synced: LongArrayList) {
-		val candidates = LongArrayList()
-		for (i in 0 until synced.size) {
-			val node = synced.getLong(i)
-			if (!search.isConsistent(node)) continue
-			pullInScratch.clear()
-			momentum.predecessors(edgeCache, node, pullInScratch, templates = false)
-			anchorPredecessors(node, pullInScratch)
-			alternativePredecessors(node, pullInScratch)
-			for (j in 0 until pullInScratch.size) pullInScratch.node(j).let { if (!search.isKnown(it)) candidates.add(it) }
-		}
-		search.pullIn(candidates)
-	}
-
-	private fun pullInAround() {
-		if (pendingPullIns.isEmpty()) return
-		val rows = Long2LongOpenHashMap()
-		val stanceYs = view.simulableStanceY
-		for (box in pendingPullIns) {
-			for (z in box.zs) for (y in maxOf(box.ys.first, stanceYs.first)..minOf(box.ys.last, stanceYs.last)) {
-				for (word in (box.xs.first shr 6)..(box.xs.last shr 6)) {
-					val key = BlockPos.asLong(word, y, z)
-					rows.put(key, rows.get(key) or lanes(word, box.xs))
-				}
-			}
-		}
-		pendingPullIns.clear()
-		val keys = rows.keys.toLongArray()
-		keys.sort()
-		val candidates = LongArrayList()
-		for (key in keys) {
-			val y = BlockPos.unpackLongY(key)
-			val z = BlockPos.unpackLongZ(key)
-			edgeCache.forEachStance(BlockPos.unpackLongX(key), y, z, rows.get(key)) { x ->
-				for (speed in SpeedClass.entries) PackedStance.pack(x, y, z, speed).let { if (!search.isKnown(it)) candidates.add(it) }
-			}
-		}
-		search.pullIn(candidates)
-	}
-
-	private fun local(box: CellBox): Boolean =
-		box.xs.last - box.xs.first < LOCAL_CHANGE && box.ys.last - box.ys.first < LOCAL_CHANGE && box.zs.last - box.zs.first < LOCAL_CHANGE
-
-	private fun lanes(word: Int, xs: IntRange): Long {
-		val low = maxOf(xs.first - (word shl 6), 0)
-		val high = minOf(xs.last - (word shl 6), 63)
-		return if (low > high) 0L else (-1L ushr (63 - high)) and (-1L shl low)
+	internal fun restart() {
+		grounded = !view.mayBounce
+		search = searchFrom(search.start)
+		nodesByColumn.clear()
+		indexedNodes = 0
 	}
 
 	private companion object {
 
-		const val ROUTE_RESYNCHRONIZATION_ROUNDS = 64
+		const val ROUTE_RESYNCHRONIZATION_ROUNDS = 3
 
 		const val ROUTE_DESCENT_EXPANSIONS = 200_000
 
@@ -628,7 +473,5 @@ class CoarsePlanner(
 		const val REPAIR_SLICE = 512
 
 		const val FORWARD_SHARE = 2
-
-		const val LOCAL_CHANGE = 16
 	}
 }

@@ -87,49 +87,6 @@ class DStarLiteDirectedTest {
     }
 
     @Test
-    fun `cost increase invalidates exactness until incremental repair finishes`() {
-        val edges = mutableDirectedGraph(
-            0 to mapOf(1 to 1.0, 2 to 4.0),
-            1 to mapOf(2 to 1.0),
-            2 to emptyMap(),
-        )
-        val graph = lazyGraph(edges)
-        val planner = LongDStarLite(graph, 0, 2, heuristic = { _, _ -> 0.0 })
-        planner.computeShortestPath(timeBudget = Duration.INFINITE)
-        assertExactCost(2.0, planner.tailCost())
-
-        edges.getValue(1)[2] = 8.0
-        planner.refresh(1)
-
-        assertIs<TailCost.Bounds>(planner.tailCost())
-        val result = planner.computeShortestPath(timeBudget = Duration.INFINITE)
-        assertTrue(result.converged)
-        assertExactCost(4.0, planner.tailCost())
-        assertEquals(LongArrayList.of(0L, 2L), planner.path())
-    }
-
-    @Test
-    fun `a cost changed before its source is resynchronized leaves the route acyclic`() {
-        val edges = mutableDirectedGraph(
-            0 to mapOf(1 to 1.0),
-            1 to mapOf(2 to 1.0, 3 to 1.0),
-            2 to mapOf(4 to 1.0),
-            3 to mapOf(1 to 1.0, 4 to 10.0),
-            4 to emptyMap(),
-        )
-        val graph = lazyGraph(edges)
-        val planner = LongDStarLite(graph, 0, 4, heuristic = { _, _ -> 0.0 })
-        assertTrue(planner.computeShortestPath(timeBudget = Duration.INFINITE).converged)
-
-        edges.getValue(1)[2] = 100.0
-        assertEquals(LongArrayList.of(0L, 1L, 2L, 4L), planner.path(), planner.routeDescentReport())
-
-        planner.synchronizeAffected(LongArrayList.of(1L))
-        assertTrue(planner.computeShortestPath(timeBudget = Duration.INFINITE).converged)
-        assertEquals(LongArrayList.of(0L, 1L, 3L, 4L), planner.path())
-    }
-
-    @Test
     fun `unreachable is reported only after convergence`() {
         val edges = mutableDirectedGraph(
             0 to mapOf(1 to 1.0),
@@ -162,79 +119,6 @@ class DStarLiteDirectedTest {
             assertTrue(result.converged, "seed=$seed")
             assertPlannerMatches(expected, planner.tailCost(), "seed=$seed")
             assertRouteMatches(expected, planner.routeCandidate(), start, goal, edges, "seed=$seed")
-        }
-    }
-
-    @Test
-    fun `incremental edge repairs keep matching Dijkstra after mixed mutations`() {
-        repeat(30) { seed ->
-            val random = Random(seed * 7919 + 17)
-            val nodeCount = 14
-            val edges = randomGraph(random, nodeCount)
-            val graph = lazyGraph(edges)
-            var start = random.nextInt(nodeCount)
-            val goal = random.nextInt(nodeCount)
-            val planner = LongDStarLite(graph, start.toLong(), goal.toLong(), heuristic = { _, _ -> 0.0 })
-
-            planner.computeShortestPath(timeBudget = Duration.INFINITE)
-            assertPlannerMatches(dijkstra(edges, start, goal), planner.tailCost(), "seed=$seed initial")
-
-            repeat(35) { mutation ->
-                val from = random.nextInt(nodeCount)
-                var to = random.nextInt(nodeCount - 1)
-                if (to >= from) to++
-
-                val newCost = when (random.nextInt(3)) {
-                    0 -> Double.POSITIVE_INFINITY
-                    else -> random.nextInt(1, 25).toDouble()
-                }
-                if (newCost.isFinite()) edges.getValue(from)[to] = newCost
-                else edges.getValue(from).remove(to)
-                planner.refresh(from.toLong())
-
-                if (mutation % 9 == 8) {
-                    start = random.nextInt(nodeCount)
-                    planner.updateStart(start.toLong())
-                }
-
-                val result = planner.computeShortestPath(timeBudget = Duration.INFINITE)
-                val expected = dijkstra(edges, start, goal)
-                val context = "seed=$seed mutation=$mutation edge=$from->$to cost=$newCost start=$start goal=$goal"
-                assertTrue(result.converged, context)
-                assertPlannerMatches(expected, planner.tailCost(), context)
-                assertRouteMatches(expected, planner.routeCandidate(), start, goal, edges, context)
-            }
-        }
-    }
-
-    @Test
-    fun `re-keying after the heuristic changes keeps matching Dijkstra`() {
-        repeat(30) { seed ->
-            val random = Random(seed * 131 + 7)
-            val nodeCount = 14
-            val edges = randomGraph(random, nodeCount)
-            val start = random.nextInt(nodeCount)
-            val goal = random.nextInt(nodeCount)
-            // Every edge costs at least 1, so a flat 1 between distinct nodes stays admissible.
-            var floor = 1.0
-            val planner = LongDStarLite(lazyGraph(edges), start.toLong(), goal.toLong(), heuristic = { a, b -> if (a == b) 0.0 else floor })
-            planner.computeShortestPath(timeBudget = Duration.INFINITE, maxExpansions = 3)
-
-            repeat(6) { round ->
-                floor = 1.0 - floor
-                planner.rekey()
-                val from = random.nextInt(nodeCount)
-                var to = random.nextInt(nodeCount - 1)
-                if (to >= from) to++
-                val newCost = random.nextInt(1, 25).toDouble()
-                edges.getValue(from)[to] = newCost
-                planner.refresh(from.toLong())
-
-                val result = planner.computeShortestPath(timeBudget = Duration.INFINITE)
-                val context = "seed=$seed round=$round floor=$floor edge=$from->$to cost=$newCost"
-                assertTrue(result.converged, context)
-                assertPlannerMatches(dijkstra(edges, start, goal), planner.tailCost(), context)
-            }
         }
     }
 

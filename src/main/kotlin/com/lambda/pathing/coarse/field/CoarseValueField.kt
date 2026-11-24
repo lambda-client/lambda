@@ -272,8 +272,7 @@ class FieldEdges(private val view: CoarseVoxelView, private val moves: SimpleMov
 		CoarseValueField(view, moves, goal, labels::label, ::edgesFrom) { revision }
 
 	fun invalidate(batch: WorldEventBatch) {
-		cache.invalidate(batch.changed, arrivalsOnly = false)
-		cache.invalidate(batch.arrived, arrivalsOnly = true)
+		cache.invalidate(batch.changed + batch.arrived)
 	}
 
 	private fun edgesFrom(stance: Stance): List<CoarseEdge> = cache.edgesFrom(stance)

@@ -87,6 +87,10 @@ interface CoarseVoxelView {
 
 	val maySoftLand: Boolean get() = true
 
+	fun mayContainWaterWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean = true
+
+	fun mayBubbleWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean = true
+
 	fun cellClass(x: Int, y: Int, z: Int): CellClass =
 		if (!isKnown(x, y, z)) CellClass.SPECIAL else CellClass.of(voxel(x, y, z), collisionClass(x, y, z))
 

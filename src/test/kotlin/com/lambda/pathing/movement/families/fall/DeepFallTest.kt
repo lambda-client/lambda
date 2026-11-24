@@ -18,11 +18,6 @@
 package com.lambda.pathing.movement.families.fall
 
 import com.lambda.pathing.coarse.CoarsePlanner
-import com.lambda.pathing.coarse.PackedStance
-import com.lambda.pathing.coarse.SpeedClass
-import com.lambda.pathing.coarse.edges.StanceMemo
-import com.lambda.pathing.coarse.generators.FallEdges
-import com.lambda.pathing.core.CellBox
 import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.fixtures.ProbeScenarios
@@ -37,7 +32,6 @@ import com.lambda.pathing.physics.fallRule
 import com.lambda.pathing.planning.PathPlanResult
 import com.lambda.pathing.planning.walkHorizon
 import com.lambda.pathing.world.block.BlockPhysicsSampler
-import com.lambda.pathing.world.block.SnapshotBlockPhysics
 import com.lambda.pathing.world.snapshot.SimulationSnapshotBounds
 import com.lambda.pathing.world.snapshot.SnapshotSimulationEnvironment
 import minecraft.MinecraftBootstrap
@@ -54,7 +48,6 @@ import net.minecraft.util.math.Vec3d
 import net.minecraft.world.BlockView
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -239,20 +232,6 @@ class DeepFallTest {
 		)
 		val path = assertNotNull((outcome as? PathPlanResult.Planned)?.path?.takeUnless { it.partial }, "the accepted fall must be certified, got $outcome")
 		assertEquals(goal, Stance.of(path.plan.frames.last().state.position, onGround = true))
-	}
-
-	@Test
-	fun `a fall edge reads a column only down to its first solid cell`() {
-		val blocks = HashMap<BlockPos, SnapshotBlockPhysics>()
-		for (x in -8..14) for (z in -6..6) for (y in 30..59) blocks[BlockPos(x, y, z)] = SnapshotBlockPhysics.FULL_CUBE
-		for (x in -4..0) for (z in -2..2) for (y in 60..69) blocks[BlockPos(x, y, z)] = SnapshotBlockPhysics.FULL_CUBE
-		for (y in 40..42) blocks[BlockPos(5, y, 0)] = SnapshotBlockPhysics.AIR
-		val view = SnapshotSimulationEnvironment.synthetic(SimulationSnapshotBounds(-16, 30, -16, 24, 100, 16), blocks)
-		val moves = moveLibrary(SimpleMoveOptions(fallLimits = FallLimits(acceptedDamage = 100)))
-		val falls = FallEdges(view, moves, StanceMemo(view, moves))
-		val rim = PackedStance.pack(Stance(0, 70, 0), SpeedClass.STOPPED)
-		assertTrue(falls.reads(listOf(falls.readers(CellBox(5..5, 59..59, 0..0))), rim), "the landing floor below the rim is read")
-		assertFalse(falls.reads(listOf(falls.readers(CellBox(5..5, 41..41, 0..0))), rim), "a pocket sealed under that floor is not")
 	}
 
 	private fun hayTower(hayTop: Int): Triple<SnapshotSimulationEnvironment, Stance, Stance> {

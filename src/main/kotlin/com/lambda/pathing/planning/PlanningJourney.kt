@@ -94,7 +94,6 @@ internal class PlanningJourney private constructor(
 
 	fun compatibleWith(preparation: PlanningPreparation): Boolean =
 		goal == preparation.finalGoal && origin.moveOptions == preparation.moveOptions && origin.searchDistance == preparation.searchDistance &&
-				origin.profile.isCompatibleWith(preparation.profile) &&
 				origin.waypoints.size >= preparation.waypoints.size &&
 				origin.waypoints.takeLast(preparation.waypoints.size) == preparation.waypoints
 

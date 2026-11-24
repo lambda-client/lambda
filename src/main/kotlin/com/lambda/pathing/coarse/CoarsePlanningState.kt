@@ -66,11 +66,10 @@ internal class CoarsePlanningState(
 		planner.updateStart(start)
 	}
 
-	fun applyEvents(batch: WorldEventBatch, maxStances: Int = Int.MAX_VALUE, applied: MutableSet<SharedEdges>? = null) {
+	fun applyEvents(batch: WorldEventBatch, applied: MutableSet<SharedEdges>? = null) {
 		edges?.let { if (applied?.add(it) == false) return }
 		val changed = if (memory == null) batch.changed else batch.changed + batch.arrived.flatMap(memory::differences)
-		if (changed.isNotEmpty()) planner.terrainChanged(changed, maxStances)
-		if (batch.arrived.isNotEmpty()) planner.terrainChanged(batch.arrived, maxStances, arrivalsOnly = true)
+		planner.terrainChanged(changed + batch.arrived)
 	}
 
 	fun forgetMemory(from: Stance, speed: SpeedClass = SpeedClass.STOPPED): Boolean {
@@ -85,7 +84,7 @@ internal class CoarsePlanningState(
 		if (memory == null || end == goal || end in alternatives || maxOf(abs(end.x - from.x), abs(end.z - from.z)) > MEMORY_LOOKAHEAD_BLOCKS) return false
 		val recalled = memory.recall(end)
 		if (recalled.isEmpty()) return false
-		planner.terrainChanged(recalled, arrivalsOnly = true)
+		planner.terrainChanged(recalled)
 		return true
 	}
 
@@ -130,13 +129,12 @@ class SharedEdges internal constructor(private val goals: List<Stance>) {
 		cache = null
 	}
 
-	internal fun terrainChanged(changed: List<CellBox>, maxStances: Int, arrivalsOnly: Boolean) {
-		for (member in members) member.collectChanged(changed, arrivalsOnly)
-		cache?.invalidate(changed, arrivalsOnly)
-		for (member in members) member.afterChange(maxStances)
+	internal fun terrainChanged(changed: List<CellBox>) {
+		cache?.invalidate(changed)
+		for (member in members) member.worldChanged(changed)
 	}
 
-	internal fun stancesInvalidated(stances: Iterable<Stance>, by: CoarsePlanner) {
-		for (member in members) if (member !== by) member.markForSync(stances)
+	internal fun restart() {
+		for (member in members) member.restart()
 	}
 }

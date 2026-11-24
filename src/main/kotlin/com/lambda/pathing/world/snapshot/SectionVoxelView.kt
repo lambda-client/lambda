@@ -62,6 +62,12 @@ abstract class SectionVoxelView internal constructor(
 	override fun maySoftLandWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
 		store.anyWithin(BlockPhysicsTable.SOFT, minX, minY, minZ, maxX, maxY, maxZ)
 
+	override fun mayContainWaterWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
+		defaultBlock?.water != null || store.anyWithin(BlockPhysicsTable.WATER, minX, minY, minZ, maxX, maxY, maxZ)
+
+	override fun mayBubbleWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
+		defaultBlock?.water?.bubbles != null || store.anyWithin(BlockPhysicsTable.BUBBLES, minX, minY, minZ, maxX, maxY, maxZ)
+
 	override fun mayContainHoney(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
 		store.anyWithin(BlockPhysicsTable.HONEY, minX, minY, minZ, maxX, maxY, maxZ)
 

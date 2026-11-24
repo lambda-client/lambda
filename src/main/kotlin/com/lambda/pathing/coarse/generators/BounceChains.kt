@@ -17,7 +17,6 @@
 
 package com.lambda.pathing.coarse.generators
 
-import com.lambda.pathing.coarse.PackedStance
 import com.lambda.pathing.coarse.edges.StanceMemo
 import com.lambda.pathing.core.CellBox
 import com.lambda.pathing.core.MovementId
@@ -122,16 +121,6 @@ internal class BounceChains(
 			for (sectionY in (minY shr 4)..(maxY shr 4)) for (sectionZ in ((target.z - CHAIN_REACH) shr 4)..((target.z + CHAIN_REACH) shr 4)) scan(sectionX, sectionY, sectionZ)
 		}
 		return incoming.get(key(target)) ?: NO_ARRIVALS
-	}
-
-	fun readers(changed: CellBox): CellBox = changed.grown(-CHAIN_REACH - 1, CHAIN_REACH + 1, -maxDrop - 2, maxDrop + 2, -CHAIN_REACH - 1, CHAIN_REACH + 1)
-
-	fun reads(changed: List<CellBox>, key: Long): Boolean {
-		if (outgoing.isEmpty() && incoming.isEmpty()) return false
-		val x = PackedStance.unpackX(key)
-		val y = PackedStance.unpackY(key)
-		val z = PackedStance.unpackZ(key)
-		return changed.any { it.overlaps(x - CHAIN_REACH - 1, y - maxDrop - 2, z - CHAIN_REACH - 1, x + CHAIN_REACH + 1, y + maxDrop + 2, z + CHAIN_REACH + 1) }
 	}
 
 	fun coarseEdge(origin: Stance, edge: ChainEdge): CoarseEdge = CoarseEdge(

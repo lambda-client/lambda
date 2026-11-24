@@ -105,6 +105,26 @@ internal class RowEdges private constructor(
 		(resolvedTicks ?: Int2DoubleOpenHashMap().also { resolvedTicks = it }).put(key(template(index), bit), irregularTicks)
 	}
 
+	fun inherit(from: RowEdges, lanes: Long, rank: IntArray) {
+		if (from.size == 0) return
+		for (index in 0 until size) {
+			var open = pending(index) and lanes
+			if (open == 0L) continue
+			val template = template(index)
+			val source = from.indexOf(template, rank)
+			if (source < 0) continue
+			while (open != 0L) {
+				val bit = java.lang.Long.numberOfTrailingZeros(open)
+				open = open and (open - 1)
+				val lane = from.lane(bit)
+				if (lane < 0 || from.isPending(source, lane)) continue
+				val found = from.hasEdge(source, lane)
+				val ticks = if (found && from.isIrregular(source, lane)) from.ticksOf(template, bit) else Double.NaN
+				resolve(index, bit, found, found && from.isStanding(source, lane), ticks)
+			}
+		}
+	}
+
 	fun indexOf(template: Int, rank: IntArray): Int {
 		var low = 0
 		var high = templates.size - 1

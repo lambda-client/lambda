@@ -69,11 +69,13 @@ object WaterCells {
 
 	fun breathableWithin(view: CoarseVoxelView, from: Stance, reach: Int): Boolean {
 		require(reach <= AIR_REACH_BLOCKS)
+		if (reach == AIR_REACH_BLOCKS && view.medium(from.x, from.y, from.z) == Medium.WATER) {
+			AirField.of(view)?.reaches(view, from.x, from.y, from.z)?.let { return it }
+		}
 		for (up in 0..reach) {
 			val y = from.y + up
 			if (breathable(view, from.x, y, from.z)) return true
 			if (view.medium(from.x, y, from.z) != Medium.WATER) break
-			if (up == reach) return false
 		}
 		val scratch = AIR_SCRATCH.get()
 		val stamp = scratch.next()
@@ -81,7 +83,6 @@ object WaterCells {
 		val queue = scratch.queue
 		queue[0] = BlockPos.asLong(from.x, from.y, from.z)
 		seen[scratch.index(0, 0, 0)] = stamp
-		var count = 1
 		var head = 0
 		var tail = 1
 		for (depth in 0..reach) {
@@ -92,7 +93,6 @@ object WaterCells {
 				val y = BlockPos.unpackLongY(cell)
 				val z = BlockPos.unpackLongZ(cell)
 				if (breathable(view, x, y, z)) return true
-				if (count >= MAX_SEARCH_CELLS) return false
 				for (side in 0 until 6) {
 					val nx = x + SIDE_X[side]
 					val ny = y + SIDE_Y[side]
@@ -101,10 +101,10 @@ object WaterCells {
 						if (SIDE_Y[side] == 0 && airRoom(view, nx, ny, nz)) return true
 						continue
 					}
+					if (depth == reach) continue
 					val index = scratch.index(nx - from.x, ny - from.y, nz - from.z)
 					if (seen[index] == stamp) continue
 					seen[index] = stamp
-					count++
 					queue[tail++] = BlockPos.asLong(nx, ny, nz)
 				}
 			}
@@ -113,12 +113,19 @@ object WaterCells {
 		return false
 	}
 
+	internal fun airSource(view: CoarseVoxelView, x: Int, y: Int, z: Int): Boolean =
+		breathable(view, x, y, z) || HORIZONTAL_SIDES.any { side ->
+			val nx = x + SIDE_X[side]
+			val nz = z + SIDE_Z[side]
+			view.medium(nx, y, nz) != Medium.WATER && airRoom(view, nx, y, nz)
+		}
+
 	private fun airRoom(view: CoarseVoxelView, x: Int, y: Int, z: Int): Boolean =
 		exit(view.voxel(x, y, z)) && view.voxel(x, y + 1, z).let { it.medium != Medium.WATER && it.medium != Medium.UNKNOWN && it.centerPassable }
 
 	private class AirScratch {
 		val seen = ShortArray(WIDTH * WIDTH * WIDTH)
-		val queue = LongArray(MAX_SEARCH_CELLS + 6)
+		val queue = LongArray(WIDTH * WIDTH * WIDTH / 4)
 		private var stamp: Short = 0
 
 		fun next(): Short {
@@ -141,8 +148,6 @@ object WaterCells {
 	private val AIR_SCRATCH: ThreadLocal<AirScratch> = ThreadLocal.withInitial(::AirScratch)
 
 	const val AIR_REACH_BLOCKS = 20
-
-	private const val MAX_SEARCH_CELLS = 4096
 
 	private val HORIZONTAL_SIDES = intArrayOf(0, 1, 4, 5)
 
