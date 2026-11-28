@@ -182,9 +182,13 @@ private fun Picker(color: AwtColor, onColorChange: (AwtColor) -> Unit) {
 			horizontalArrangement = Arrangement.spacedBy(4.dp)
 		) {
 			Text("Hex", color = colors.onSurfaceVariant, style = Type.label)
+			var typed by remember { mutableStateOf("") }
 			TextInput(
-				color.toHex(),
-				{ text -> parseHex(text)?.let(onColorChange) },
+				typed.takeIf { parseHex(it) == color } ?: color.toHex(),
+				{ text ->
+					typed = text
+					parseHex(text)?.let(onColorChange)
+				},
 				Modifier.weight(1f),
 				style = Type.label
 			)

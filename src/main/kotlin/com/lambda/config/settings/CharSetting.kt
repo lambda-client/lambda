@@ -63,7 +63,7 @@ class CharSetting(
 		Labeled(name) {
 			TextInput(
 				value.toString(),
-				{ text -> text.lastOrNull()?.let { this@CharSetting.value = it } },
+				{ text -> text.firstOrNull { it != value && !it.isSurrogate() }?.let { this@CharSetting.value = it } },
 				Modifier.width(18.dp)
 			)
 		}

@@ -67,6 +67,7 @@ import java.util.*
 import kotlin.math.abs
 
 private const val SAME = 1e-4
+private const val MOST_DECIMALS = 64
 
 /**
  * @see [com.lambda.config.Config]
@@ -105,7 +106,9 @@ abstract class NumericSetting<T>(
 	private fun format(value: T) = "${formatter.format(value)}$unit"
 
 	private fun parse(text: String): T? =
-		text.replace(',', '.').toBigDecimalOrNull()?.let { convert(it.coerceIn(lowest, highest)) }
+		text.replace(',', '.').toBigDecimalOrNull()
+			?.takeIf { it.scale() <= MOST_DECIMALS }
+			?.let { convert(it.coerceIn(lowest, highest)) }
 
 	private fun fractionOf(value: T): Float {
 		val span = range.endInclusive.toDouble() - range.start.toDouble()

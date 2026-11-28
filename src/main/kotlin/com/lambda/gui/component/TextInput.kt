@@ -155,7 +155,10 @@ fun TextInput(
 			.onFocusChanged {
 				hasFocus = it.isFocused
 				if (it.isFocused) hadFocus = true
-				else if (hadFocus) onDone?.invoke()
+				else {
+					if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+					if (hadFocus) onDone?.invoke()
+				}
 			}
 			.onPreviewKeyEvent { event ->
 				if (
