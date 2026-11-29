@@ -49,6 +49,7 @@ import net.minecraft.item.ItemStack
 import net.minecraft.item.Items
 import net.minecraft.registry.RegistryKey
 import net.minecraft.registry.tag.ItemTags
+import net.minecraft.screen.slot.ArmorSlot
 import net.minecraft.screen.slot.Slot
 
 @Suppress("unused")
@@ -109,7 +110,7 @@ object AutoArmor : Module(
 			stackAndSlot.stack.getEnchantment(Enchantments.UNBREAKING) +
 					stackAndSlot.stack.getEnchantment(Enchantments.MENDING)
 		}.thenByDescending { stackAndSlot ->
-			stackAndSlot.slot?.index in 0..8
+			stackAndSlot.slot is ArmorSlot || stackAndSlot.slot?.index in 0..8
 		}
 
 	init {
