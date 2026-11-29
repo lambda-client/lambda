@@ -117,7 +117,14 @@ fun TextInput(
 	var origin by remember { mutableStateOf(Offset.Zero) }
 	var menu by remember { mutableStateOf<IntOffset?>(null) }
 	SideEffect { typing.pinned = menu != null }
-	fun edit(to: TextFieldValue) {
+	fun edit(typed: TextFieldValue) {
+		val text =
+			if (singleLine) typed.text.filterNot(Char::isISOControl)
+			else typed.text
+		val removed = typed.text.length - text.length
+		val to =
+			if (removed == 0) typed
+			else TextFieldValue(text, TextRange((typed.selection.end - removed).coerceAtLeast(0)))
 		val edited = to.text != field.text
 		field = to
 		if (edited) onValueChange(to.text)
@@ -193,13 +200,7 @@ fun TextInput(
 							}
 							MenuItem("Copy", enabled = selected) { mc.keyboard.clipboard = field.selected }
 							MenuItem("Paste", enabled = mc.keyboard.clipboard.isNotEmpty()) {
-								val pasted = mc.keyboard.clipboard
-								edit(
-									field.replacingSelection(
-										if (singleLine) pasted.filterNot { it == '\n' || it == '\r' }
-										else pasted
-									)
-								)
+								edit(field.replacingSelection(mc.keyboard.clipboard))
 							}
 							MenuItem("Select All", enabled = field.text.isNotEmpty()) {
 								field = field.copy(selection = TextRange(0, field.text.length))
