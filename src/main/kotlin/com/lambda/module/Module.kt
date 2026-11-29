@@ -177,14 +177,14 @@ abstract class Module(
 
     @ModuleDsl
     fun enable() {
-		if (alwaysEnabled) return
+		if (alwaysEnabled || isEnabled) return
         ModuleEvent.Enabled(this@Module).post()
         isEnabled = true
     }
 
     @ModuleDsl
     fun disable() {
-		if (alwaysEnabled) return
+		if (alwaysEnabled || isDisabled) return
         ModuleEvent.Disabled(this@Module).post()
         isEnabled = false
     }
