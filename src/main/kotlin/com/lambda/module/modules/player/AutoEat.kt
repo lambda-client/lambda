@@ -18,7 +18,6 @@
 package com.lambda.module.modules.player
 
 import com.lambda.config.automation.setDefaultAutomationConfig
-import com.lambda.config.blocks.EatConfig.Companion.reasonEating
 import com.lambda.config.hideAllExcept
 import com.lambda.config.withEdits
 import com.lambda.event.events.TickEvent
@@ -28,8 +27,6 @@ import com.lambda.module.ModuleTag
 import com.lambda.task.Task
 import com.lambda.task.start
 import com.lambda.task.tasks.eat
-import com.lambda.task.tasks.wrappers.thenAction
-import com.lambda.threading.withSafeAutomated
 
 @Suppress("unused")
 object AutoEat : Module(
@@ -41,16 +38,12 @@ object AutoEat : Module(
 
     init {
 		setDefaultAutomationConfig()
-            .withEdits {
-			    hideAllExcept(::eatConfig)
-		    }
+            .withEdits { hideAllExcept(::eatConfig) }
 
         listen<TickEvent.Pre> {
-            val reason = withSafeAutomated { reasonEating() }
-            if (eatTask != null || !reason.shouldEat()) return@listen
-
-            eatTask = eat()
-                .thenAction { eatTask = null }
+            if (eatTask != null) return@listen
+            eatTask = eat(finishOnDone = false, failOnNoStack = false)
+                .onCompletion { eatTask = null }
                 .start()
         }
 
