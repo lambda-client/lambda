@@ -19,8 +19,8 @@
 
 package com.lambda.config.settings.collections
 
-import com.lambda.Lambda.typeFactory
 import androidx.compose.runtime.Composable
+import com.lambda.Lambda.typeFactory
 import com.lambda.config.Config
 import com.lambda.config.ConfigEditorD5l
 import com.lambda.config.EntryCore

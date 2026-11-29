@@ -74,8 +74,8 @@ internal object Reveal {
 
 	private fun uncover(module: Module) {
 		val tag = module.tag
-		if (tag == ModuleTag.DEBUG) ClickGuiState.developerMode =
-			true else ModuleTag.shownTags += tag
+		if (tag == ModuleTag.DEBUG) ClickGuiState.developerMode = true
+		else tag.showInClickGui = true
 		module.showInClickGui.value = true
 		GuiConfig.windows[tag.name]?.takeIf { it.collapsed }?.let {
 			GuiConfig.windows += tag.name to it.copy(collapsed = false)

@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.lambda.config.settings.complex.ColorSetting
+import com.lambda.gui.component.Centered
 import com.lambda.gui.component.MenuState
 import com.lambda.gui.component.NumberInput
 import com.lambda.gui.component.Popout
@@ -62,7 +63,6 @@ import com.lambda.gui.theme.Type
 import com.lambda.util.math.toCompose
 import kotlin.math.roundToInt
 import java.awt.Color as AwtColor
-import com.lambda.gui.component.Centered
 
 private val PICKER_WIDTH = 130.dp
 private val HUES = (0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) }

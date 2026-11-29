@@ -61,10 +61,8 @@ import com.lambda.gui.menu.NewAutomationConfigDialog
 import com.lambda.gui.theme.Look
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleTag
+import com.lambda.module.ModuleTagRegistry
 import com.lambda.module.modules.client.AutoUpdater
-
-
-internal val CLICK_GUI_CATEGORIES = ModuleTag.defaults - ModuleTag.HUD
 
 private class RowLayout(var row: Triple<Dp, Dp, Dp>, var shown: Boolean = false)
 
@@ -84,11 +82,7 @@ internal object ClickGuiState {
 internal fun ClickGui() {
 	val density = LocalDensity.current
 	val screen = LocalWindowInfo.current.containerSize
-	val developerMode = ClickGuiState.developerMode
-	val tags by observe {
-		CLICK_GUI_CATEGORIES.filter(ModuleTag::isTagShown) +
-				listOfNotNull(ModuleTag.DEBUG.takeIf { developerMode })
-	}
+	val tags by observe { ModuleTagRegistry.shownInClickGui }
 
 	val settings = remember { OpenSettings() }
 	val inline by observe { GuiConfig.inlineSettings }

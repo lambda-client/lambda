@@ -21,7 +21,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -40,6 +39,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -248,18 +248,20 @@ internal fun CategoryWindow(
 					.heightIn(max = (screenHeight - shownPosition.y - 24.dp).coerceAtLeast(48.dp))
 			) {
 				modules.forEach { module ->
-					ModuleRow(
-						module = module,
-						isEdited = settings.isOpen(module),
-						isLast = module === modules.last(),
-						panel = settings.panelOf(module).takeUnless { inline },
-						onEdit = { settings.toggle(module) },
-					)
-					if (inline) {
-						InlineSettings(
-							settings.stateOf(module),
-							open = settings.isOpen(module)
+					key(module) {
+						ModuleRow(
+							module = module,
+							isEdited = settings.isOpen(module),
+							isLast = module === modules.last(),
+							panel = settings.panelOf(module).takeUnless { inline },
+							onEdit = { settings.toggle(module) },
 						)
+						if (inline) {
+							InlineSettings(
+								settings.stateOf(module),
+								open = settings.isOpen(module)
+							)
+						}
 					}
 				}
 			}
@@ -280,17 +282,12 @@ private fun ModuleRow(
 		if (isLast && Look.outlines) Look.outlineWidth
 		else 0.dp
 	val enabled by observe { module.isEnabled }
-	val fill by
-		animateColorAsState(
-			if (enabled) colors.moduleEnabled else Color.Transparent,
-			spring()
-		)
-	val pressed by
-		animateColorAsState(
-			if (isEdited && panel != null) colors.inset.copy(alpha = colors.inset.alpha / 2)
-			else Color.Transparent,
-			spring()
-		)
+	val fill =
+		if (enabled) colors.moduleEnabled
+		else Color.Transparent
+	val pressed =
+		if (isEdited && panel != null) colors.inset.copy(alpha = colors.inset.alpha / 2)
+		else Color.Transparent
 
 	val revealed = Reveal.module === module && Reveal.setting == null
 	val lit by

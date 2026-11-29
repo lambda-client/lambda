@@ -67,6 +67,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -86,18 +87,22 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.areAnyPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.window.Popup
@@ -116,6 +121,7 @@ import com.lambda.gui.theme.Look
 import com.lambda.gui.theme.Motion
 import com.lambda.gui.theme.Type
 import kotlin.math.max
+import kotlin.math.min
 
 @OptIn(ExperimentalComposeUiApi::class)
 private val FLOATING =
@@ -130,6 +136,8 @@ private val FLOATING =
 	)
 
 private val SLACK = 4.dp
+private val CHECK_INSET = 3.dp
+private val CHECK_GUTTER = CHECK_INSET + 10.5.dp
 private const val DIALOG_ZOOM = 0.85f
 private val SUGGESTIONS_ANCHOR = TransformOrigin(0.5f, 0f)
 
@@ -291,12 +299,56 @@ private fun MenuPopup(
 					.width(IntrinsicSize.Max)
 					.widthIn(min = maxOf(80.dp, with(LocalDensity.current) { unfoldFrom.width.toDp() }))
 					.then(panel)
-					.clip(shape),
-				content = content
-			)
+					.clip(shape)
+			) {
+				MenuRows { content() }
+			}
 		}
 	}
 }
+
+@Composable
+private fun MenuRows(content: @Composable () -> Unit) {
+	Layout(content) { measurables, constraints ->
+		val row = constraints.copy(minHeight = 0)
+		val edge = menuEdge()
+		val placeables =
+			measurables.map {
+				val first = it === measurables.first()
+				val last = it === measurables.last()
+				if (!first && !last) return@map it.measure(row)
+				val edges =
+					if (first && last) edge * 2
+					else edge
+				val height = it.minIntrinsicHeight(constraints.maxWidth) + edges
+				it.measure(row.copy(minHeight = height, maxHeight = if (first) height else row.maxHeight))
+			}
+		layout(
+			constraints.constrainWidth(placeables.maxOfOrNull { it.width } ?: 0),
+			placeables.sumOf { it.height }
+		) {
+			var top = 0
+			placeables.forEach {
+				it.place(0, top)
+				top += it.height
+			}
+		}
+	}
+}
+
+private fun Density.menuEdge() =
+	if (Look.outlines) Look.outlineWidth.roundToPx()
+	else 0
+
+private fun Modifier.clearOfMenuEdge() =
+	layout { measurable, constraints ->
+		val placeable = measurable.measure(constraints.copy(minHeight = 0))
+		val height = max(placeable.height, constraints.minHeight)
+		val top =
+			if (constraints.hasFixedHeight) min(height - placeable.height, menuEdge())
+			else 0
+		layout(placeable.width, height) { placeable.place(0, top) }
+	}
 
 class PopupHost {
 	var closing by mutableStateOf(false)
@@ -528,6 +580,7 @@ fun MenuItem(
 	enabled: Boolean = true,
 	checked: Boolean? = null,
 	selected: Boolean = false,
+	active: Boolean = false,
 	hint: String? = null,
 	onHover: (hovered: Boolean) -> Unit = {},
 	onClick: () -> Unit,
@@ -554,12 +607,20 @@ fun MenuItem(
 					if (checked == null) dismiss?.invoke()
 				}
 			)
-			.padding(horizontal = 5.dp, vertical = 1.dp)
+			.drawBehind {
+				if (!active) return@drawBehind
+				val start = Offset(CHECK_GUTTER.toPx(), 0f)
+				drawRect(colors.moduleEnabled, start)
+				if (hovered) drawRect(colors.raised, start)
+			}
+			.clearOfMenuEdge()
+			.padding(start = if (checked == null) 5.dp else CHECK_INSET, top = 1.dp, end = 5.dp, bottom = 1.dp)
 	) {
 		if (checked != null) Checkmark(checked, Modifier.padding(end = 3.dp))
 		val color =
 			when {
 				!enabled -> colors.onSurfaceVariant
+				active -> colors.onModuleEnabled
 				selected -> colors.secondary
 				else -> colors.onSurface
 			}
@@ -595,7 +656,7 @@ fun Submenu(
 			menuHovered -> menu.dismiss()
 		}
 	}
-	Box {
+	Box(propagateMinConstraints = true) {
 		Row(
 			verticalAlignment = Centered.VERTICALLY,
 			modifier = Modifier
@@ -606,6 +667,7 @@ fun Submenu(
 					if (onHover) menu.open()
 					else menu.toggle()
 				}
+				.clearOfMenuEdge()
 				.padding(horizontal = 5.dp, vertical = 1.dp)
 		) {
 			Text(

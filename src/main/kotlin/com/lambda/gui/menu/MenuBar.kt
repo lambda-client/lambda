@@ -70,7 +70,6 @@ import com.lambda.config.categories.UserAutomationCategory
 import com.lambda.config.settings.complex.Bind
 import com.lambda.gui.GuiConfig
 import com.lambda.gui.LambdaGui
-import com.lambda.gui.clickgui.CLICK_GUI_CATEGORIES
 import com.lambda.gui.clickgui.ClickGuiDialog
 import com.lambda.gui.clickgui.ClickGuiState
 import com.lambda.gui.component.Centered
@@ -96,7 +95,7 @@ import com.lambda.gui.theme.LambdaTheme
 import com.lambda.gui.theme.Type
 import com.lambda.interaction.handler.handlers.BaritoneHandler
 import com.lambda.module.ModuleRegistry
-import com.lambda.module.ModuleTag
+import com.lambda.module.ModuleTagRegistry
 import com.lambda.network.LambdaAPI
 import com.lambda.threading.runSafe
 import com.lambda.util.CommunicationUtils.info
@@ -383,19 +382,18 @@ private fun LambdaMenu() {
 @Composable
 private fun ModulesMenu() {
 	Submenu("Shown Categories") {
-		CLICK_GUI_CATEGORIES.forEach { tag ->
-			val shown by observe { ModuleTag.isTagShown(tag) }
-			MenuItem(tag.name, checked = shown) { ModuleTag.toggleTag(tag) }
+		ModuleTagRegistry.canShowInClickGui.forEach { tag ->
+			val shown by observe { tag.showInClickGui }
+			MenuItem(tag.name, checked = shown) { tag.showInClickGui = !tag.showInClickGui }
 		}
 	}
 	MenuDivider()
-	CLICK_GUI_CATEGORIES.forEach { tag ->
+	ModuleTagRegistry.canShowInClickGui.forEach { tag ->
 		Submenu(tag.name) {
 			ModuleRegistry.modules.filter { it.tag == tag }.forEach { module ->
 				val shown by observe { module.showInClickGui.value }
-				MenuItem(module.name, checked = shown) {
-					module.showInClickGui.value = !shown
-				}
+				val enabled by observe { module.isEnabled }
+				MenuItem(module.name, checked = shown, active = enabled) { module.showInClickGui.value = !shown }
 			}
 		}
 	}

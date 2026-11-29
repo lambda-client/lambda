@@ -17,13 +17,11 @@
 
 package com.lambda.config
 
-import com.lambda.config.Group
-import com.lambda.config.Tab
+import com.lambda.config.categories.LambdaCategory
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.complex.colorSetting
 import com.lambda.config.settings.numeric.doubleSetting
 import com.lambda.config.settings.numeric.intSetting
-import com.lambda.config.categories.LambdaCategory
 import com.lambda.core.Loadable
 import com.lambda.graphics.mc.renderer.TickedRenderer.Companion.tickedRenderer
 import com.lambda.interaction.construction.simulation.result.Drawable

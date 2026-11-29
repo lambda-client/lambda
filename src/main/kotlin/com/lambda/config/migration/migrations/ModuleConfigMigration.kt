@@ -21,11 +21,12 @@ import com.lambda.Lambda.LOG
 import com.lambda.config.categories.ModuleCategory
 import com.lambda.config.migration.MigrationUtils
 import com.lambda.config.migration.StepConfigMigration
+import tools.jackson.databind.node.ObjectNode
 
 @Suppress("unused")
 object ModuleConfigMigration : StepConfigMigration() {
 	override val category = ModuleCategory
-	override val latestVersion = 3
+	override val latestVersion = 4
 
 	init {
 		step(1, 2) { root ->
@@ -53,6 +54,17 @@ object ModuleConfigMigration : StepConfigMigration() {
 			if (!loaderBranch.isString) return@step
 			if (loaderBranch.asString() != "Snapshot") return@step
 			settings.asObject().put("Loader Branch", "Dev")
+		}
+
+		step(3, 4) { root ->
+			var count = 0
+			root.propertyStream().forEach { (_, module) ->
+				val settings = module.get("Settings") as? ObjectNode ?: return@forEach
+				val shown = settings.remove("Show In ClickGui") ?: return@forEach
+				if (!settings.has("Show In Click GUI")) settings.set("Show In Click GUI", shown)
+				count++
+			}
+			LOG.info("Migrated Module config category schema v3 -> v4: $count settings renamed")
 		}
 	}
 }
