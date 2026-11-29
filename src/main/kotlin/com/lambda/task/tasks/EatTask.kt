@@ -20,6 +20,7 @@ package com.lambda.task.tasks
 import com.lambda.config.blocks.EatConfig
 import com.lambda.config.blocks.EatConfig.Companion.reasonEating
 import com.lambda.context.Automated
+import com.lambda.context.AutomatedSafeContext
 import com.lambda.context.SafeContext
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
@@ -37,74 +38,112 @@ import net.minecraft.util.Hand
 
 @Ta5kBuilder
 context(automated: Automated)
-fun eat() = EatTask(automated)
+fun eat(
+	finishOnDone: Boolean = true,
+	failOnNoStack: Boolean = true,
+) = EatTask(
+	finishOnDone,
+	failOnNoStack,
+	automated
+)
 
 class EatTask @Ta5kBuilder internal constructor(
-    automated: Automated
+	private val finishOnDone: Boolean = true,
+	private val failOnNoStack: Boolean = true,
+	automated: Automated
 ) : Task<Unit>(), Automated by automated {
-    override val name: String
-        get() = reason.message(eatStack ?: ItemStack.EMPTY)
+	override val name: String
+		get() = reason?.message(eatStack ?: ItemStack.EMPTY).orEmpty()
 
-    private var eatStack: ItemStack? = null
-    private var reason = EatConfig.Reason.None
-    private var holdingUse = false
+	private var eatStack: ItemStack? = null
+	private var reason: EatConfig.Reason? = null
+	private var holdingUse = false
 
-    override fun SafeContext.onStart() {
-        reason = withSafeAutomated { reasonEating() }
-    }
+	init {
+		listen<TickEvent.Input.Post> {
+			withSafeAutomated {
+				reason?.let { previousReason ->
+					if (holdingUse && !previousReason.shouldKeepEating(eatStack)) {
+						stopEating()
+						return@listen
+					}
+				}
 
-    init {
-        listen<TickEvent.Input.Post> {
-            if (holdingUse && !reason.shouldKeepEating(eatStack)) {
-                mc.options.useKey.isPressed = false
-                holdingUse = false
-                interaction.stopUsingItem(player)
-                success()
-                return@listen
-            }
+				val reasons =
+					reasonEating()
+						.ifEmpty { listOfNotNull(reason.takeIf { holdingUse }) }
+						.toMutableList()
+				if (reasons.isEmpty()) {
+					if (finishOnDone) success()
+					return@listen
+				}
+				while (true) {
+					val reason = reasons.removeFirstOrNull() ?: break
+					this@EatTask.reason = reason
+					val foundStack = eat(reason)
+					if (foundStack) break
+					if (reasons.isEmpty() && failOnNoStack) {
+						failure("No stack found for reason: $reason")
+						break
+					}
+				}
+			}
+		}
+	}
 
-            val selection = reason.selector()
-            val hotbarSlot = findSlot(selection, HotbarContainer.select())
-            if (hotbarSlot != null) {
-                val request =
-                    hotbarRequest(hotbarSlot.index) {
-                        keepTicks(hotbarConfig.keepTicks.coerceAtLeast(1))
-                    }.submit()
-                if (!request.done) return@listen
-            } else {
-                if (selection isIn InventoryContainer) {
-                    withSafeAutomated {
-                        transfer(
-                            selection,
-                            InventoryContainer.select(),
-                            HotbarContainer.select()
-                        ).start()
-                        return@listen
-                    }
-                }
-                if (holdingUse) {
-                    mc.options.useKey.isPressed = false
-                    holdingUse = false
-                }
-                return@listen
-            }
+	override fun SafeContext.onCancel() = stopEating()
 
-            if (player.isUsingItem) {
-                if (!holdingUse) {
-                    mc.options.useKey.isPressed = true
-                    holdingUse = true
-                }
-                return@listen
-            }
+	private fun SafeContext.stopEating() {
+		if (!holdingUse) return
+		mc.options.useKey.isPressed = false
+		holdingUse = false
+		interaction.stopUsingItem(player)
+	}
 
-            eatStack = player.mainHandStack
+	private fun AutomatedSafeContext.eat(reason: EatConfig.Reason): Boolean {
+		val selection = reason.selector()
+		val hotbarSlot = findSlot(selection, HotbarContainer.select())
+		if (hotbarSlot != null) {
+			val request =
+				hotbarRequest(hotbarSlot.index) {
+					keepTicks(hotbarConfig.keepTicks.coerceAtLeast(1))
+				}.submit()
+			if (!request.done) return true
+		} else {
+			if (selection isIn InventoryContainer) {
+				stopEating()
+				withSafeAutomated {
+					transfer(
+						selection,
+						InventoryContainer.select(),
+						HotbarContainer.select()
+					).start()
+				}
+				return true
+			}
+			if (holdingUse) {
+				mc.options.useKey.isPressed = false
+				holdingUse = false
+			}
+			return false
+		}
 
-            (interaction.interactItem(player, Hand.MAIN_HAND) as? ActionResult.Success)?.let {
-                if (it.swingSource == ActionResult.SwingSource.CLIENT) player.swingHand(Hand.MAIN_HAND)
-                mc.gameRenderer.firstPersonRenderer.resetEquipProgress(Hand.MAIN_HAND)
-                mc.options.useKey.isPressed = true
-                holdingUse = true
-            }
-        }
-    }
+		if (player.isUsingItem) {
+			if (!holdingUse) {
+				mc.options.useKey.isPressed = true
+				holdingUse = true
+			}
+			return true
+		}
+
+		eatStack = player.mainHandStack
+
+		(interaction.interactItem(player, Hand.MAIN_HAND) as? ActionResult.Success)?.let {
+			if (it.swingSource == ActionResult.SwingSource.CLIENT) player.swingHand(Hand.MAIN_HAND)
+			mc.gameRenderer.firstPersonRenderer.resetEquipProgress(Hand.MAIN_HAND)
+			mc.options.useKey.isPressed = true
+			holdingUse = true
+		}
+		return true
+	}
 }

@@ -253,8 +253,10 @@ class BuildTask @Ta5kBuilder internal constructor(
 
 	private fun AutomatedSafeContext.preSim(): Boolean {
 		if (runPreTick()) return true
-		if (lifeMaintenance && withSafeAutomated { reasonEating() }.shouldEat()) {
-			eat().start()
+		if (lifeMaintenance && withSafeAutomated { reasonEating() }.isNotEmpty()) {
+			eat(failOnNoStack = false)
+				.softFail()
+				.start()
 			return true
 		}
 
