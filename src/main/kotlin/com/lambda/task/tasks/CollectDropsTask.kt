@@ -33,7 +33,7 @@ import com.lambda.interaction.handler.handlers.ContainerHandler.findSlot
 import com.lambda.interaction.handler.handlers.ContainerHandler.stacksAvailable
 import com.lambda.interaction.manager.managers.inventory.inventoryRequest
 import com.lambda.task.Task
-import com.lambda.task.Task.Ta5kBuilder
+import com.lambda.task.TaskMarker
 import com.lambda.threading.withSafeAutomated
 import com.lambda.util.player.SlotUtils.hotbarAndInventorySlots
 import net.minecraft.entity.ItemEntity
@@ -43,7 +43,7 @@ import net.minecraft.screen.slot.Slot
 import net.minecraft.util.math.BlockPos
 import java.util.concurrent.ConcurrentHashMap
 
-@Ta5kBuilder
+@TaskMarker
 context(automated: Automated)
 fun collectDrops(drops: MutableSet<ItemEntity>) = CollectDropsTask(drops, automated)
 
@@ -52,7 +52,7 @@ data class PickedUpItem(
 	val slot: SlotIdentity?
 )
 
-class CollectDropsTask @Ta5kBuilder internal constructor(
+class CollectDropsTask @TaskMarker internal constructor(
 	private val drops: MutableSet<ItemEntity>,
 	automated: Automated
 ) : Task<List<PickedUpItem>>(), Automated by automated {
