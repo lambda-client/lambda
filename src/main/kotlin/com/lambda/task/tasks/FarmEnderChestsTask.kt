@@ -94,6 +94,8 @@ class FarmEnderChestsTask @TaskMarker internal constructor(
 	private val drops = mutableSetOf<ItemEntity>()
 
 	companion object {
+		private const val OBI_PER_ECHEST = 8
+
 		private val OBI_SELECTION = Items.OBSIDIAN.select(StackSelection.UNBOUNDED)
 		private val ECHEST_SELECTION = stackSelection(1) { isItem(Items.ENDER_CHEST); alwaysWholeStacks() }
 		private val SINGLE_ECHEST_SELECTION = Items.ENDER_CHEST.select(1)
@@ -164,9 +166,15 @@ class FarmEnderChestsTask @TaskMarker internal constructor(
 			if (!state.breakReady) {
 				if (stopIfFull) {
 					val obiSpaceLeft = spaceLeft(OBI_SELECTION, ContainerSelection.HOTBAR_AND_INVENTORY)
-					if (obiSpaceLeft < 8) {
+					val incomingObi = drops.sumOf { it.stack.count } + (pendingInteractions.size * OBI_PER_ECHEST)
+					if (obiSpaceLeft - incomingObi < OBI_PER_ECHEST) {
 						val containers = findContainers(ContainerSelection.HOTBAR_AND_INVENTORY)
 						if (awaitExternalDependencies && SlotActionProgressHandler.isPushHandled(containers)) return@listen
+						if (pendingInteractions.isNotEmpty()) return@listen
+						if (drops.isNotEmpty() && dropPickupConfig.pickupDrops) {
+							pickup()
+							return@listen
+						}
 						success()
 						return@listen
 					}
@@ -178,11 +186,11 @@ class FarmEnderChestsTask @TaskMarker internal constructor(
 				}
 
 				if (stopAfterMined in 0..broken) {
+					if (pendingInteractions.isNotEmpty()) return@listen
 					if (drops.isNotEmpty() && dropPickupConfig.pickupDrops) {
 						pickup()
 						return@listen
 					}
-					if (pendingInteractions.isNotEmpty()) return@listen
 					success()
 					return@listen
 				}

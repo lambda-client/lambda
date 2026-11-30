@@ -32,6 +32,7 @@ import com.lambda.context.AutomatedSafeContext
 import com.lambda.interaction.construction.blueprint.EMPTY_STRUCTURE
 import com.lambda.interaction.construction.blueprint.propagatingBlueprint
 import com.lambda.interaction.construction.verify.TargetState
+import com.lambda.interaction.container.identity
 import com.lambda.interaction.container.selection.ContainerSelection
 import com.lambda.interaction.container.selection.StackSelection
 import com.lambda.interaction.container.selection.mutate
@@ -39,6 +40,7 @@ import com.lambda.interaction.container.selection.select
 import com.lambda.interaction.container.selection.stackSelection
 import com.lambda.interaction.handler.handlers.BaritoneHandler
 import com.lambda.interaction.handler.handlers.ContainerHandler.count
+import com.lambda.interaction.handler.handlers.ContainerHandler.findSlots
 import com.lambda.interaction.handler.handlers.ContainerHandler.findStacks
 import com.lambda.interaction.handler.handlers.ContainerHandler.stacksAvailable
 import com.lambda.interaction.manager.managers.rotating.rotationRequest
@@ -47,6 +49,7 @@ import com.lambda.module.ModuleTag
 import com.lambda.task.Task
 import com.lambda.task.TaskMarker
 import com.lambda.task.start
+import com.lambda.task.tasks.DropTarget
 import com.lambda.task.tasks.MergeHandling
 import com.lambda.task.tasks.build
 import com.lambda.task.tasks.drop
@@ -85,13 +88,14 @@ object HighwayTools : Module(
 	private const val WALL_GROUP = "Wall"
 	private const val CEILING_GROUP = "Ceiling"
 	private const val ECHEST_GROUP = "EChest Farming"
+	private const val STACK_SIZE = 64
 
 	private val height by intSetting("Height", 4, 2..10, 1)
 	private val width by intSetting("Width", 6, 1..30, 1)
 
 	@Group(PAVEMENT_GROUP) private val pavement by enumSetting("Pavement", Material.Block, "Material for the pavement")
-	@Group(PAVEMENT_GROUP) private val rimHeight by intSetting("Pavement Rim Height", 1, 0..6, 1) { pavement != Material.None }
 	@Group(PAVEMENT_GROUP) private val pavementMaterial by blockSetting("Pavement Material", Blocks.OBSIDIAN, "Material to build the highway with") { pavement == Material.Block }
+	@Group(PAVEMENT_GROUP) private val rimHeight by intSetting("Pavement Rim Height", 1, 0..6, 1) { pavement != Material.None }
 
 	@Group(FLOOR_GROUP) private val floor by enumSetting("Floor", Material.None, "Material for the floor")
 	@Group(FLOOR_GROUP) private val floorMaterial by blockSetting("Floor Material", Blocks.NETHERRACK, "Material to build the floor with") { floor == Material.Block }
@@ -104,13 +108,16 @@ object HighwayTools : Module(
 	@Group(CEILING_GROUP) private val ceilingMaterial by blockSetting("Ceiling Material", Blocks.OBSIDIAN, "Material to build the ceiling with") { ceiling == Material.Block }
 
 	@Group(ECHEST_GROUP) private val farmEnderChests by boolSetting("Farm Ender Chests", true, "Farms Ender Chests for obsidian when running low")
-	@Group(ECHEST_GROUP) private val echestRestockCount by intSetting("Echest Restock Count", 320, 1..1728, 1, "Amount of Ender Chest's to acquire when restocking") { farmEnderChests }
-	@Group(ECHEST_GROUP) private val minDisposablesCount by intSetting("Min Disposables Count", 320, 1..1728, 1, "Minimum amount of disposables to keep") { farmEnderChests }
+	@Group(ECHEST_GROUP) private val echestRestockStacks by intSetting("Echest Restock Stacks", 5, 1..27, 1, "Stacks of Ender Chests to acquire when restocking", " stack(s)") { farmEnderChests }
+	@Group(ECHEST_GROUP) private val minDisposableStacks by intSetting("Min Disposable Stacks", 5, 1..27, 1, "Minimum stacks of disposables to keep", " stack(s)") { farmEnderChests }
 
 	private val cornerBlock by enumSetting("Corner", Corner.None, "Include corner blocks in the highway") { pavement != Material.None }
 	private val replaceableSolids by blockCollectionSetting("Replaceable Solids", setOf(Blocks.MAGMA_BLOCK, Blocks.SOUL_SAND))
 	private val distance by intSetting("Distance", -1, -1..1000000, 1, "Distance to build the highway/tunnel (negative for infinite)")
 	private val sliceSize by intSetting("Slice Size", 3, 1..5, 1, "Number of slices to build at once")
+
+	private val echestRestockCount get() = echestRestockStacks * STACK_SIZE
+	private val minDisposablesCount get() = minDisposableStacks * STACK_SIZE
 
 	private var octant = EightWayDirection.NORTH
 	private var distanceMoved = 0
@@ -181,24 +188,14 @@ object HighwayTools : Module(
 			.onTickPre { structure ->
 				with(this) {
 					if (stacksAvailable(OBI_SELECTION, ContainerSelection.HOTBAR_AND_INVENTORY)) return@onTickPre null
+					if (!needsObi(structure)) return@onTickPre null
 
-					val disposablesSelection = stackSelection { ofAnyItems(inventoryConfig.disposables) }
-					val disposablesCount =
-						count(
-							disposablesSelection.mutate { predictFutureStates() },
-							ContainerSelection.HOTBAR_AND_INVENTORY
-						)
-					val disposableDropCount = (disposablesCount - minDisposablesCount).coerceAtLeast(0)
-					if (disposableDropCount <= 0 && echestBreakCount(structure) <= 0) return@onTickPre null
+					val disposableDrops = disposableDropTargets()
+					if (disposableDrops.isEmpty() && echestBreakCount(structure) <= 0) return@onTickPre null
 
 					taskOrNull {
-						if (disposableDropCount <= 0) null
-						else {
-							drop(
-								disposablesSelection.mutate(disposableDropCount),
-								ContainerSelection.HOTBAR_AND_INVENTORY
-							) { dropRotation }
-						}
+						if (disposableDrops.isEmpty()) null
+						else drop(disposableDrops) { dropRotation }
 					}.thenOrNull {
 						val breakCount = echestBreakCount(structure)
 						if (breakCount <= 0) null
@@ -232,16 +229,41 @@ object HighwayTools : Module(
 			structure
 		}
 
-	private fun AutomatedSafeContext.echestBreakCount(structure: Structure): Int {
-		if (!farmEnderChests) return 0
+	private fun AutomatedSafeContext.disposableDropTargets(): List<DropTarget> {
+		val slots =
+			findSlots(
+				stackSelection(StackSelection.UNBOUNDED) {
+					ofAnyItems(inventoryConfig.disposables)
+					notEmpty()
+				},
+				ContainerSelection.HOTBAR_AND_INVENTORY
+			).orEmpty().sortedByDescending { it.stack.count }
+		var remaining = minDisposablesCount
+		return slots.mapIndexedNotNull { index, slot ->
+			val stack = slot.stack
+			val kept =
+				if (index < minDisposableStacks) minOf(stack.count, remaining)
+				else 0
+			remaining -= kept
+			val amount = stack.count - kept
+			if (amount <= 0) null
+			else slot.identity()?.let { DropTarget(it, stack, amount, whole = kept == 0, waitForResolution = false) }
+		}
+	}
+
+	private fun AutomatedSafeContext.needsObi(structure: Structure): Boolean {
+		if (!farmEnderChests) return false
 
 		val remainingObi = structure
 			.count {
 				it.value.getState(it.key).isOf(Blocks.OBSIDIAN) &&
 						!blockState(it.key).isOf(Blocks.OBSIDIAN)
 			}
-		val obiOnPlayer = count(PREDICTED_OBI_SELECTION, ContainerSelection.HOTBAR_AND_INVENTORY)
-		if (obiOnPlayer >= remainingObi) return 0
+		return count(PREDICTED_OBI_SELECTION, ContainerSelection.HOTBAR_AND_INVENTORY) < remainingObi
+	}
+
+	private fun AutomatedSafeContext.echestBreakCount(structure: Structure): Int {
+		if (!needsObi(structure)) return 0
 
 		val stacks =
 			findStacks(
@@ -260,7 +282,7 @@ object HighwayTools : Module(
 	private fun maxEchestBreaks(freeSlots: Int, obiRoom: Int, echestStacks: List<Int>, restockCount: Int): Int {
 		var free = freeSlots
 		var room = obiRoom
-		val echests = ArrayDeque(echestStacks.sortedDescending())
+		val echests = ArrayDeque(echestStacks.sorted())
 		var breaks = 0
 
 		while (true) {

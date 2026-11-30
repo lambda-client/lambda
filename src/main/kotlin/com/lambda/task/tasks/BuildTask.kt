@@ -257,7 +257,7 @@ class BuildTask @TaskMarker internal constructor(
 		if (preTickCallbacks.isEmpty()) return false
 		preTickCallbacks.forEach { callback ->
 			val task = runCatching { callback(blueprint.structure) }.getOrNull()
-			if (task != null || state != Task.State.Running) return true
+			if (task != null || state != State.Running) return true
 		}
 		return false
 	}
