@@ -252,7 +252,7 @@ object Nametags : Module(
 
 	@JvmStatic
 	fun shouldRenderNametag(entity: Entity) =
-		(entity !== mc.player || !mc.options.perspective.isFirstPerson || Freecam.isEnabled) &&
+		(entity !== mc.player || mc.gameRenderer.camera.isThirdPerson) &&
 				entitySelectionSettings.isSelected(entity) && (entity !is LivingEntity || entity.isAlive)
 
 	@Suppress("unused")

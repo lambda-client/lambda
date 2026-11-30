@@ -19,8 +19,8 @@ package com.lambda.task.tasks.wrappers
 
 import com.lambda.context.SafeContext
 import com.lambda.task.Task
-import com.lambda.task.TaskMarker
 import com.lambda.task.TaskGenerator
+import com.lambda.task.TaskMarker
 import com.lambda.task.TaskOrNullGenerator
 import com.lambda.task.TaskOrNullSupplier
 

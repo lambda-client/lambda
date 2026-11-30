@@ -95,6 +95,7 @@ object Esp : Module(
 			runSafe {
 				world.entities.forEach { entity ->
 					if (!entitySettings.isSelected(entity)) return@forEach
+					if (entity === player && !mc.gameRenderer.camera.isThirdPerson) return@forEach
 					val color = entityColors.getColor(entity)
 					drawEsp<Entity>(
 						entity,
