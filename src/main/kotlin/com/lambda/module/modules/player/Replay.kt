@@ -27,12 +27,15 @@ import com.google.gson.JsonSerializationContext
 import com.google.gson.JsonSerializer
 import com.lambda.brigadier.CommandResult
 import com.lambda.config.blocks.RotationConfig
+import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.config.settings.complex.setting
+import com.lambda.config.settings.numeric.doubleSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.context.SafeContext
 import com.lambda.event.EventFlow.lambdaScope
 import com.lambda.event.events.MovementEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
-import com.lambda.gui.components.ClickGuiLayout
 import com.lambda.interaction.handler.handlers.TimerHandler
 import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.interaction.manager.managers.rotating.RotationMode
@@ -67,6 +70,7 @@ import net.minecraft.client.input.Input
 import net.minecraft.sound.SoundEvents
 import net.minecraft.util.PlayerInput
 import net.minecraft.util.math.Vec3d
+import java.awt.Color
 import java.io.File
 import java.lang.reflect.Type
 import java.time.format.DateTimeFormatter
@@ -87,6 +91,9 @@ object Replay : Module(
     tag = ModuleTag.PLAYER,
     autoDisable = true
 ) {
+	private val HIGHLIGHT_COLOR = Color(130, 200, 255)
+	private val ACTION_COLOR = Color(225, 130, 225)
+
     private val record by setting("Record", KeyCode.R)
         .onPress { handleRecord() }
     private val play by setting("Play / Stop", KeyCode.C)
@@ -96,11 +103,11 @@ object Replay : Module(
     private val check by setting("Set Checkpoint", KeyCode.V, description = "Create a checkpoint while recording.")
         .onPress { handleCheckpoint() }
 
-    private val loops by setting("Loops", -1, -1..10, 1, description = "Number of times to loop the replay. -1 for infinite.", unit = " repeats")
-    private val velocityCheck by setting("Velocity check", true, description = "Check if the player is moving before starting a recording.")
-    private val cancelOnDeviation by setting("Cancel on deviation", true)
-    private val deviationThreshold by setting("Deviation threshold", 0.1, 0.1..5.0, 0.1, description = "The threshold for the deviation to cancel the replay.") { cancelOnDeviation }
-    private val lockCamera by setting("Lock Camera", true)
+    private val loops by intSetting("Loops", -1, -1..10, 1, description = "Number of times to loop the replay. -1 for infinite.", unit = " repeats")
+    private val velocityCheck by boolSetting("Velocity check", true, description = "Check if the player is moving before starting a recording.")
+    private val cancelOnDeviation by boolSetting("Cancel on deviation", true)
+    private val deviationThreshold by doubleSetting("Deviation threshold", 0.1, 0.1..5.0, 0.1, description = "The threshold for the deviation to cancel the replay.") { cancelOnDeviation }
+    private val lockCamera by boolSetting("Lock Camera", true)
 
     override val rotationConfig = object : RotationConfig.Instant(RotationMode.Sync) {
         override val rotationMode = if (lockCamera) RotationMode.Lock else RotationMode.Sync
@@ -197,11 +204,11 @@ object Replay : Module(
                             val index = recordings.indexOf(saving)
                             this@Replay.info(buildText {
                                 literal("Auto saved #")
-                                color(ClickGuiLayout.primaryColor) { literal("$index") }
+								color(HIGHLIGHT_COLOR) { literal("$index") }
                                 literal(" of ")
-                                color(ClickGuiLayout.primaryColor) { literal(saving.duration.toString()) }
+								color(HIGHLIGHT_COLOR) { literal(saving.duration.toString()) }
                                 literal(" at ")
-                                color(ClickGuiLayout.primaryColor) { literal(saving.endPos.format(precision = 1)) }
+								color(HIGHLIGHT_COLOR) { literal(saving.endPos.format(precision = 1)) }
                                 playMessage(saving)
                                 saveMessage(saving)
                                 pruneMessage(saving)
@@ -219,9 +226,9 @@ object Replay : Module(
                             buffer = playback?.duplicate()
                             this@Replay.info(buildText {
                                 if (repeats > 0) {
-                                    color(ClickGuiLayout.primaryColor) { literal("[$repeats / $loops]") }
+									color(HIGHLIGHT_COLOR) { literal("[$repeats / $loops]") }
                                 } else {
-                                    color(ClickGuiLayout.primaryColor) { literal("[$repeats/∞]") }
+									color(HIGHLIGHT_COLOR) { literal("[$repeats/∞]") }
                                 }
                                 literal(" Replay looped.")
                             })
@@ -232,7 +239,7 @@ object Replay : Module(
                                 state = State.Inactive
                                 this@Replay.info(buildText {
                                     literal("Replay finished after ")
-                                    color(ClickGuiLayout.primaryColor) { literal(playback?.duration.toString()) }
+									color(HIGHLIGHT_COLOR) { literal(playback?.duration.toString()) }
                                     literal(".")
                                 })
                                 return@listen
@@ -257,9 +264,9 @@ object Replay : Module(
 
         info(buildText {
             literal("Recording #${recordings.indexOf(deserialized)} ")
-            color(ClickGuiLayout.primaryColor) { literal(file.nameWithoutExtension) }
+			color(HIGHLIGHT_COLOR) { literal(file.nameWithoutExtension) }
             literal(" loaded. Duration: ")
-            color(ClickGuiLayout.primaryColor) { literal(deserialized.duration.toString()) }
+			color(HIGHLIGHT_COLOR) { literal(deserialized.duration.toString()) }
             playMessage(deserialized)
             pruneMessage(deserialized)
         })
@@ -288,9 +295,9 @@ object Replay : Module(
         playback = recording
         info(buildText {
             literal("Replaying recording #")
-            color(ClickGuiLayout.primaryColor) { literal(index.toString()) }
+			color(HIGHLIGHT_COLOR) { literal(index.toString()) }
             literal(" of ")
-            color(ClickGuiLayout.primaryColor) { literal(recording.duration.toString()) }
+			color(HIGHLIGHT_COLOR) { literal(recording.duration.toString()) }
         })
         return CommandResult.success()
     }
@@ -304,13 +311,13 @@ object Replay : Module(
         recordings.add(pruned)
         info(buildText {
             literal("Shortened recording #")
-            color(ClickGuiLayout.primaryColor) { literal(recordings.indexOf(toShorten).toString()) }
+			color(HIGHLIGHT_COLOR) { literal(recordings.indexOf(toShorten).toString()) }
             literal(" of ")
-            color(ClickGuiLayout.primaryColor) { literal(toShorten.duration.toString()) }
+			color(HIGHLIGHT_COLOR) { literal(toShorten.duration.toString()) }
             literal(" to new recording #")
-            color(ClickGuiLayout.primaryColor) { literal(recordings.indexOf(pruned).toString()) }
+			color(HIGHLIGHT_COLOR) { literal(recordings.indexOf(pruned).toString()) }
             literal(" of ")
-            color(ClickGuiLayout.primaryColor) { literal(pruned.duration.toString()) }
+			color(HIGHLIGHT_COLOR) { literal(pruned.duration.toString()) }
             playMessage(pruned)
             saveMessage(pruned)
         })
@@ -326,7 +333,7 @@ object Replay : Module(
                     buffer = it.duplicate()
                     info(buildText {
                         literal("Replaying most recent recording #${recordings.indexOf(it)}. Duration: ")
-                        color(ClickGuiLayout.primaryColor) { literal(it.duration.toString()) }
+						color(HIGHLIGHT_COLOR) { literal(it.duration.toString()) }
                     })
                 } ?: run {
                     this@Replay.warn("No recording to replay.")
@@ -370,9 +377,9 @@ object Replay : Module(
         recordings.add(rec)
         this@Replay.info(buildText {
             literal("Stopped recording #")
-            color(ClickGuiLayout.primaryColor) { literal("${recordings.indexOf(rec)}") }
+			color(HIGHLIGHT_COLOR) { literal("${recordings.indexOf(rec)}") }
             literal(" of ")
-            color(ClickGuiLayout.primaryColor) { literal(rec.duration.toString()) }
+			color(HIGHLIGHT_COLOR) { literal(rec.duration.toString()) }
             literal(".")
             playMessage(rec)
             saveMessage(rec)
@@ -387,9 +394,9 @@ object Replay : Module(
                 recordings.add(checkRec)
                 this@Replay.info(buildText {
                     literal("Checkpoint #")
-                    color(ClickGuiLayout.primaryColor) { literal("${recordings.indexOf(checkRec)}") }
+					color(HIGHLIGHT_COLOR) { literal("${recordings.indexOf(checkRec)}") }
                     literal(" created at ")
-                    color(ClickGuiLayout.primaryColor) { literal(checkRec.endPos.format(precision = 0)) }
+					color(HIGHLIGHT_COLOR) { literal(checkRec.endPos.format(precision = 0)) }
                     literal(".")
                     playMessage(checkRec)
                     saveMessage(checkRec)
@@ -408,9 +415,9 @@ object Replay : Module(
         playMode = PlayMode.entries[(playMode.ordinal + 1) % PlayMode.entries.size]
         info(buildText {
             literal("Set play mode to ")
-            color(ClickGuiLayout.primaryColor) { literal(playMode.name) }
+			color(HIGHLIGHT_COLOR) { literal(playMode.name) }
             literal(" (previously ")
-            color(ClickGuiLayout.primaryColor) { literal(oldMode.name) }
+			color(HIGHLIGHT_COLOR) { literal(oldMode.name) }
             literal(")")
         })
     }
@@ -430,30 +437,30 @@ object Replay : Module(
 
             this@Replay.info(buildText {
                 literal("Saved recording #")
-                color(ClickGuiLayout.primaryColor) { literal("${recordings.indexOf(recording)}") }
+				color(HIGHLIGHT_COLOR) { literal("${recordings.indexOf(recording)}") }
                 literal(" of ")
-                color(ClickGuiLayout.primaryColor) { literal(recording.duration.toString()) }
+				color(HIGHLIGHT_COLOR) { literal(recording.duration.toString()) }
                 literal(" in file ")
-                color(ClickGuiLayout.primaryColor) { literal(name) }
+				color(HIGHLIGHT_COLOR) { literal(name) }
                 val filePath = file.toPath().pathString
                 hoverEvent(HoverEvents.showText(buildText {
                     literal("Open file ")
-                    color(ClickGuiLayout.primaryColor) { literal(filePath) }
+					color(HIGHLIGHT_COLOR) { literal(filePath) }
                 })) {
                     clickEvent(ClickEvents.openFile(filePath)) {
                         literal(" [")
-                        color(ClickGuiLayout.secondaryColor) { literal("OPEN FILE") }
+						color(ACTION_COLOR) { literal("OPEN FILE") }
                         literal("]")
                     }
                 }
                 val parentPath = file.parentFile.toPath().pathString
                 hoverEvent(HoverEvents.showText(buildText {
                     literal("Open folder ")
-                    color(ClickGuiLayout.primaryColor) { literal(parentPath) }
+					color(HIGHLIGHT_COLOR) { literal(parentPath) }
                 })) {
                     clickEvent(ClickEvents.openFile(parentPath)) {
                         literal(" [")
-                        color(ClickGuiLayout.secondaryColor) { literal("OPEN FOLDER") }
+						color(ACTION_COLOR) { literal("OPEN FOLDER") }
                         literal("]")
                     }
                 }
@@ -464,12 +471,12 @@ object Replay : Module(
     private fun TextBuilder.playMessage(recording: Recording) {
         hoverEvent(HoverEvents.showText(buildText {
             literal("Click to replay recording #")
-            color(ClickGuiLayout.primaryColor) { literal("${recordings.indexOf(recording)}") }
+			color(HIGHLIGHT_COLOR) { literal("${recordings.indexOf(recording)}") }
             literal(".")
         })) {
             clickEvent(ClickEvents.suggestCommand(";replay play ${recordings.indexOf(recording)}")) {
                 literal(" [")
-                color(ClickGuiLayout.secondaryColor) {
+				color(ACTION_COLOR) {
                     literal("PLAY")
                 }
                 literal("]")
@@ -482,17 +489,17 @@ object Replay : Module(
 
         hoverEvent(HoverEvents.showText(buildText {
             literal(" Recording can be shortened by ")
-            color(ClickGuiLayout.primaryColor) {
+			color(HIGHLIGHT_COLOR) {
                 literal(recording.pruneTimesave.toString())
             }
             literal(" by removing idles and cyclic paths.")
         })) {
             clickEvent(ClickEvents.suggestCommand(";replay prune ${recordings.indexOf(recording)}")) {
                 literal(" [")
-                color(ClickGuiLayout.secondaryColor) {
+				color(ACTION_COLOR) {
                     literal("PRUNE ")
                 }
-                color(ClickGuiLayout.primaryColor) {
+				color(HIGHLIGHT_COLOR) {
                     literal("${recording.pruneTimesave}")
                 }
                 literal("]")
@@ -503,12 +510,12 @@ object Replay : Module(
     private fun TextBuilder.saveMessage(recording: Recording) {
         hoverEvent(HoverEvents.showText(buildText {
             literal("Click to save recording #")
-            color(ClickGuiLayout.primaryColor) { literal("${recordings.indexOf(recording)}") }
+			color(HIGHLIGHT_COLOR) { literal("${recordings.indexOf(recording)}") }
             literal(".")
         })) {
             clickEvent(ClickEvents.suggestCommand(";replay save ${recordings.indexOf(recording)} ${getTime(fileFormatter).sanitizeForFilename()}")) {
                 literal(" [")
-                color(ClickGuiLayout.secondaryColor) { literal("SAVE") }
+				color(ACTION_COLOR) { literal("SAVE") }
                 literal("]")
             }
         }
@@ -528,7 +535,7 @@ object Replay : Module(
         }
         this@Replay.info(buildText {
             literal("Postprocessing finished. Shortened recording by ")
-            color(ClickGuiLayout.primaryColor) { literal((duration - pruned.duration).toString()) }
+			color(HIGHLIGHT_COLOR) { literal((duration - pruned.duration).toString()) }
             literal(".")
         })
         return pruned

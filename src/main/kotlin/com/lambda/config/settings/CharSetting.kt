@@ -17,6 +17,11 @@
 
 package com.lambda.config.settings
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.lambda.brigadier.CommandResult.Companion.failure
 import com.lambda.brigadier.CommandResult.Companion.success
 import com.lambda.brigadier.argument.value
@@ -24,11 +29,22 @@ import com.lambda.brigadier.argument.word
 import com.lambda.brigadier.executeWithResult
 import com.lambda.brigadier.required
 import com.lambda.config.Config
+import com.lambda.config.entries.ConfigEntryDsl
 import com.lambda.config.entries.Setting
 import com.lambda.config.entries.SettingEntryLayer
-import com.lambda.gui.dsl.ImGuiBuilder
+import com.lambda.gui.component.TextInput
+import com.lambda.gui.core.observe
+import com.lambda.gui.settings.Labeled
 import com.lambda.util.extension.CommandBuilder
 import net.minecraft.command.CommandRegistryAccess
+
+@ConfigEntryDsl
+fun Config.charSetting(
+	name: String,
+	defaultValue: Char,
+	description: String = "",
+	visibility: () -> Boolean = { true }
+) = setting(name) { layer -> CharSetting(name, description, this, layer, defaultValue, visibility) }
 
 /**
  * @see [com.lambda.config.Config]
@@ -41,7 +57,17 @@ class CharSetting(
 	defaultValue: Char,
 	visibility: () -> Boolean
 ) : Setting<Char>(name, description, defaultValue, layer, config, visibility) {
-	override fun ImGuiBuilder.buildLayout() {}
+	@Composable
+	override fun Gui() {
+		val value by observe { value }
+		Labeled(name) {
+			TextInput(
+				value.toString(),
+				{ text -> text.firstOrNull { it != value && !it.isSurrogate() }?.let { this@CharSetting.value = it } },
+				Modifier.width(18.dp)
+			)
+		}
+	}
 
 	override fun CommandBuilder.buildCommand(registry: CommandRegistryAccess) {
 		required(word(name)) { parameter ->

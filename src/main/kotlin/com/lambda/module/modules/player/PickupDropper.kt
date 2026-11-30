@@ -17,6 +17,7 @@
 
 package com.lambda.module.modules.player
 
+import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
 import com.lambda.task.Task
@@ -30,7 +31,7 @@ object PickupDropper : Module(
 	description = "Automatically drops new pickups from your inventory",
 	tag = ModuleTag.PLAYER
 ) {
-	private val mergeHandling by setting("Merge Handling", MergeHandling.Ignore, "How stack merges should be handled")
+	private val mergeHandling by enumSetting("Merge Handling", MergeHandling.Ignore, "How stack merges should be handled")
 
 	private var task: Task<*>? = null
 

@@ -25,12 +25,19 @@ import com.lambda.config.migration.StepConfigMigration
 @Suppress("unused")
 object GuiConfigMigration : StepConfigMigration() {
 	override val category = GuiCategory
-	override val latestVersion = 2
+	override val latestVersion = 3
 
 	init {
 		step(1, 2) { root ->
 			val count = MigrationUtils.locateAndMoveMisplacedSettings(category, root)
 			LOG.info("Migrated Gui config category schema v1 -> v2: $count settings moved")
+		}
+
+		step(2, 3) { root ->
+			val style = root.get("GUI")?.get("Settings")?.get("Style")?.asObject() ?: return@step
+			val scale = style.get("Scale")?.takeIf { it.isNumber }?.asDouble() ?: return@step
+			style.put("Scale", 1.0)
+			LOG.info("Migrated Gui config category schema v2 -> v3: scale $scale% converted")
 		}
 	}
 }

@@ -17,7 +17,9 @@
 
 package com.lambda.module
 
-import com.lambda.util.Nameable
+import com.lambda.config.Config
+import com.lambda.config.categories.ModuleTagCategory
+import com.lambda.config.settings.comparable.boolSetting
 
 /**
  * The [ModuleTag] class represents a tag, that can be associated in any cardinality with a [java.lang.Module].
@@ -32,9 +34,14 @@ import com.lambda.util.Nameable
  *
  * @param name The name of the tag.
  */
-data class ModuleTag(override val name: String) : Nameable {
-    // Totally needs to be reworked
-    // ToDo: Add registry for tags
+class ModuleTag(name: String) : Config(
+    name = name,
+    configCategory = ModuleTagCategory
+) {
+    var showInClickGui by boolSetting("Show In Click GUI", true, "Shows the category and its associated modules (as long as they have Show In Click GUI enabled too) in the Click GUI") { false }
+
+    init { ModuleTagRegistry.tags.add(this) }
+
     companion object {
         val COMBAT = ModuleTag("Combat")
         val MOVEMENT = ModuleTag("Movement")
@@ -46,19 +53,5 @@ data class ModuleTag(override val name: String) : Nameable {
         val NETWORK = ModuleTag("Network")
         val DEBUG = ModuleTag("Debug")
         val HUD = ModuleTag("Hud")
-
-        val defaults = setOf(COMBAT, MOVEMENT, RENDER, PLAYER, WORLD, NETWORK, CHAT, CLIENT, HUD)
-
-        val shownTags = defaults.toMutableSet()
-
-        fun toggleTag(tag: ModuleTag) {
-            if (shownTags.contains(tag)) {
-                shownTags.remove(tag)
-            } else {
-                shownTags.add(tag)
-            }
-        }
-
-        fun isTagShown(tag: ModuleTag) = shownTags.contains(tag)
     }
 }

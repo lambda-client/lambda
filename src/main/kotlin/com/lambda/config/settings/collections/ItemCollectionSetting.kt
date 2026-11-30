@@ -19,10 +19,22 @@ package com.lambda.config.settings.collections
 
 import com.lambda.Lambda.typeFactory
 import com.lambda.config.Config
+import com.lambda.config.entries.ConfigEntryDsl
 import com.lambda.config.entries.SettingEntryLayer
 import com.lambda.config.serializers.ItemSerializer
-import com.lambda.gui.dsl.ImGuiBuilder
 import net.minecraft.item.Item
+import net.minecraft.item.ItemStack
+import net.minecraft.registry.Registries
+
+@ConfigEntryDsl
+@JvmName("collectionSetting2")
+fun Config.itemCollectionSetting(
+	name: String,
+	defaultValue: Collection<Item>,
+	immutableCollection: Collection<Item> = Registries.ITEM.toList(),
+	description: String = "",
+	visibility: () -> Boolean = { true }
+) = setting(name) { layer -> ItemCollectionSetting(name, description, this, layer, visibility, immutableCollection, defaultValue.toMutableList()) }
 
 class ItemCollectionSetting(
 	name: String,
@@ -39,5 +51,6 @@ class ItemCollectionSetting(
 	typeFactory.constructCollectionType(Collection::class.java, Item::class.java),
 	serialize = true,
 ) {
-	override fun ImGuiBuilder.buildLayout() = buildDualPane("item") { ItemSerializer.stringify(it) }
+	override fun label(item: Item) = ItemSerializer.stringify(item)
+	override fun icon(item: Item) = ItemStack(item)
 }

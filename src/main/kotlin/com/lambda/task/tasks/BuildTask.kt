@@ -17,6 +17,7 @@
 
 package com.lambda.task.tasks
 
+import com.lambda.config.ClientConfig
 import com.lambda.context.Automated
 import com.lambda.context.AutomatedSafeContext
 import com.lambda.context.SafeContext
@@ -46,7 +47,6 @@ import com.lambda.interaction.manager.managers.breaking.BreakRequestBuilder
 import com.lambda.interaction.manager.managers.breaking.breakRequest
 import com.lambda.interaction.manager.managers.interacting.InteractRequestBuilder
 import com.lambda.interaction.manager.managers.interacting.interactRequest
-import com.lambda.module.modules.client.Client
 import com.lambda.task.Task
 import com.lambda.task.TaskMarker
 import com.lambda.task.tasks.wrappers.softFail
@@ -280,7 +280,7 @@ class BuildTask @TaskMarker internal constructor(
 	}
 
 	private fun AutomatedSafeContext.processResults() {
-		Client.drawables = results
+		ClientConfig.drawables = results
 			.filterIsInstance<Drawable>()
 			.plus(pendingInteractions.toList())
 			.toList()

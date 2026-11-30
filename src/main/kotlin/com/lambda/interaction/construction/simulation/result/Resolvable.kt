@@ -19,11 +19,13 @@ package com.lambda.interaction.construction.simulation.result
 
 import com.lambda.context.Automated
 import com.lambda.task.Task
+import com.lambda.task.TaskMarker
 
 /**
  * Represents a [BuildResult] with a resolvable [Task]
  */
 interface Resolvable {
+    @TaskMarker
     context(_: Automated)
     fun resolve(): Task<*>
 }

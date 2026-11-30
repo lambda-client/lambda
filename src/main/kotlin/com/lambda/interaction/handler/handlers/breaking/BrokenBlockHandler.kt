@@ -17,6 +17,8 @@
 
 package com.lambda.interaction.handler.handlers.breaking
 
+import com.lambda.config.ClientConfig
+import com.lambda.config.ClientConfig.verboseDebug
 import com.lambda.config.automation.AutomationConfig.Companion.DEFAULT
 import com.lambda.config.blocks.BreakConfig.BreakConfirmationMode
 import com.lambda.context.SafeContext
@@ -28,7 +30,6 @@ import com.lambda.interaction.handler.PostActionHandler
 import com.lambda.interaction.manager.Request.Companion.invoke
 import com.lambda.interaction.manager.managers.breaking.BreakInfo
 import com.lambda.interaction.manager.managers.breaking.BreakManager.matchesBlockItem
-import com.lambda.module.modules.client.Client.verboseDebug
 import com.lambda.threading.runGameScheduled
 import com.lambda.threading.runSafe
 import com.lambda.util.BlockUtils.emptyState

@@ -21,6 +21,11 @@ import com.lambda.config.Group
 import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.blocks.checkEat
 import com.lambda.config.editSetting
+import com.lambda.config.settings.collections.blockCollectionSetting
+import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.config.settings.comparable.enumSetting
+import com.lambda.config.settings.complex.blockSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
 import com.lambda.context.Automated
 import com.lambda.context.AutomatedSafeContext
@@ -81,31 +86,31 @@ object HighwayTools : Module(
 	private const val CEILING_GROUP = "Ceiling"
 	private const val ECHEST_GROUP = "EChest Farming"
 
-	private val height by setting("Height", 4, 2..10, 1)
-	private val width by setting("Width", 6, 1..30, 1)
+	private val height by intSetting("Height", 4, 2..10, 1)
+	private val width by intSetting("Width", 6, 1..30, 1)
 
-	@Group(PAVEMENT_GROUP) private val pavement by setting("Pavement", Material.Block, "Material for the pavement")
-	@Group(PAVEMENT_GROUP) private val rimHeight by setting("Pavement Rim Height", 1, 0..6, 1) { pavement != Material.None }
-	@Group(PAVEMENT_GROUP) private val pavementMaterial by setting("Pavement Material", Blocks.OBSIDIAN, "Material to build the highway with") { pavement == Material.Block }
+	@Group(PAVEMENT_GROUP) private val pavement by enumSetting("Pavement", Material.Block, "Material for the pavement")
+	@Group(PAVEMENT_GROUP) private val rimHeight by intSetting("Pavement Rim Height", 1, 0..6, 1) { pavement != Material.None }
+	@Group(PAVEMENT_GROUP) private val pavementMaterial by blockSetting("Pavement Material", Blocks.OBSIDIAN, "Material to build the highway with") { pavement == Material.Block }
 
-	@Group(FLOOR_GROUP) private val floor by setting("Floor", Material.None, "Material for the floor")
-	@Group(FLOOR_GROUP) private val floorMaterial by setting("Floor Material", Blocks.NETHERRACK, "Material to build the floor with") { floor == Material.Block }
+	@Group(FLOOR_GROUP) private val floor by enumSetting("Floor", Material.None, "Material for the floor")
+	@Group(FLOOR_GROUP) private val floorMaterial by blockSetting("Floor Material", Blocks.NETHERRACK, "Material to build the floor with") { floor == Material.Block }
 
-	@Group(WALL_GROUP) private val rightWall by setting("Right Wall", Material.None, "Build the right wall")
-	@Group(WALL_GROUP) private val leftWall by setting("Left Wall", Material.None, "Build the left wall")
-	@Group(WALL_GROUP) private val wallMaterial by setting("Wall Material", Blocks.NETHERRACK, "Material to build the walls with") { rightWall == Material.Block || leftWall == Material.Block }
+	@Group(WALL_GROUP) private val rightWall by enumSetting("Right Wall", Material.None, "Build the right wall")
+	@Group(WALL_GROUP) private val leftWall by enumSetting("Left Wall", Material.None, "Build the left wall")
+	@Group(WALL_GROUP) private val wallMaterial by blockSetting("Wall Material", Blocks.NETHERRACK, "Material to build the walls with") { rightWall == Material.Block || leftWall == Material.Block }
 
-	@Group(CEILING_GROUP) private val ceiling by setting("Ceiling", Material.None, "Material for the ceiling")
-	@Group(CEILING_GROUP) private val ceilingMaterial by setting("Ceiling Material", Blocks.OBSIDIAN, "Material to build the ceiling with") { ceiling == Material.Block }
+	@Group(CEILING_GROUP) private val ceiling by enumSetting("Ceiling", Material.None, "Material for the ceiling")
+	@Group(CEILING_GROUP) private val ceilingMaterial by blockSetting("Ceiling Material", Blocks.OBSIDIAN, "Material to build the ceiling with") { ceiling == Material.Block }
 
-	@Group(ECHEST_GROUP) private val farmEnderChests by setting("Farm Ender Chests", true, "Farms Ender Chests for obsidian when running low")
-	@Group(ECHEST_GROUP) private val echestRestockCount by setting("Echest Restock Count", 320, 1..1728, 1, "Amount of Ender Chest's to acquire when restocking") { farmEnderChests }
-	@Group(ECHEST_GROUP) private val minDisposablesCount by setting("Min Disposables Count", 320, 1..1728, 1, "Minimum amount of disposables to keep") { farmEnderChests }
+	@Group(ECHEST_GROUP) private val farmEnderChests by boolSetting("Farm Ender Chests", true, "Farms Ender Chests for obsidian when running low")
+	@Group(ECHEST_GROUP) private val echestRestockCount by intSetting("Echest Restock Count", 320, 1..1728, 1, "Amount of Ender Chest's to acquire when restocking") { farmEnderChests }
+	@Group(ECHEST_GROUP) private val minDisposablesCount by intSetting("Min Disposables Count", 320, 1..1728, 1, "Minimum amount of disposables to keep") { farmEnderChests }
 
-	private val cornerBlock by setting("Corner", Corner.None, "Include corner blocks in the highway") { pavement != Material.None }
-	private val replaceableSolids by setting("Replaceable Solids", setOf(Blocks.MAGMA_BLOCK, Blocks.SOUL_SAND))
-	private val distance by setting("Distance", -1, -1..1000000, 1, "Distance to build the highway/tunnel (negative for infinite)")
-	private val sliceSize by setting("Slice Size", 3, 1..5, 1, "Number of slices to build at once")
+	private val cornerBlock by enumSetting("Corner", Corner.None, "Include corner blocks in the highway") { pavement != Material.None }
+	private val replaceableSolids by blockCollectionSetting("Replaceable Solids", setOf(Blocks.MAGMA_BLOCK, Blocks.SOUL_SAND))
+	private val distance by intSetting("Distance", -1, -1..1000000, 1, "Distance to build the highway/tunnel (negative for infinite)")
+	private val sliceSize by intSetting("Slice Size", 3, 1..5, 1, "Number of slices to build at once")
 
 	private var octant = EightWayDirection.NORTH
 	private var distanceMoved = 0

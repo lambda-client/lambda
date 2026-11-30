@@ -21,10 +21,13 @@ package com.lambda.config.blocks
 
 import com.lambda.config.Config
 import com.lambda.config.ConfigBlock
+import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.config.settings.numeric.doubleSetting
+import com.lambda.config.settings.numeric.intSetting
 
 class ItemPickupSettings(override val c: Config) : ConfigBlock, ItemPickupConfig {
-	override val pickupDrops by c.setting("Pickup Drops", true, "Picks up items")
-	override val maxLifetime by c.setting("Max Lifetime", 180, 0..300, 1, "Maximum age before a drop triggers pickups", "s") { pickupDrops }
-	override val maxDropEntities by c.setting("Max Drop Entities", 50, 1..300, 1, "Maximum drop entities before triggering pickups") { pickupDrops }
-	override val maxDistance by c.setting("Max Distance", 20.0, 1.0..100.0, 0.1, "Maximum distance from a drop before triggering pickups", " blocks") { pickupDrops }
+	override val pickupDrops by c.boolSetting("Pickup Drops", true, "Picks up items")
+	override val maxLifetime by c.intSetting("Max Lifetime", 180, 0..300, 1, "Maximum age before a drop triggers pickups", "s") { pickupDrops }
+	override val maxDropEntities by c.intSetting("Max Drop Entities", 50, 1..300, 1, "Maximum drop entities before triggering pickups") { pickupDrops }
+	override val maxDistance by c.doubleSetting("Max Distance", 20.0, 1.0..100.0, 0.1, "Maximum distance from a drop before triggering pickups", " blocks") { pickupDrops }
 }

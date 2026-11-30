@@ -106,11 +106,6 @@ public abstract class WorldRendererMixin {
         return original;
     }
 
-    @ModifyExpressionValue(method = "fillEntityRenderStates", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/Camera;isThirdPerson()Z"))
-    private boolean modifyIsThirdPerson(boolean original) {
-        return Freecam.INSTANCE.isEnabled() || original;
-    }
-
     @ModifyReturnValue(method = "hasBlindnessOrDarkness", at = @At("RETURN"))
     boolean modHasBlindnessOrDarkness(boolean original) {
         if (NoRender.INSTANCE.isEnabled() && (NoRender.getNoBlindness() || NoRender.getNoDarkness()))
