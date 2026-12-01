@@ -279,7 +279,12 @@ object HighwayTools : Module(
 		)
 	}
 
-	private fun maxEchestBreaks(freeSlots: Int, obiRoom: Int, echestStacks: List<Int>, restockCount: Int): Int {
+	private fun maxEchestBreaks(
+		freeSlots: Int,
+		obiRoom: Int,
+		echestStacks: List<Int>,
+		restockCount: Int
+	): Int {
 		var free = freeSlots
 		var room = obiRoom
 		val echests = ArrayDeque(echestStacks.sorted())
