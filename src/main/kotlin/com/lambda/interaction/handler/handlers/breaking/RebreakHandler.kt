@@ -25,6 +25,7 @@ import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.interaction.construction.simulation.context.BreakContext
 import com.lambda.interaction.handler.handlers.PacketLimitHandler
 import com.lambda.interaction.handler.handlers.PacketType
+import com.lambda.interaction.manager.Request.Companion.invoke
 import com.lambda.interaction.manager.managers.breaking.BreakInfo
 import com.lambda.interaction.manager.managers.breaking.BreakManager
 import com.lambda.interaction.manager.managers.breaking.BreakManager.calcBreakDelta
@@ -55,7 +56,7 @@ internal object RebreakHandler {
 
 	/**
 	 * Tests to see if the [BreakInfo] can be accepted. If not, nothing happens. Otherwise,
-	 * the [reBreak] is set, and the [com.lambda.interaction.managers.breaking.BreakRequest.onReBreakStart] callback is invoked.
+	 * the [reBreak] is set, and the [com.lambda.interaction.manager.managers.breaking.BreakRequest.onReBreakStarts] callback is invoked.
 	 */
 	context(safeContext: SafeContext)
 	fun offerRebreak(info: BreakInfo) {
@@ -69,7 +70,7 @@ internal object RebreakHandler {
 				bypassedDelay = info.bypassedDelay
 				progressedThisTick = true
 			}
-		info.request.onReBreakStart?.invoke(safeContext, info.context.blockPos)
+		info.request.onReBreakStarts.invoke(info.context.blockPos)
 	}
 
 	fun clearRebreak() {
@@ -109,25 +110,26 @@ internal object RebreakHandler {
 	 * @return A [RebreakResult] to indicate how the update has been processed.
 	 */
 	context(_: SafeContext)
-	fun handleUpdate(ctx: BreakContext, request: BreakRequest) = request.withSafeAutomated {
-		val reBreak = this@RebreakHandler.reBreak ?: return@withSafeAutomated RebreakResult.Ignored
+	fun handleUpdate(ctx: BreakContext, request: BreakRequest) =
+		request.withSafeAutomated {
+			val reBreak = this@RebreakHandler.reBreak ?: return@withSafeAutomated RebreakResult.Ignored
 
-		reBreak.updateInfo(ctx, request)
+			reBreak.updateInfo(ctx, request)
 
-		val breakDelta = reBreak.calcBreakDelta()
-		val breakTicks = reBreak.breakingTicks - breakConfig.fudgeFactor
-		return@withSafeAutomated if (breakTicks * breakDelta >= reBreak.getBreakThreshold()) {
-			if (!PacketLimitHandler.canSendPackets(1, PacketType.PlayerAction)) return@withSafeAutomated RebreakResult.Ignored
-			reBreak.stopBreakPacket()
-			PacketLimitHandler.sentPackets(1, PacketType.PlayerAction)
-			if (breakConfig.swing.isEnabled()) {
-				swingHand(breakConfig.swingType, Hand.MAIN_HAND)
+			val breakDelta = reBreak.calcBreakDelta()
+			val breakTicks = reBreak.breakingTicks - breakConfig.fudgeFactor
+			return@withSafeAutomated if (breakTicks * breakDelta >= reBreak.getBreakThreshold()) {
+				if (!PacketLimitHandler.canSendPackets(1, PacketType.PlayerAction)) return@withSafeAutomated RebreakResult.Ignored
+				reBreak.stopBreakPacket()
+				PacketLimitHandler.sentPackets(1, PacketType.PlayerAction)
+				if (breakConfig.swing.isEnabled()) {
+					swingHand(breakConfig.swingType, Hand.MAIN_HAND)
+				}
+				RebreakResult.Rebroke
+			} else {
+				RebreakResult.StillBreaking(reBreak)
 			}
-			RebreakResult.Rebroke
-		} else {
-			RebreakResult.StillBreaking(reBreak)
 		}
-	}
 }
 
 enum class RebreakPotential {

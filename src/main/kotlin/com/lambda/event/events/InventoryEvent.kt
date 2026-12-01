@@ -20,6 +20,12 @@ package com.lambda.event.events
 import com.lambda.event.Event
 import com.lambda.event.callback.Cancellable
 import com.lambda.event.callback.ICancellable
+import com.lambda.interaction.container.SlotIdentity
+import com.lambda.interaction.container.selection.ContainerSelection
+import com.lambda.interaction.container.selection.StackSelection
+import com.lambda.task.tasks.DropTarget
+import net.minecraft.entity.Entity
+import net.minecraft.entity.ItemEntity
 import net.minecraft.item.ItemStack
 import net.minecraft.screen.ScreenHandler
 
@@ -101,4 +107,61 @@ sealed class InventoryEvent {
          */
         data class Sync(val slot: Int) : HotbarSlot(), ICancellable by Cancellable()
     }
+
+    data class Pickup(
+        val source: ItemEntity,
+        val stack: ItemStack,
+        val slots: Map<SlotIdentity, PickupSlot>,
+        val remaining: Int,
+        val age: Int = 0,
+    ) : Event {
+        val amount: Int get() = slots.values.sumOf { it.amount }
+    }
+
+    data class PickupLanding(
+        val source: ItemEntity,
+        val slot: SlotIdentity,
+        val stack: ItemStack,
+        val kind: PickupSlotKind,
+    ) : Event
+
+    data class PickupMerged(
+        val source: ItemEntity,
+        val target: ItemEntity,
+    ) : Event
+
+    data class PickupLost(
+        val source: ItemEntity,
+        val stack: ItemStack,
+        val remaining: Int,
+        val collector: Entity?,
+    ) : Event
+
+    data class ContainerTransferProgress(
+        val fromStack: StackSelection,
+        val toStack: StackSelection,
+        val fromSelection: ContainerSelection,
+        val toSelection: ContainerSelection,
+        val progress: Int,
+        val owner: Any? = null,
+    ) : Event
+
+    data class DropProgress(
+        val stackSelection: StackSelection?,
+        val containerSelection: ContainerSelection?,
+        val targets: List<DropTarget>,
+        val progress: Int,
+        val owner: Any? = null,
+    ) : Event
 }
+
+enum class PickupSlotKind {
+    Merged,
+    Empty,
+}
+
+data class PickupSlot(
+    val stack: ItemStack,
+    val amount: Int,
+    val kind: PickupSlotKind,
+)

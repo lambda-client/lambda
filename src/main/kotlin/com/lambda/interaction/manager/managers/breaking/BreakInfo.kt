@@ -23,15 +23,18 @@ import com.lambda.context.SafeContext
 import com.lambda.interaction.construction.simulation.context.BreakContext
 import com.lambda.interaction.handler.handlers.breaking.RebreakPotential
 import com.lambda.interaction.manager.ActionInfo
+import com.lambda.interaction.manager.Request.Companion.invoke
 import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.Primary
 import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.Rebreak
 import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.RedundantSecondary
 import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.Secondary
 import com.lambda.interaction.manager.managers.breaking.BreakManager.calcBreakDelta
 import com.lambda.threading.withSafeAutomated
+import com.lambda.util.BlockDropPredictor
 import com.lambda.util.Describable
 import com.lambda.util.NamedEnum
 import net.minecraft.entity.ItemEntity
+import net.minecraft.item.Item
 import net.minecraft.item.ItemStack
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket.Action
@@ -81,23 +84,40 @@ class BreakInfo(
 
 	// Post Processing
 	var broken = false; private set
-	private var item: ItemEntity? = null
+	val drops = mutableSetOf<ItemEntity>()
+	var predictedDrops: Set<Item> = emptySet(); private set
+	var guaranteesDrop = false; private set
+	var dropPredictionComplete = false; private set
+	private val dropsArrived
+		get() = drops.isNotEmpty() &&
+				(!dropPredictionComplete || drops.map { it.stack.item }.containsAll(predictedDrops))
 	val callbacksCompleted
-		get() = broken && (request.onItemDrop == null || item != null)
+		get() = broken && (request.onItemDrops.isEmpty() || dropsArrived)
+	val validBreak
+		get() = broken && (request.onItemDrops.isEmpty() || !guaranteesDrop || drops.isNotEmpty())
+
+	fun predictDrops(tool: ItemStack) {
+		if (request.onItemDrops.isEmpty()) return
+		val prediction = BlockDropPredictor.predictDrops(context.cachedState, tool, context.blockPos)
+		predictedDrops = prediction.items
+		guaranteesDrop = prediction.guaranteesDrop
+		dropPredictionComplete = prediction.isComplete
+	}
 
 	context(safeContext: SafeContext)
 	fun internalOnBreak() {
+		if (broken) return
 		broken = true
-		item?.let { item ->
-			request.onItemDrop?.invoke(safeContext, item)
+		drops.forEach { item ->
+			request.onItemDrops.invoke(item)
 		}
 	}
 
 	context(safeContext: SafeContext)
 	fun internalOnItemDrop(item: ItemEntity) {
-		this.item = item
+		if (!drops.add(item)) return
 		if (broken) {
-			request.onItemDrop?.invoke(safeContext, item)
+			request.onItemDrops.invoke(item)
 		}
 	}
 
@@ -132,7 +152,7 @@ class BreakInfo(
 	fun getBreakThreshold() =
 		when (type) {
 			Primary,
-			Rebreak-> breakConfig.breakThreshold
+			Rebreak -> breakConfig.breakThreshold
 			else -> 1.0f
 		}
 

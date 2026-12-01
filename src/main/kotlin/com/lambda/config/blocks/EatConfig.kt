@@ -17,10 +17,13 @@
 
 package com.lambda.config.blocks
 
+import com.lambda.config.blocks.EatConfig.Companion.reasonEating
 import com.lambda.context.Automated
 import com.lambda.context.AutomatedSafeContext
 import com.lambda.interaction.container.selection.StackAndSlot
 import com.lambda.interaction.container.selection.stackSelection
+import com.lambda.task.TaskMarker
+import com.lambda.task.tasks.eat
 import com.lambda.threading.runSafe
 import com.lambda.util.Describable
 import com.lambda.util.NamedEnum
@@ -126,3 +129,8 @@ interface EatConfig {
             }
     }
 }
+
+@TaskMarker
+fun AutomatedSafeContext.checkEat() =
+	if (reasonEating().isNotEmpty()) eat(failOnNoStack = false)
+	else null

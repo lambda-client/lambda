@@ -36,10 +36,15 @@ import kotlin.time.toDuration
 annotation class TaskMarker
 
 abstract class Task<R> : Nameable, Muteable {
-	var state = State.Init
+	var state =
+		if (this is RootTask) State.Running
+		else State.Init
+		private set
 	var age = 0
+		private set
 
 	var parent: Task<*>? = null
+		private set
 	val subTasks = mutableListOf<Task<*>>()
 	private val depth: Int get() = parent?.depth?.plus(1) ?: 0
 	val size: Int get() = subTasks.sumOf { it.size } + 1

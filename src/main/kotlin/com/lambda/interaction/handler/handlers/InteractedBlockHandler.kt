@@ -23,6 +23,7 @@ import com.lambda.config.blocks.InteractConfig
 import com.lambda.event.events.WorldEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.interaction.handler.PostActionHandler
+import com.lambda.interaction.manager.Request.Companion.invoke
 import com.lambda.interaction.manager.managers.interacting.InteractInfo
 import com.lambda.interaction.manager.managers.interacting.InteractManager.placeSound
 import com.lambda.threading.runSafe
@@ -36,7 +37,7 @@ internal object InteractedBlockHandler : PostActionHandler<InteractInfo>() {
 		AutomationConfig.DEFAULT.buildConfig.actionTimeout * 50L
 	) {
 		if (ClientConfig.verboseDebug) warn("${it::class.simpleName} at ${it.context.blockPos.toShortString()} timed out")
-		if (it.interactConfig.interactConfirmationMode != InteractConfig.InteractConfirmationMode.AwaitThenPlace) {
+		if (it.interactConfig.interactConfirmation != InteractConfig.InteractConfirmationMode.AwaitThenPlace) {
 			runSafe {
 				world.setBlockState(it.context.blockPos, it.context.cachedState)
 			}
@@ -63,9 +64,9 @@ internal object InteractedBlockHandler : PostActionHandler<InteractInfo>() {
 
 					pending.stopPending()
 
-					if (pending.interactConfig.interactConfirmationMode == InteractConfig.InteractConfirmationMode.AwaitThenPlace)
+					if (pending.interactConfig.interactConfirmation == InteractConfig.InteractConfirmationMode.AwaitThenPlace)
 						with(pending.context) { placeSound(expectedState, blockPos) }
-					pending.onPlace?.invoke(this, pending.context.blockPos)
+					pending.onPlace.invoke(pending.context.blockPos)
 				}
 		}
 	}

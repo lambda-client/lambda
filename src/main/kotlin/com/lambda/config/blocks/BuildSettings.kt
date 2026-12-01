@@ -39,9 +39,7 @@ class BuildSettings(override val c: Config) : BuildConfig, ConfigBlock {
     @Group(GENERAL_GROUP) override val interactBlocks by c.boolSetting("Interact", true, "Interact blocks")
 
     @Group(GENERAL_GROUP) override val pathing by c.boolSetting("Pathing", false, "Path to blocks")
-    @Group(GENERAL_GROUP) override val collectDrops by c.boolSetting("Collect All Drops", false, "Collect all drops when breaking blocks")
     @Group(GENERAL_GROUP) override val spleefEntities by c.boolSetting("Spleef Entities", false, "Breaks blocks beneath entities blocking placements to get them out of the way")
-    @Group(GENERAL_GROUP) override val cautionDoubleBlocks by c.boolSetting("Caution Double Blocks", true, "Prevents spamming double blocks like doors, chests, etc when configured to interact more than once per tick")
     @Group(GENERAL_GROUP) override val maxPendingActions by c.intSetting("Max Pending Actions", 59, 1..60, 1, "The maximum count of pending interactions to allow before pausing future interactions")
     @Group(GENERAL_GROUP) override val actionTimeout by c.intSetting("Action Timeout", 10, 1..30, 1, "Timeout for block breaks in ticks", unit = " ticks")
     @Group(GENERAL_GROUP) override val maxBuildDependencies by c.intSetting("Max Sim Dependencies", 3, 0..10, 1, "Maximum dependency build results")

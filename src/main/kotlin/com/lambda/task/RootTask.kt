@@ -19,10 +19,6 @@ package com.lambda.task
 
 object RootTask : Task<Unit>() {
     override val name get() = "Root Task"
-
-    init {
-        state = State.Running
-    }
 }
 
 @TaskMarker

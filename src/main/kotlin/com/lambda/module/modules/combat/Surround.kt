@@ -53,8 +53,7 @@ object Surround : Module(
 				buildConfig.apply {
 					editTypedSettings(
 						::pathing,
-						::spleefEntities,
-						::collectDrops
+						::spleefEntities
 					) { defaultValue(false); hide() }
 				}
 				hideBlock(::eatConfig)

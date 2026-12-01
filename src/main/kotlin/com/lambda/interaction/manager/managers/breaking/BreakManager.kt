@@ -29,7 +29,7 @@ import com.lambda.event.events.WorldEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
-import com.lambda.interaction.construction.blueprint.Blueprint.Companion.toStructure
+import com.lambda.interaction.construction.blueprint.toStructure
 import com.lambda.interaction.construction.simulation.context.BreakContext
 import com.lambda.interaction.construction.simulation.result.results.BreakResult
 import com.lambda.interaction.construction.simulation.sim
@@ -47,6 +47,7 @@ import com.lambda.interaction.handler.handlers.breaking.RebreakResult
 import com.lambda.interaction.manager.Manager
 import com.lambda.interaction.manager.ManagerUtils.isPosBlocked
 import com.lambda.interaction.manager.PositionBlocking
+import com.lambda.interaction.manager.Request.Companion.invoke
 import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.Primary
 import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.Rebreak
 import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.RedundantSecondary
@@ -71,17 +72,16 @@ import com.lambda.interaction.manager.managers.breaking.BreakManager.updatePrePr
 import com.lambda.interaction.manager.managers.breaking.SwapInfo.Companion.getSwapInfo
 import com.lambda.interaction.manager.managers.hotbar.HotbarRequest
 import com.lambda.interaction.manager.managers.hotbar.hotbarRequest
-import com.lambda.interaction.manager.managers.interacting.InteractManager
 import com.lambda.interaction.manager.managers.rotating.RotationRequest
 import com.lambda.threading.runGameScheduled
 import com.lambda.threading.runSafe
+import com.lambda.threading.runSafeAutomated
 import com.lambda.threading.withSafeAutomated
 import com.lambda.util.BlockUtils.calcItemBlockBreakingDelta
 import com.lambda.util.BlockUtils.isEmpty
 import com.lambda.util.BlockUtils.isNotBroken
 import com.lambda.util.BlockUtils.isNotEmpty
 import com.lambda.util.extension.tickDelta
-import com.lambda.util.item.ItemUtils.block
 import com.lambda.util.math.lerp
 import com.lambda.util.player.PlayerUtils.gamemode
 import com.lambda.util.player.PlayerUtils.swingHand
@@ -146,7 +146,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 
 	private var breakDelay = 0
 	private var oldGrimBreakDelay = 0
-	var bypassingOldGrimBreakDelay = false
+	private var bypassingOldGrimBreakDelay = false
 	var breaksThisTick = 0
 	private var maxBreaksThisTick = 0
 
@@ -188,11 +188,11 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 						info.nullify()
 						return@listen
 					}
-					info.request.onStop?.invoke(this@listen, info.context.blockPos)
+					info.predictDrops(player.mainHandStack)
+					info.request.onStops.invoke(info.context.blockPos)
 					info.internalOnBreak()
-					if (info.callbacksCompleted)
-						RebreakHandler.offerRebreak(info)
-					else info.startPending()
+					RebreakHandler.offerRebreak(info)
+					if (!info.callbacksCompleted) info.startPending()
 					info.nullify()
 				}
 		}
@@ -202,8 +202,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 			runGameScheduled {
 				val entity = it.entity
 				if (entity !is ItemEntity) return@runGameScheduled
-
-				// ToDo: Proper item drop prediction system
+				if (pendingActions.any { info -> matchesBlockItem(info, entity) }) return@runGameScheduled
 
 				breakInfos
 					.filterNotNull()
@@ -294,7 +293,6 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 	 */
 	override fun AutomatedSafeContext.handleRequest(request: BreakRequest) {
 		if (activeRequest != null || request.contexts.isEmpty()) return
-		if (InteractManager.activeThisTick) return
 
 		activeRequest = request
 		processRequest(request)
@@ -379,12 +377,12 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 				if (info.updatedThisTick && info.type != RedundantSecondary && !info.abandoned) return@forEach
 
 				when {
-					info.type == RedundantSecondary -> info.request.onStart?.invoke(this, info.context.blockPos)
+					info.type == RedundantSecondary -> info.request.onStarts.invoke(info.context.blockPos)
 					info.abandoned -> {
 						info.abandoned = false
-						info.request.onStart?.invoke(this, info.context.blockPos)
+						info.request.onStarts.invoke(info.context.blockPos)
 					}
-					else -> info.request.onUpdate?.invoke(this, info.context.blockPos)
+					else -> info.request.onUpdates.invoke(info.context.blockPos)
 				}
 
 				info.updateInfo(ctx, request)
@@ -599,16 +597,14 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 	 * @see nullify
 	 */
 	private fun AutomatedSafeContext.onBlockBreak(info: BreakInfo) {
-		if (info.type != Rebreak) info.request.onStop?.invoke(this, info.context.blockPos)
+		info.predictDrops(player.mainHandStack)
+		if (info.type != Rebreak) info.request.onStops.invoke(info.context.blockPos)
 		when (breakConfig.breakConfirmation) {
 			BreakConfirmationMode.None -> {
 				destroyBlock(info)
 				info.internalOnBreak()
-				if (!info.callbacksCompleted) {
-					info.startPending()
-				} else {
-					RebreakHandler.offerRebreak(info)
-				}
+				RebreakHandler.offerRebreak(info)
+				if (!info.callbacksCompleted) info.startPending()
 			}
 			BreakConfirmationMode.BreakThenAwait -> {
 				destroyBlock(info)
@@ -663,13 +659,13 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 				setBreakingTextureStage(-1)
 				abortBreakPacket()
 				PacketLimitHandler.sentPackets(1, PacketType.PlayerAction)
-				request.onCancel?.invoke(this, context.blockPos)
+				request.onCancels.invoke(context.blockPos)
 			}
 			Secondary -> {
 				if (breakConfig.unsafeCancels) {
 					type = RedundantSecondary
 					setBreakingTextureStage(-1)
-					request.onCancel?.invoke(this, context.blockPos)
+					request.onCancels.invoke(context.blockPos)
 				} else abandoned = true
 			}
 			else -> {}
@@ -698,7 +694,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 				if (info.swapInfo.swap && !swapped) return
 				if (!startBreaking(info)) {
 					info.nullify()
-					info.request.onCancel?.invoke(this, ctx.blockPos)
+					info.request.onCancels.invoke(ctx.blockPos)
 				}
 				return
 			}
@@ -718,7 +714,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 			val blockState = ctx.cachedState
 			if (blockState.isEmpty) {
 				info.nullify()
-				info.request.onCancel?.invoke(this, ctx.blockPos)
+				info.request.onCancels.invoke(ctx.blockPos)
 				return
 			}
 
@@ -765,8 +761,9 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 					if (!PacketLimitHandler.canSendPackets(1, PacketType.PlayerAction)) return
 				}
 
+				val sendStopBreak = info.type == Primary
 				onBlockBreak(info)
-				if (info.type == Primary) {
+				if (sendStopBreak) {
 					info.stopBreakPacket()
 					PacketLimitHandler.sentPackets(1, PacketType.PlayerAction)
 				}
@@ -793,7 +790,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 					primaryBreak = rebreakResult.breakInfo.apply {
 						type = Primary
 						RebreakHandler.clearRebreak()
-						request.onStart?.invoke(this@startBreaking, ctx.blockPos)
+						request.onStarts.invoke(ctx.blockPos)
 					}
 
 					primaryBreak?.let { primary ->
@@ -804,7 +801,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 				}
 				is RebreakResult.Rebroke -> {
 					info.type = Rebreak
-					info.request.onReBreak?.invoke(this, ctx.blockPos)
+					info.request.onReBreaks.invoke(ctx.blockPos)
 					onBlockBreak(info)
 					return true
 				}
@@ -817,7 +814,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 
 		if (gamemode.isCreative) {
 			lastPosStarted = ctx.blockPos
-			info.request.onStart?.invoke(this, ctx.blockPos)
+			info.request.onStarts.invoke(ctx.blockPos)
 			onBlockBreak(info)
 			info.startBreakPacket()
 			PacketLimitHandler.sentPackets(1, PacketType.PlayerAction)
@@ -843,7 +840,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 
 		if (!PacketLimitHandler.canSendPackets(packetCount, PacketType.PlayerAction)) return false
 
-		info.request.onStart?.invoke(this, ctx.blockPos)
+		info.request.onStarts.invoke(ctx.blockPos)
 
 		lastPosStarted = ctx.blockPos
 
@@ -905,7 +902,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 	 */
 	fun matchesBlockItem(info: BreakInfo, entity: ItemEntity): Boolean {
 		val inRange = info.context.blockPos.toCenterPos().isInRange(entity.pos, 0.5)
-		val correctMaterial = info.context.cachedState.block == entity.stack.item.block
+		val correctMaterial = !info.dropPredictionComplete || entity.stack.item in info.predictedDrops
 		return inRange && correctMaterial
 	}
 

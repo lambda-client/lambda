@@ -27,6 +27,7 @@ import com.lambda.event.events.WorldEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.interaction.construction.simulation.processing.ProcessorRegistry
 import com.lambda.interaction.handler.PostActionHandler
+import com.lambda.interaction.manager.Request.Companion.invoke
 import com.lambda.interaction.manager.managers.breaking.BreakInfo
 import com.lambda.interaction.manager.managers.breaking.BreakManager.matchesBlockItem
 import com.lambda.threading.runGameScheduled
@@ -42,12 +43,14 @@ import com.lambda.util.player.PlayerUtils.gamemode
 import net.minecraft.block.OperatorBlock
 import net.minecraft.entity.ItemEntity
 import net.minecraft.util.math.ChunkSectionPos
+import java.util.Collections
+import java.util.WeakHashMap
 
 /**
  * Designed to handle blocks that are deemed broken, yet are awaiting
  * confirmation from the server and/or an item drop.
  *
- * @see com.lambda.interaction.managers.breaking.BreakManager
+ * @see com.lambda.interaction.manager.managers.breaking.BreakManager
  */
 internal object BrokenBlockHandler : PostActionHandler<BreakInfo>() {
 	override val pendingActions = LimitedDecayQueue<BreakInfo>(
@@ -62,7 +65,7 @@ internal object BrokenBlockHandler : PostActionHandler<BreakInfo>() {
 			if (!info.broken) {
 				val message = "${info.type} ${info::class.simpleName} at ${info.context.blockPos.toShortString()} timed out with cached state ${info.context.cachedState}"
 				if (verboseDebug) this@BrokenBlockHandler.warn(message)
-			} else if (!ClientConfig.ignoreItemDropWarnings) {
+			} else if (!info.validBreak) {
 				val message = "${info.type} ${info::class.simpleName}'s item drop at ${info.context.blockPos.toShortString()} timed out"
 				if (verboseDebug) this@BrokenBlockHandler.warn(message)
 			}
@@ -71,10 +74,15 @@ internal object BrokenBlockHandler : PostActionHandler<BreakInfo>() {
 				world.setBlockState(info.context.blockPos, info.context.cachedState)
 			}
 
-			info.request.onCancel?.invoke(this, info.context.blockPos)
+			if (!info.validBreak) {
+				info.request.onCancels.invoke(info.context.blockPos)
+				info.request.onRejects.invoke(info.context.blockPos)
+			}
 		}
 		info.pendingInteractionsList.remove(info.context)
 	}
+
+	private val reportedDrops = Collections.newSetFromMap(WeakHashMap<ItemEntity, Boolean>())
 
     init {
         listen<WorldEvent.BlockUpdate.Server>({ Int.MIN_VALUE }) { event ->
@@ -91,17 +99,16 @@ internal object BrokenBlockHandler : PostActionHandler<BreakInfo>() {
 					val message = "Broken block at ${event.pos.toShortString()} was rejected with ${event.newState} instead of ${pending.context.cachedState.emptyState}"
 					if (verboseDebug) this@BrokenBlockHandler.warn(message)
 					pending.stopPending()
-					pending.request.onCancel?.invoke(this, event.pos)
+					pending.request.onCancels.invoke(event.pos)
+					pending.request.onRejects.invoke(event.pos)
 					return@listen
 				}
 
 				if (pending.breakConfig.breakConfirmation == BreakConfirmationMode.AwaitThenBreak) destroyBlock(pending)
 				pendingActions.refresh(pending)
 				pending.internalOnBreak()
-				if (pending.callbacksCompleted) {
-					pending.stopPending()
-					RebreakHandler.offerRebreak(pending)
-				}
+				RebreakHandler.offerRebreak(pending)
+				if (pending.callbacksCompleted) pending.stopPending()
 				return@listen
 			}
 		}
@@ -110,14 +117,15 @@ internal object BrokenBlockHandler : PostActionHandler<BreakInfo>() {
 			runGameScheduled {
 				val entity = it.entity
 				if (entity !is ItemEntity) return@runGameScheduled
-				val pending = pendingActions.firstOrNull { info -> matchesBlockItem(info, entity) }
+				if (entity in reportedDrops) return@runGameScheduled
+				val matches = pendingActions.filter { info -> matchesBlockItem(info, entity) }
+				val pending = matches.firstOrNull { info -> info.drops.isEmpty() }
+					?: matches.firstOrNull()
 					?: return@runGameScheduled
 
+				reportedDrops += entity
 				pending.internalOnItemDrop(entity)
-				if (pending.callbacksCompleted) {
-					pending.stopPending()
-					RebreakHandler.offerRebreak(pending)
-				}
+				if (pending.callbacksCompleted) pending.stopPending()
 			}
 		}
 	}

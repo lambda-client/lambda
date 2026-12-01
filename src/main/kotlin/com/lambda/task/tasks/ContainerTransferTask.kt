@@ -22,6 +22,7 @@ import com.lambda.context.AutomatedSafeContext
 import com.lambda.context.SafeContext
 import com.lambda.event.EventFlow.post
 import com.lambda.event.events.ContainerEvent
+import com.lambda.event.events.InventoryEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.interaction.container.Container
@@ -30,12 +31,14 @@ import com.lambda.interaction.container.containers.CursorContainer
 import com.lambda.interaction.container.containers.HotbarContainer
 import com.lambda.interaction.container.containers.InventoryContainer
 import com.lambda.interaction.container.selection.ContainerSelection
+import com.lambda.interaction.container.selection.StackAndSlot
 import com.lambda.interaction.container.selection.StackSelection
 import com.lambda.interaction.container.selection.mutate
 import com.lambda.interaction.container.selection.selectContainers
 import com.lambda.interaction.handler.handlers.ContainerHandler.findContainers
 import com.lambda.interaction.handler.handlers.PacketLimitHandler.availablePackets
 import com.lambda.interaction.handler.handlers.PacketType
+import com.lambda.interaction.handler.handlers.SlotActionProgressHandler
 import com.lambda.interaction.manager.managers.inventory.InvRequestFailureReason
 import com.lambda.interaction.manager.managers.inventory.inventoryRequest
 import com.lambda.task.Task
@@ -47,6 +50,7 @@ import com.lambda.threading.withSafeAutomated
 import com.lambda.util.item.ItemStackUtils.count
 import com.lambda.util.item.ItemStackUtils.equal
 import com.lambda.util.item.ItemStackUtils.hasSpace
+import com.lambda.util.item.ItemStackUtils.itemAndComponentsEqual
 import com.lambda.util.item.StackMovePlanner
 import net.minecraft.component.DataComponentTypes
 import net.minecraft.item.ItemStack
@@ -60,7 +64,16 @@ fun transfer(
 	toSelection: ContainerSelection,
 	toStack: StackSelection = StackSelection.EVERYTHING,
 	allowQuickMove: Boolean = true,
-) = ContainerTransferTask(fromStack, fromSelection, toSelection, toStack, allowQuickMove, automated)
+	awaitExternalDependencies: Boolean = true
+) = ContainerTransferTask(
+	fromStack,
+	fromSelection,
+	toSelection,
+	toStack,
+	allowQuickMove,
+	awaitExternalDependencies,
+	automated
+)
 
 @TaskMarker
 @JvmName("transferExt")
@@ -70,7 +83,8 @@ fun StackSelection.transfer(
 	toSelection: ContainerSelection,
 	toStack: StackSelection = StackSelection.EVERYTHING,
 	allowQuickMove: Boolean = true,
-) = transfer(this, fromSelection, toSelection, toStack, allowQuickMove)
+	awaitExternalDependencies: Boolean = true
+) = transfer(this, fromSelection, toSelection, toStack, allowQuickMove, awaitExternalDependencies)
 
 class TransferResult internal constructor(
 	val stackSelection: StackSelection,
@@ -83,6 +97,7 @@ class ContainerTransferTask @TaskMarker internal constructor(
 	private val toSelection: ContainerSelection,
 	private val toStack: StackSelection,
 	private val allowQuickMove: Boolean,
+	private val awaitExternalDependencies: Boolean,
 	automated: Automated
 ) : Task<TransferResult>(), Automated by automated {
 	override val name = "Transferring $fromStack"
@@ -101,8 +116,7 @@ class ContainerTransferTask @TaskMarker internal constructor(
 
 	private var lastSource: Container? = null
 
-	private val progressText
-		get() = "$transferred moved"
+	private val progress get() = "$transferred moved"
 
 	private val resultSlots = mutableMapOf<Slot, ItemStack>()
 	private val resultContainers = mutableSetOf<Container>()
@@ -110,9 +124,8 @@ class ContainerTransferTask @TaskMarker internal constructor(
 	private val fromQueue = mutableListOf<Container>()
 	private val toQueue = mutableListOf<Container>()
 
-	private val stagingContainers: List<Container>
-		get() = listOf(InventoryContainer, HotbarContainer)
-			.filter { it.isAccessible }
+	private val stagingContainers
+		get() = findContainers(ContainerSelection.HOTBAR_AND_INVENTORY)
 
 	private val pullLimit
 		get() =
@@ -123,6 +136,19 @@ class ContainerTransferTask @TaskMarker internal constructor(
 		get() =
 			if (unlimited) staged
 			else minOf(remaining, staged)
+
+	init {
+		listen<TickEvent.Pre>({ Int.MAX_VALUE }) {
+			InventoryEvent.ContainerTransferProgress(
+				fromStack,
+				toStack,
+				fromSelection,
+				toSelection,
+				transferred,
+				this@ContainerTransferTask,
+			).post()
+		}
+	}
 
 	override fun SafeContext.onStart() {
 		fromQueue +=
@@ -159,15 +185,15 @@ class ContainerTransferTask @TaskMarker internal constructor(
 			?: run {
 				when {
 					unlimited && transferred > 0 -> success(buildResult())
-					toQueue.isEmpty() -> fail("No destination container has space left for $fromStack ($progressText, ${describeState()})")
-					else -> fail("Ran out of source containers for $fromStack ($progressText, ${describeState()})")
+					toQueue.isEmpty() -> fail("No destination container has space left for $fromStack ($progress, ${describeState()})")
+					else -> fail("Ran out of source containers for $fromStack ($progress, ${describeState()})")
 				}
 				return
 			}
 		val to = toQueue.firstOrNull { !it.haveMatchingInventories(from) }
 			?: toQueue.firstOrNull { it !is ExternalContainer }
 			?: run {
-				fail("No destination container has space left for $fromStack ($progressText, ${describeState()})")
+				fail("No destination container has space left for $fromStack ($progress, ${describeState()})")
 				return
 			}
 		lastSource = from
@@ -303,7 +329,7 @@ class ContainerTransferTask @TaskMarker internal constructor(
 
 	private fun canReceive(container: Container) =
 		container.spaceLeft(fromStack.mutate(1)) > 0 ||
-				container.count(toStack.mutate { notEmpty(); withoutSelection(fromStack) }) > 0
+				container.count(toStack.mutate { notEmpty(); withoutSelector(fromStack) }) > 0
 
 	private data class SlotPair(
 		val fromContainer: Container,
@@ -315,6 +341,7 @@ class ContainerTransferTask @TaskMarker internal constructor(
 			when (target) {
 				StackMovePlanner.Target.Source -> fromSlot
 				StackMovePlanner.Target.Destination -> toSlot
+				StackMovePlanner.Target.Drop -> error("Drop clicks have no container slot")
 			}
 	}
 
@@ -338,7 +365,7 @@ class ContainerTransferTask @TaskMarker internal constructor(
 		private val swappableSelection =
 			toSelection.mutate {
 				notEmpty()
-				withoutSelection(this@MoveTask.fromSelection)
+				withoutSelector(this@MoveTask.fromSelection)
 			}
 
 		init {
@@ -369,18 +396,11 @@ class ContainerTransferTask @TaskMarker internal constructor(
 			val pair =
 				fromContainers.firstNotNullOfOrNull { fromContainer ->
 					val fromSlot = fromContainer.findSlot(currentSelection) ?: return@firstNotNullOfOrNull null
-
-					toContainers.firstNotNullOfOrNull { toContainer ->
-						if (!fromContainer.canSwapWith(toContainer)) return@firstNotNullOfOrNull null
-						findToSlot(fromSlot, toContainer)
-							?.takeIf { !toContainer.haveMatchingInventories(fromContainer) || it.index != fromSlot.index }
-							?.let { toSlot ->
-								SlotPair(fromContainer, fromSlot, toContainer, toSlot)
-							}
-					}
+					findToSlot(fromContainer, fromSlot)
 				}
 
 			if (pair == null) {
+				if (awaitExternalDependencies && awaitExternalMove(currentSelection)) return true
 				finish()
 				return true
 			}
@@ -392,22 +412,39 @@ class ContainerTransferTask @TaskMarker internal constructor(
 			)
 		}
 
-		private fun AutomatedSafeContext.findToSlot(fromSlot: Slot, toContainer: Container): Slot? {
+		private fun AutomatedSafeContext.findToSlot(fromContainer: Container, fromSlot: Slot): SlotPair? {
 			val stack = fromSlot.stack
-			return toContainer.findSlot(
+			val containers = toContainers.filter { fromContainer.canSwapWith(it) }
+
+			fun Container.pairWith(toSlot: Slot?) =
+				toSlot
+					?.takeIf { !haveMatchingInventories(fromContainer) || it.index != fromSlot.index }
+					?.let { SlotPair(fromContainer, fromSlot, this, it) }
+
+			val mergeSelection =
 				baseToSelection.mutate {
 					predicate { candidate, slot -> slot !== fromSlot && !candidate.isEmpty && candidate.hasSpace && candidate.sameItemAs(stack) }
 					canInsert(stack)
 				}
-			) ?: toContainer.findReplaceSlot(
-				stack,
-				baseToSelection.mutate { isEmpty() }
-			) ?: findSwappableSlot(fromSlot, toContainer)
+			val emptySelection = baseToSelection.mutate { isEmpty() }
+
+			return containers.firstNotNullOfOrNull { it.pairWith(it.findSlot(mergeSelection)) }
+				?: containers.firstNotNullOfOrNull { it.pairWith(it.findReplaceSlot(stack, emptySelection)) }
+				?: containers
+					.mapNotNull { it.pairWith(findSwappableSlot(fromSlot, it)) }
+					.minWithOrNull { a, b ->
+						a.toContainer.replaceSorter.compare(
+							StackAndSlot(a.toSlot.stack, a.toSlot),
+							StackAndSlot(b.toSlot.stack, b.toSlot)
+						)
+					}
 		}
 
 		private fun AutomatedSafeContext.findSwappableSlot(fromSlot: Slot, toContainer: Container): Slot? {
 			if (!allowReplace) return null
-			return toContainer.findReplaceSlot(fromSlot.stack, swappableSelection)?.takeIf { fromSlot.canInsert(it.stack) }
+			return toContainer
+				.findReplaceSlot(fromSlot.stack, swappableSelection)
+				?.takeIf { fromSlot.canInsert(it.stack) }
 		}
 
 		private fun AutomatedSafeContext.move(pair: SlotPair, atMost: Int): Boolean {
@@ -560,6 +597,13 @@ class ContainerTransferTask @TaskMarker internal constructor(
 			}
 		}
 
+		private fun awaitExternalMove(sourceSelection: StackSelection): Boolean {
+			val owner = this@ContainerTransferTask
+			val hasSource = fromContainers.any { it.findSlot(sourceSelection) != null }
+			return if (hasSource) SlotActionProgressHandler.isPushHandled(toContainers, owner)
+			else SlotActionProgressHandler.isPullHandled(fromContainers, sourceSelection, owner)
+		}
+
 		private fun recordMoved(count: Int) {
 			moved += count
 			if (trackResult) transferred += count
@@ -579,7 +623,7 @@ class ContainerTransferTask @TaskMarker internal constructor(
 			success(moved)
 		}
 
-		private fun ItemStack.sameItemAs(other: ItemStack) = ItemStack.areItemsAndComponentsEqual(this, other)
+		private fun ItemStack.sameItemAs(other: ItemStack) = this.itemAndComponentsEqual(other)
 
 		private fun ItemStack.isForeignTo(other: ItemStack) = !isEmpty && !sameItemAs(other)
 

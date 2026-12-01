@@ -32,7 +32,7 @@ import com.lambda.context.SafeContext
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.graphics.mc.renderer.TickedRenderer.Companion.tickedRenderer
-import com.lambda.interaction.construction.blueprint.Blueprint.Companion.toStructure
+import com.lambda.interaction.construction.blueprint.toStructure
 import com.lambda.interaction.construction.simulation.context.BuildContext
 import com.lambda.interaction.construction.simulation.result.BuildResult
 import com.lambda.interaction.construction.simulation.result.Dependent
@@ -116,7 +116,7 @@ object EnderChestFarmer : Module(
 			.withEdits {
 				hideAllExcept(::buildConfig, ::breakConfig, ::interactConfig, ::rotationConfig, ::hotbarConfig, ::inventoryConfig)
 				buildConfig.apply {
-					editTypedSettings(::pathing, ::collectDrops, ::spleefEntities) {
+					editTypedSettings(::pathing, ::spleefEntities) {
 						defaultValue(false)
 						hide()
 					}
@@ -130,7 +130,7 @@ object EnderChestFarmer : Module(
 					editTypedSettings(::doubleBreak, ::avoidFluids, ::avoidSupporting) { defaultValue(false) }
 					::breakConfirmation.editSetting { defaultValue(BreakConfirmationMode.None) }
 				}
-				interactConfig::interactConfirmationMode.editSetting { defaultValue(InteractConfig.InteractConfirmationMode.None) }
+				interactConfig::interactConfirmation.editSetting { defaultValue(InteractConfig.InteractConfirmationMode.None) }
 				hotbarConfig::keepTicks.editSetting { defaultValue(0) }
 			}
 

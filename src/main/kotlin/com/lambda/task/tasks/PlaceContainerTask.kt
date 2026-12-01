@@ -19,7 +19,7 @@ package com.lambda.task.tasks
 
 import com.lambda.context.Automated
 import com.lambda.context.SafeContext
-import com.lambda.interaction.construction.blueprint.Blueprint.Companion.toStructure
+import com.lambda.interaction.construction.blueprint.toStructure
 import com.lambda.interaction.construction.blueprint.toBlueprint
 import com.lambda.interaction.construction.simulation.result.results.GenericResult
 import com.lambda.interaction.construction.simulation.result.results.InteractResult
@@ -89,7 +89,7 @@ class PlaceContainerTask @TaskMarker internal constructor(
         containerPosition
             .toStructure(TargetState.Stack(slot.stack))
             .toBlueprint()
-            .build(finishOnDone = true, collectDrops = false)
+            .build(finishOnDone = true)
             .onSuccess { success(containerPosition) }
             .start()
     }
