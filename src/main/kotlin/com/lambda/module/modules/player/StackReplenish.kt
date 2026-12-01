@@ -36,7 +36,6 @@ import com.lambda.interaction.manager.managers.inventory.inventoryRequest
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
 import com.lambda.util.item.ItemStackUtils.itemAndComponentsEqual
-import net.minecraft.item.ItemStack
 import net.minecraft.item.Items
 import net.minecraft.screen.slot.Slot
 

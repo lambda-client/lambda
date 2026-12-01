@@ -25,6 +25,7 @@ import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.numeric.doubleSetting
 import com.lambda.config.settings.numeric.intSetting
 import com.lambda.context.SafeContext
+import com.lambda.event.events.InventoryEvent
 import com.lambda.event.events.PlayerEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.events.WorldEvent
@@ -209,6 +210,7 @@ object AutoDisconnect : Module(
     private var disconnectDetails: DisconnectDetails? = null
     private var disconnectInProgress: Boolean = false
     private val joinTimer = TickTimer()
+    private var inventoryReceived = false
 
     init {
         listen<TickEvent.Pre> {
@@ -243,6 +245,11 @@ object AutoDisconnect : Module(
         listen<WorldEvent.Join> {
             disconnectInProgress = false
             joinTimer.reset()
+            inventoryReceived = false
+        }
+
+        listen<InventoryEvent.FullUpdate> {
+            inventoryReceived = true
         }
 
         listen<PlayerEvent.Health> { event ->
@@ -798,7 +805,8 @@ object AutoDisconnect : Module(
                 }
             } else null
         }),
-        Totem("Totem", { totem }, { totemSmart }, {
+        Totem("Totem", { totem }, { totemSmart }, generateReason@{
+            if (!inventoryReceived) return@generateReason null
             val totemCount = player.allStacks.count { it.item == Items.TOTEM_OF_UNDYING }
             if (totemCount < minTotems) {
                 buildText {

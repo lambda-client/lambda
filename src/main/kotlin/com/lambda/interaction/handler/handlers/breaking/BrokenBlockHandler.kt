@@ -17,7 +17,6 @@
 
 package com.lambda.interaction.handler.handlers.breaking
 
-import com.lambda.config.ClientConfig
 import com.lambda.config.ClientConfig.verboseDebug
 import com.lambda.config.automation.AutomationConfig.Companion.DEFAULT
 import com.lambda.config.blocks.BreakConfig.BreakConfirmationMode
@@ -43,8 +42,7 @@ import com.lambda.util.player.PlayerUtils.gamemode
 import net.minecraft.block.OperatorBlock
 import net.minecraft.entity.ItemEntity
 import net.minecraft.util.math.ChunkSectionPos
-import java.util.Collections
-import java.util.WeakHashMap
+import java.util.*
 
 /**
  * Designed to handle blocks that are deemed broken, yet are awaiting
