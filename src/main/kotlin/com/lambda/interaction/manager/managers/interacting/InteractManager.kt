@@ -58,7 +58,6 @@ import kotlinx.coroutines.delay
 import net.minecraft.block.AbstractSignBlock
 import net.minecraft.block.BlockState
 import net.minecraft.block.pattern.CachedBlockPosition
-import net.minecraft.client.network.ClientPlayerEntity
 import net.minecraft.item.BlockItem
 import net.minecraft.item.ItemPlacementContext
 import net.minecraft.item.ItemStack
@@ -82,7 +81,6 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 	private var maxInteractionsThisTick = 0
 
 	private var shouldSneak = false
-	private val ClientPlayerEntity.validSneak get() = isSneaking == shouldSneak
 
 	override val blockedPositions
 		get() = InteractedBlockHandler.pendingActions.map { it.context.blockPos }
@@ -190,9 +188,9 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 			if (ctx.hotbarIndex != player.inventory.selectedSlot) return InteractResult.WrongSlot
 			if (!canInteractThisTick()) break
 
-			shouldSneak = ctx.sneak
+			shouldSneak = ctx.forceSneak
 			if (!ctx.requestDependencies(request)) return InteractResult.CompleteFailure
-			if (!player.validSneak) return InteractResult.CompleteFailure
+			if (player.isSneaking != ctx.sneak) return InteractResult.CompleteFailure
 			if (tickStage !in interactConfig.tickStageMask) return InteractResult.CompleteFailure
 
 			val hand = if (interactConfig.airPlace == InteractConfig.AirPlaceMode.Grim) Hand.OFF_HAND else Hand.MAIN_HAND

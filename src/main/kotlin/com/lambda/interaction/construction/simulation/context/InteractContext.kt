@@ -37,6 +37,7 @@ data class InteractContext(
     override val expectedState: BlockState,
     val preProcessingInfo: PreProcessingInfo,
     val sneak: Boolean,
+    val forceSneak: Boolean,
     val currentDirIsValid: Boolean = false,
     private val automated: Automated
 ) : BuildContext(), Automated by automated {

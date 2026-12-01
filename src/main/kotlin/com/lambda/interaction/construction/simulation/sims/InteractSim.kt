@@ -35,6 +35,7 @@ import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.interaction.manager.managers.rotating.Rotation.Companion.rotation
 import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.interaction.manager.managers.rotating.rotationRequest
+import com.lambda.util.BlockUtils.INTERACTION_BLOCKS
 import com.lambda.util.BlockUtils.blockState
 import com.lambda.util.EntityUtils.getPositionsWithinHitboxXZ
 import com.lambda.util.PlaceDirection
@@ -98,44 +99,52 @@ class InteractSim internal constructor(simInfo: InteractSimInfo)
 		}
 		if (shape.isEmpty) return
 
-		val fakePlayer = copyPlayer(player).apply {
-			val newPos = pov - (this.eyePos - this.pos)
-			setPos(newPos.x, newPos.y, newPos.z)
-			val prevSneak = input.sneaking
-			val interacting = !preProcessing.info.placing
-			val sneak = preProcessing.info.sneak
-			if (interacting && (sneak == true || (sneak == null && prevSneak))) return
-			input.sneaking = preProcessing.info.sneak ?: prevSneak && !interacting
-			if (prevSneak != isSneaking) updatePose()
-		}
+		val forceSneak: Boolean
+		val fakePlayer =
+			copyPlayer(player).apply {
+				val newPos = pov - (this.eyePos - this.pos)
+				setPos(newPos.x, newPos.y, newPos.z)
+				val prevSneak = input.sneaking
+				val interacting = !preProcessing.info.placing
+				val sneak = preProcessing.info.sneak
+				if (interacting && (sneak == true || (sneak == null && prevSneak))) return
+				val avoidInteraction = !interacting && INTERACTION_BLOCKS.any { it.isInstance(testBlockState.block) }
+				if (avoidInteraction && sneak == false) return
+				forceSneak = avoidInteraction || sneak == true
+				input.sneaking = forceSneak || (!interacting && (sneak ?: prevSneak))
+				if (prevSneak != isSneaking) updatePose()
+			}
 		val pov = fakePlayer.eyePos
 
 		val validHits = scanShape(pov, shape, pos, setOf(side), preProcessing) ?: return
 
-		selectHitPos(validHits, fakePlayer, supervisorScope)
+		selectHitPos(validHits, fakePlayer, forceSneak, supervisorScope)
 	}
 
 	private suspend fun AutomatedSafeContext.selectHitPos(
 		validHits: Collection<CheckedHit>,
 		fakePlayer: ClientPlayerEntity,
+		forceSneak: Boolean,
 		supervisorScope: CoroutineScope
 	) {
 		buildConfig.pointSelection.select(validHits)?.let { checkedHit ->
 			val hitResult = checkedHit.hit.blockResult ?: return
 
 			if (!placing) {
-				val interactContext = InteractContext(
-					hitResult,
-					rotationRequest { rotation(checkedHit.rotation) },
-					getSwapSlot(item, supervisorScope)?.index ?: return,
-					pos,
-					state,
-					expectedState,
-					preProcessing.info,
-					fakePlayer.isSneaking,
-					true,
-					this@InteractSim
-				)
+				val interactContext =
+					InteractContext(
+						hitResult,
+						rotationRequest { rotation(checkedHit.rotation) },
+						getSwapSlot(item, supervisorScope)?.index ?: return,
+						pos,
+						state,
+						expectedState,
+						preProcessing.info,
+						fakePlayer.isSneaking,
+						forceSneak,
+						true,
+						this@InteractSim
+					)
 				result(InteractResult.Interact(pos, interactContext))
 				return
 			}
@@ -177,18 +186,20 @@ class InteractSim internal constructor(simInfo: InteractSimInfo)
 				lookInDirection(PlaceDirection.fromRotation(rotatePlaceTest.rotation))
 			else rotatePlaceTest.rotation
 
-			val interactContext = InteractContext(
-				hitResult,
-				rotationRequest { rotation(rotationRequest) },
-				getSwapSlot(item, supervisorScope)?.index ?: return,
-				pos,
-				state,
-				rotatePlaceTest.resultState,
-				preProcessing.info,
-				fakePlayer.isSneaking,
-				rotatePlaceTest.currentDirIsValid,
-				this@InteractSim
-			)
+			val interactContext =
+				InteractContext(
+					hitResult,
+					rotationRequest { rotation(rotationRequest) },
+					getSwapSlot(item, supervisorScope)?.index ?: return,
+					pos,
+					state,
+					rotatePlaceTest.resultState,
+					preProcessing.info,
+					fakePlayer.isSneaking,
+					forceSneak,
+					rotatePlaceTest.currentDirIsValid,
+					this@InteractSim
+				)
 
 			result(InteractResult.Interact(pos, interactContext))
 		}

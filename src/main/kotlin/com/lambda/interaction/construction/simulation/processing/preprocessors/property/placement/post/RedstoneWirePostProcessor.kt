@@ -30,12 +30,13 @@ import net.minecraft.util.math.BlockPos
  */
 @Suppress("unused")
 object RedstoneWirePostProcessor : PropertyPostProcessor {
-	private val connections = listOf(
-		Properties.NORTH_WIRE_CONNECTION,
-		Properties.EAST_WIRE_CONNECTION,
-		Properties.SOUTH_WIRE_CONNECTION,
-		Properties.WEST_WIRE_CONNECTION
-	)
+	private val connections =
+		listOf(
+			Properties.NORTH_WIRE_CONNECTION,
+			Properties.EAST_WIRE_CONNECTION,
+			Properties.SOUTH_WIRE_CONNECTION,
+			Properties.WEST_WIRE_CONNECTION
+		)
 
 	override fun acceptsState(state: BlockState, targetState: BlockState) =
 		state.block is RedstoneWireBlock && state.block == targetState.block &&
