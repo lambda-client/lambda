@@ -99,6 +99,7 @@ class FarmEnderChestsTask @TaskMarker internal constructor(
 		private val OBI_SELECTION = Items.OBSIDIAN.select(StackSelection.UNBOUNDED)
 		private val ECHEST_SELECTION = stackSelection(1) { isItem(Items.ENDER_CHEST); alwaysWholeStacks() }
 		private val SINGLE_ECHEST_SELECTION = Items.ENDER_CHEST.select(1)
+		private val ALL_ECHESTS_SELECTION = Items.ENDER_CHEST.select(StackSelection.UNBOUNDED)
 
 		private val INVENTORY_THEN_HOTBAR =
 			containerSelection(ContainerSearchScope.Player) {
@@ -217,8 +218,14 @@ class FarmEnderChestsTask @TaskMarker internal constructor(
 						return@listen
 					}
 
+					val restockable = count(ALL_ECHESTS_SELECTION).coerceAtMost(restockCount)
+					if (restockable <= 0) {
+						failure("No Ender Chests available to restock")
+						return@listen
+					}
+
 					transfer(
-						fromStack = Items.ENDER_CHEST.select(restockCount),
+						fromStack = Items.ENDER_CHEST.select(restockable),
 						toSelection = INVENTORY_THEN_HOTBAR,
 						toStack = stackSelection { withoutSelector(OBI_SELECTION) },
 						allowQuickMove = false
