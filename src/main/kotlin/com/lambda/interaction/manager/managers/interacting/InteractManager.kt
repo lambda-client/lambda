@@ -82,8 +82,10 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 
 	private var shouldSneak = false
 
+	private val lockedPositions = mutableSetOf<BlockPos>()
+
 	override val blockedPositions
-		get() = InteractedBlockHandler.pendingActions.map { it.context.blockPos }
+		get() = InteractedBlockHandler.pendingActions.flatMap { it.context.linkedPositions + it.context.blockPos }
 
 	private var cancellingSignScreens = 0
 
@@ -93,6 +95,7 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
         listen<TickEvent.Post>({ Int.MIN_VALUE }) {
             activeRequest = null
             interactionsThisTick = 0
+			lockedPositions.clear()
             potentialInteractions.clear()
 	        if (interactCooldown > 0) {
 				interactCooldown--
@@ -185,6 +188,10 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 		val iterator = potentialInteractions.iterator()
 		while (iterator.hasNext()) {
 			val ctx = iterator.next()
+			if (ctx.blockPos in lockedPositions) {
+				iterator.remove()
+				continue
+			}
 			if (ctx.hotbarIndex != player.inventory.selectedSlot) return InteractResult.WrongSlot
 			if (!canInteractThisTick()) break
 
@@ -199,6 +206,7 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 				else interaction.interactBlock(player, if (ctx.preProcessingInfo.item != null) hand else Hand.MAIN_HAND, ctx.hitResult)
 
 			if (actionResult.isAccepted) {
+				lockedPositions += ctx.linkedPositions
 				PacketLimitHandler.sentPackets(1, PacketType.Interaction)
 				if (interactConfig.swing) {
 					swingHand(interactConfig.swingType, Hand.MAIN_HAND)

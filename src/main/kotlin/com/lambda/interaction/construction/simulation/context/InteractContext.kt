@@ -46,6 +46,8 @@ data class InteractContext(
 
     override val sorter get() = interactConfig.sorter
 
+	val linkedPositions get() = preProcessingInfo.linkedSides.map { blockPos.offset(it) }
+
     override fun RenderBuilder.render() {
         val box = with(hitResult.pos) {
             Box(
