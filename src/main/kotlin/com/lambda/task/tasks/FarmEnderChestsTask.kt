@@ -58,7 +58,6 @@ import net.minecraft.block.Blocks
 import net.minecraft.entity.ItemEntity
 import net.minecraft.item.Items
 import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Direction
 import java.util.concurrent.ConcurrentLinkedQueue
 
 @TaskMarker
@@ -95,6 +94,7 @@ class FarmEnderChestsTask @TaskMarker internal constructor(
 
 	companion object {
 		private const val OBI_PER_ECHEST = 8
+		private const val HORIZONTAL_DIRECTIONS = 4
 
 		private val OBI_SELECTION = Items.OBSIDIAN.select(StackSelection.UNBOUNDED)
 		private val ECHEST_SELECTION = stackSelection(1) { isItem(Items.ENDER_CHEST); alwaysWholeStacks() }
@@ -115,12 +115,9 @@ class FarmEnderChestsTask @TaskMarker internal constructor(
 	context(safeContext: SafeContext)
 	private val potentialFarmPositions
 		get() = with(safeContext) {
-			sequence {
-				Direction.entries.forEach { dir ->
-					if (dir.axis.isVertical) return@forEach
-					yield(player.blockPos.offset(dir))
-				}
-			}
+			generateSequence(player.horizontalFacing) { it.rotateYClockwise() }
+				.take(HORIZONTAL_DIRECTIONS)
+				.map { player.blockPos.offset(it) }
 		}
 
 	private val pendingInteractions = ConcurrentLinkedQueue<BuildContext>()
