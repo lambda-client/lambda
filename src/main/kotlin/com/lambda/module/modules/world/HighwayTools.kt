@@ -19,6 +19,7 @@ package com.lambda.module.modules.world
 
 import com.lambda.config.Group
 import com.lambda.config.automation.setDefaultAutomationConfig
+import com.lambda.config.blocks.HotbarConfig
 import com.lambda.config.blocks.checkEat
 import com.lambda.config.editSetting
 import com.lambda.config.settings.collections.blockCollectionSetting
@@ -110,6 +111,7 @@ object HighwayTools : Module(
 	@Group(ECHEST_GROUP) private val farmEnderChests by boolSetting("Farm Ender Chests", true, "Farms Ender Chests for obsidian when running low")
 	@Group(ECHEST_GROUP) private val echestRestockStacks by intSetting("Echest Restock Stacks", 5, 1..27, 1, "Stacks of Ender Chests to acquire when restocking", " stack(s)") { farmEnderChests }
 	@Group(ECHEST_GROUP) private val minDisposableStacks by intSetting("Min Disposable Stacks", 5, 1..27, 1, "Minimum stacks of disposables to keep", " stack(s)") { farmEnderChests }
+	@Group(ECHEST_GROUP) private val silentSwap by boolSetting("Silent Swap", true, "Silently swaps when farming Ender Chests for maximum speed") { farmEnderChests }
 
 	private val cornerBlock by enumSetting("Corner", Corner.None, "Include corner blocks in the highway") { pavement != Material.None }
 	private val replaceableSolids by blockCollectionSetting("Replaceable Solids", setOf(Blocks.MAGMA_BLOCK, Blocks.SOUL_SAND))
@@ -199,7 +201,11 @@ object HighwayTools : Module(
 					}.thenOrNull {
 						val breakCount = echestBreakCount(structure)
 						if (breakCount <= 0) null
-						else farmEnderChests(breakCount, restockCount = echestRestockCount)
+						else {
+							withEchestFarmConfig {
+								farmEnderChests(breakCount, restockCount = echestRestockCount)
+							}
+						}
 					}.withLifetimeParent {
 						purgePickups(NOT_OBI_OR_ECHEST_SELECTION, MergeHandling.Ignore) { dropRotation }
 					}.softFail()
@@ -207,6 +213,16 @@ object HighwayTools : Module(
 				}
 			}
 			.start()
+	}
+
+	private fun <T> withEchestFarmConfig(block: Automated.() -> T) = EchestFarmingAutomated().run(block)
+
+	private class EchestFarmingAutomated : Automated by this {
+		override val hotbarConfig = EchestFarmingHotbarConfig()
+
+		private class EchestFarmingHotbarConfig : HotbarConfig by hotbarConfig {
+			override val keepTicks get() = if (silentSwap) 0 else hotbarConfig.keepTicks
+		}
 	}
 
 	private fun highwayBlueprint() =
