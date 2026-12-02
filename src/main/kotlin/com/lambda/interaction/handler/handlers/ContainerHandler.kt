@@ -471,8 +471,7 @@ fun StackSelection.moveStack(
 				hasStack(mutate(count.coerceAtMost(64)))
 				isAccessed()
 			}
-		)
-			?: return false
+		) ?: return false
 
 	val toContainer =
 		findContainer(

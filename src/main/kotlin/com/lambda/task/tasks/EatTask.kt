@@ -65,6 +65,7 @@ class EatTask @TaskMarker internal constructor(
 				reason?.let { previousReason ->
 					if (holdingUse && !previousReason.shouldKeepEating(eatStack)) {
 						stopEating()
+						clearReason()
 						return@listen
 					}
 				}
@@ -74,6 +75,7 @@ class EatTask @TaskMarker internal constructor(
 						.ifEmpty { listOfNotNull(reason.takeIf { holdingUse }) }
 						.toMutableList()
 				if (reasons.isEmpty()) {
+					clearReason()
 					if (finishOnDone) success()
 					return@listen
 				}
@@ -82,9 +84,12 @@ class EatTask @TaskMarker internal constructor(
 					this@EatTask.reason = reason
 					val foundStack = eat(reason)
 					if (foundStack) break
-					if (reasons.isEmpty() && failOnNoStack) {
-						failure("No stack found for reason: $reason")
-						break
+					if (reasons.isEmpty()) {
+						clearReason()
+						if (failOnNoStack) {
+							failure("No stack found for reason: $reason")
+							break
+						}
 					}
 				}
 			}
@@ -92,6 +97,11 @@ class EatTask @TaskMarker internal constructor(
 	}
 
 	override fun SafeContext.onCancel() = stopEating()
+
+	private fun clearReason() {
+		reason = null
+		eatStack = null
+	}
 
 	private fun SafeContext.stopEating() {
 		if (!holdingUse) return

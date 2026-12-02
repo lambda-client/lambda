@@ -115,6 +115,7 @@ interface EatConfig {
                         Hunger -> ofAnyItems(eatConfig.nutritiousFood)
                     }
                     if (eatConfig.ignoreBadFood) noneOfItems(eatConfig.badFood)
+					predicate { stack, _ -> shouldKeepEating(stack) }
                     sortedWith(eatConfig.selectionPriority.comparator)
                 }
             }
