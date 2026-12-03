@@ -179,7 +179,7 @@ dependencies {
 
     // Add dependencies on the required Kotlin modules.
     includeLib("io.github.classgraph:classgraph:${classGraphVersion}")
-    includeLib("com.github.beanbag44:KDiscordIPC:$discordIPCVersion")
+    includeLib("com.github.caoimhebyrne:KDiscordIPC:$discordIPCVersion")
     includeLib("com.pngencoder:pngencoder:$pngEncoderVersion")
 
 
