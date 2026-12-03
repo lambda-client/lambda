@@ -40,6 +40,7 @@ import com.lambda.interaction.handler.handlers.FriendHandler.isFriend
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
 import com.lambda.threading.runSafe
+import com.lambda.util.FormattingUtils.format
 import com.lambda.util.extension.fullHealth
 import com.lambda.util.extension.maxFullHealth
 import com.lambda.util.math.MathUtils.roundToStep
@@ -71,6 +72,7 @@ object Nametags : Module(
 	@Tab(GENERAL_TAB) private val yOffset by doubleSetting("Y Offset", 0.2, 0.0..1.0, 0.01)
 	@Tab(GENERAL_TAB) private val spacing by intSetting("Spacing", 0, 0..10, 1)
 	@Tab(GENERAL_TAB) private val health by boolSetting("Health", true)
+	@Tab(GENERAL_TAB) private val healthDecimals by intSetting("Health Decimals", 1, 0..3, 1) { health }
 	@Tab(GENERAL_TAB) private val ping by boolSetting("Ping", true)
 	@Tab(GENERAL_TAB) private val gear by boolSetting("Gear", true)
 	@Tab(GENERAL_TAB) private val mainItem by boolSetting("Main Item", true) { gear }
@@ -146,7 +148,7 @@ object Nametags : Module(
 						}
 
 						val healthCount = if (health) entity.fullHealth else -1.0
-						val healthText = if (health) " ${healthCount.roundToStep(0.01)}" else ""
+						val healthText = if (health) " ${healthCount.format(precision = healthDecimals)}" else ""
 						val healthWidth =
 							FontHandler.getStringWidthNormalized(healthText, size)
 								.let { if (healthCount > 0) it + trueSpacingX else it }
