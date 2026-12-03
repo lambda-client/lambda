@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.search
 
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.movement.families.water.SwimDecision
 import com.lambda.pathing.physics.MovementSimulationState

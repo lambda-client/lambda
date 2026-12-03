@@ -24,7 +24,10 @@ import com.lambda.interaction.construction.simulation.processing.PropertyPostPro
 import net.minecraft.block.BlockState
 import net.minecraft.block.DoorBlock
 import net.minecraft.block.TrapdoorBlock
+import net.minecraft.block.enums.DoubleBlockHalf
+import net.minecraft.state.property.Properties
 import net.minecraft.util.math.BlockPos
+import net.minecraft.util.math.Direction
 
 @Suppress("unused")
 object StandardInteractPostProcessor : PropertyPostProcessor {
@@ -38,6 +41,10 @@ object StandardInteractPostProcessor : PropertyPostProcessor {
 		setItem(null)
 		setPlacing(false)
 		setSneak(false)
+		if (Properties.DOUBLE_BLOCK_HALF in state) {
+			val lower = state.get(Properties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER
+			linkSides(if (lower) Direction.UP else Direction.DOWN)
+		}
 	}
 
 	fun BlockState.canBeModifiedByHand() =

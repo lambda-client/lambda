@@ -32,11 +32,14 @@ val kotlinVersion: String by project
 val ktorVersion: String by project
 val jacksonVersion: String by project
 val mockkVersion: String by project
-val spairVersion: String by project
 val lwjglVersion: String by project
 val sodiumVersion: String by project
 val litematicaVersion: String by project
 val maLiLibVersion: String by project
+val composeVersion: String by project
+val skikoVersion: String by project
+
+val skikoPlatforms = listOf("windows-x64", "windows-arm64", "linux-x64", "linux-arm64", "macos-x64", "macos-arm64")
 
 val libs = file("libs")
 val targets = listOf("fabric.mod.json")
@@ -45,7 +48,8 @@ val replacements = file("gradle.properties").inputStream().use { stream ->
 }.map { (k, v) -> k.toString() to v.toString() }.toMap().toMutableMap()
 
 plugins {
-    kotlin("jvm") version "2.3.0"
+    kotlin("jvm") version "2.3.21"
+	kotlin("plugin.compose") version "2.3.21"
     id("org.jetbrains.dokka") version "2.1.0"
     id("fabric-loom") version "1.17-SNAPSHOT"
     id("com.gradleup.shadow") version "9.3.0"
@@ -72,6 +76,9 @@ configurations.all {
         if (requested.group == "org.lwjgl") {
             useVersion(lwjglVersion)
         }
+		if (requested.group == "org.jetbrains.skiko") {
+			useVersion(skikoVersion)
+		}
     }
 }
 
@@ -81,6 +88,7 @@ repositories {
     maven("https://maven.2b2t.vc/releases") // Baritone
     maven("https://jitpack.io") // KDiscordIPC
     maven("https://api.modrinth.com/maven")
+	google()
     mavenCentral()
 
     // Allow the use of local libraries
@@ -124,6 +132,11 @@ loom {
             programArguments.addAll("--username", "Steve", "--uuid", "8667ba71b85a4004af54457a9734eed7", "--accessToken", "****")
             jvmArguments.addAll("-XX:+HeapDumpOnOutOfMemoryError", "-XX:+CreateCoredumpOnCrash")
         }
+
+        // Lambda cancels packets on the netty thread, which the game test packet counter cannot follow
+        matching { it.name == "clientGameTest" }.configureEach {
+            property("fabric.client.gametest.disableNetworkSynchronizer", "true")
+        }
     }
 }
 
@@ -166,14 +179,22 @@ dependencies {
 
     // Add dependencies on the required Kotlin modules.
     includeLib("io.github.classgraph:classgraph:${classGraphVersion}")
-    includeLib("com.github.beanbag44:KDiscordIPC:$discordIPCVersion")
+    includeLib("com.github.caoimhebyrne:KDiscordIPC:$discordIPCVersion")
     includeLib("com.pngencoder:pngencoder:$pngEncoderVersion")
 
-    includeLib("com.lambda:lambda-imgui-java-binding:$spairVersion")
-    includeLib("com.lambda:lambda-imgui-java-lwjgl3:$spairVersion")
-    includeLib("com.lambda:lambda-imgui-java-natives-windows:$spairVersion")
-    includeLib("com.lambda:lambda-imgui-java-natives-linux:$spairVersion")
-    includeLib("com.lambda:lambda-imgui-java-natives-macos:$spairVersion")
+
+	listOf("runtime:runtime", "ui:ui", "foundation:foundation").forEach { module ->
+		shadowLib("org.jetbrains.compose.$module-desktop:$composeVersion") {
+			exclude(group = "org.jetbrains.kotlin")
+			exclude(group = "org.jetbrains.kotlinx")
+		}
+	}
+	skikoPlatforms.forEach { platform ->
+		shadowLib("org.jetbrains.skiko:skiko-awt-runtime-$platform:$skikoVersion") {
+			exclude(group = "org.jetbrains.kotlin")
+			exclude(group = "org.jetbrains.kotlinx")
+		}
+	}
 
     // Ktor
     includeLib("io.ktor:ktor-client-core:$ktorVersion")
@@ -196,7 +217,7 @@ dependencies {
     modCompileOnly("maven.modrinth:litematica:$litematicaVersion")
 
 	// DevLogin
-//	modRuntimeOnly("com.ptsmods:devlogin:3.5.1:fabric")
+	modRuntimeOnly("com.ptsmods:devlogin:3.5.1:fabric")
 
     // Test implementations
     testImplementation(kotlin("test"))
@@ -299,6 +320,8 @@ kotlin {
 
     compilerOptions {
         freeCompilerArgs.addAll("-Xcontext-parameters", "-Xconsistent-data-class-copy-visibility", "-Xannotation-default-target=param-property")
+        // DSL markers on functions are kept for IDE highlighting, https://youtrack.jetbrains.com/issue/KT-83668
+        freeCompilerArgs.add("-Xwarning-level=DSL_MARKER_APPLIED_TO_WRONG_TARGET:disabled")
     }
 
     jvmToolchain(21)

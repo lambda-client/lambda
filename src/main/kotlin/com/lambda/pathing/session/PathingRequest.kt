@@ -18,7 +18,7 @@
 package com.lambda.pathing.session
 
 import com.lambda.context.Automated
-import com.lambda.interaction.managers.Request
+import com.lambda.interaction.manager.Request
 import com.lambda.pathing.core.Stance
 
 class PathingRequest(

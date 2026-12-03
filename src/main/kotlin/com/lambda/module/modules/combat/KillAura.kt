@@ -18,28 +18,34 @@
 package com.lambda.module.modules.combat
 
 import com.lambda.config.Tab
-import com.lambda.config.automation.AutomationConfig.Companion.setDefaultAutomationConfig
+import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.blocks.TargetingSettings
 import com.lambda.config.editSetting
 import com.lambda.config.hide
 import com.lambda.config.hideAllExcept
+import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.config.settings.comparable.enumSetting
+import com.lambda.config.settings.numeric.doubleSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
 import com.lambda.event.events.InventoryEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
-import com.lambda.interaction.managers.hotbar.HotbarRequest
-import com.lambda.interaction.managers.rotating.IRotationRequest.Companion.rotationRequest
-import com.lambda.interaction.material.StackSelection.Companion.selectStack
+import com.lambda.interaction.container.containers.HotbarContainer
+import com.lambda.interaction.container.selection.select
+import com.lambda.interaction.container.selection.stackSelection
+import com.lambda.interaction.handler.handlers.ContainerHandler.findSlot
+import com.lambda.interaction.manager.managers.hotbar.hotbarRequest
+import com.lambda.interaction.manager.managers.rotating.rotationRequest
 import com.lambda.module.Module
-import com.lambda.module.tag.ModuleTag
-import com.lambda.threading.runSafeAutomated
+import com.lambda.module.ModuleTag
+import com.lambda.threading.withSafeAutomated
 import com.lambda.util.NamedEnum
 import com.lambda.util.item.ItemStackUtils.attackDamage
 import com.lambda.util.item.ItemStackUtils.attackSpeed
 import com.lambda.util.math.random
 import com.lambda.util.player.RotationUtils.lookAtEntity
-import com.lambda.util.player.SlotUtils.hotbarStacks
 import net.minecraft.entity.Entity
 import net.minecraft.item.ItemStack
 import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket
@@ -55,14 +61,14 @@ object KillAura : Module(
     private const val GENERAL_TAB = "General"
     private const val TARGETING_TAB = "Targeting"
 
-    @Tab(GENERAL_TAB) private val rotate by setting("Rotate", true)
-    @Tab(GENERAL_TAB) private val swap by setting("Swap", true, "Swap to the item with the highest damage")
-    @Tab(GENERAL_TAB) private val disableWhileGliding by setting("Disable While Gliding", false, "Disables when gliding with an elytra")
-    @Tab(GENERAL_TAB) private val damageMode by setting("Damage Mode", DamageMode.Dps)
-    @Tab(GENERAL_TAB) private val attackMode by setting("Attack Mode", AttackMode.Cooldown)
-    @Tab(GENERAL_TAB) private val cooldownShrink by setting("Cooldown Offset", 0, 0..5, 1) { attackMode == AttackMode.Cooldown }
-    @Tab(GENERAL_TAB) private val hitDelay1 by setting("Hit Delay 1", 2.0, 0.0..20.0, 1.0) { attackMode == AttackMode.Delay }
-    @Tab(GENERAL_TAB) private val hitDelay2 by setting("Hit Delay 2", 6.0, 0.0..20.0, 1.0) { attackMode == AttackMode.Delay }
+    @Tab(GENERAL_TAB) private val rotate by boolSetting("Rotate", true)
+    @Tab(GENERAL_TAB) private val swap by boolSetting("Swap", true, "Swap to the item with the highest damage")
+    @Tab(GENERAL_TAB) private val disableWhileGliding by boolSetting("Disable While Gliding", false, "Disables when gliding with an elytra")
+    @Tab(GENERAL_TAB) private val damageMode by enumSetting("Damage Mode", DamageMode.Dps)
+    @Tab(GENERAL_TAB) private val attackMode by enumSetting("Attack Mode", AttackMode.Cooldown)
+    @Tab(GENERAL_TAB) private val cooldownShrink by intSetting("Cooldown Offset", 0, 0..5, 1) { attackMode == AttackMode.Cooldown }
+    @Tab(GENERAL_TAB) private val hitDelay1 by doubleSetting("Hit Delay 1", 2.0, 0.0..20.0, 1.0) { attackMode == AttackMode.Delay }
+    @Tab(GENERAL_TAB) private val hitDelay2 by doubleSetting("Hit Delay 2", 6.0, 0.0..20.0, 1.0) { attackMode == AttackMode.Delay }
 
     @Tab(TARGETING_TAB) private val targetingSettings by configBlock(TargetingSettings.CombatSettings(this))
 
@@ -93,14 +99,12 @@ object KillAura : Module(
                 hideAllExcept(::buildConfig, ::hotbarConfig, ::rotationConfig)
                 buildConfig.apply {
                     hide(
-                        ::pathing, ::collectDrops,
+                        ::pathing,
                         ::spleefEntities, ::maxPendingActions, ::actionTimeout,
                         ::maxBuildDependencies, ::blockReach
                     )
                 }
-                hotbarConfig.apply {
-                    ::tickStageMask.editSetting { defaultValue(mutableSetOf(TickEvent.Pre)) }
-                }
+                hotbarConfig::tickStageMask.editSetting { defaultValue(mutableSetOf(TickEvent.Pre)) }
             }
 
         listen<InventoryEvent.HotbarSlot.Update> { cooldownFromSwap = true }
@@ -111,7 +115,7 @@ object KillAura : Module(
             target?.let { entity ->
                 // Wait until the rotation has a hit result on the entity
                 var rotated = true
-                if (rotate) runSafeAutomated {
+                if (rotate) withSafeAutomated {
                     val rotationRequest = lookAtEntity(entity)?.rotation?.let { rotationRequest { rotation(it) } }?.submit() ?: return@listen
                     rotated = rotationRequest.done && entity === prevEntity && validServerRot
                     prevEntity = entity
@@ -119,14 +123,21 @@ object KillAura : Module(
                 }
 
                 if (swap) {
-                    val selection = selectStack().sortByDescending {
-                        damageMode.block(this, it)
-                    }
+                    val selection =
+                        stackSelection {
+                            sortedWith {
+                                compareByDescending {
+                                    damageMode.block(this@listen, it.stack)
+                                }
+                            }
+                        }
 
-                    selection.bestItemMatch(player.hotbarStacks)?.let { bestStack ->
-                        val slotId = player.hotbarStacks.indexOf(bestStack)
-                        if (!HotbarRequest(slotId, this@KillAura, nowOrNothing = false).submit().done) return@listen
-                    }
+                    val slot =
+                        findSlot(
+                            selection,
+                            HotbarContainer.select()
+                        ) ?: return@listen
+                    if (!hotbarRequest(slot.index).submit().done) return@listen
                 }
 
                 if (!rotated) return@listen

@@ -17,8 +17,8 @@
 
 package com.lambda.pathing.movement
 
-import com.lambda.interaction.managers.rotating.MouseHand
-import com.lambda.interaction.managers.rotating.MouseLook
+import com.lambda.interaction.manager.managers.rotating.MouseHand
+import com.lambda.interaction.manager.managers.rotating.MouseLook
 import com.lambda.pathing.movement.control.Turning
 import com.lambda.pathing.physics.FallLimits
 import com.lambda.pathing.physics.FallRule

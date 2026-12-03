@@ -19,15 +19,16 @@ package com.lambda.module.modules.world
 
 import baritone.api.pathing.goals.GoalBlock
 import com.lambda.config.Group
-import com.lambda.config.automation.AutomationConfig.Companion.setDefaultAutomationConfig
+import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.blocks.WorldLineSettings
-import com.lambda.config.editSetting
 import com.lambda.config.forEachSetting
 import com.lambda.config.hide
 import com.lambda.config.hideBlock
+import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.complex.Bind
-import com.lambda.config.settings.complex.KeybindSetting.Companion.onPress
-import com.lambda.config.settings.complex.KeybindSetting.Companion.onRelease
+import com.lambda.config.settings.complex.bindSetting
+import com.lambda.config.settings.numeric.doubleSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
 import com.lambda.event.events.TickEvent
@@ -35,20 +36,26 @@ import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
 import com.lambda.graphics.util.DirectionMask
 import com.lambda.interaction.construction.verify.TargetState
-import com.lambda.interaction.handlers.BaritoneHandler
-import com.lambda.interaction.managers.hotbar.HotbarRequest
-import com.lambda.interaction.managers.inventory.InventoryRequest.Companion.inventoryRequest
-import com.lambda.interaction.material.StackSelection.Companion.selectStack
+import com.lambda.interaction.container.containers.HotbarContainer
+import com.lambda.interaction.container.containers.InventoryContainer
+import com.lambda.interaction.container.selection.StackSelection
+import com.lambda.interaction.container.selection.select
+import com.lambda.interaction.container.selection.stackSelection
+import com.lambda.interaction.handler.handlers.BaritoneHandler
+import com.lambda.interaction.handler.handlers.ContainerHandler.findSlot
+import com.lambda.interaction.manager.managers.hotbar.hotbarRequest
+import com.lambda.interaction.manager.managers.inventory.inventoryRequest
 import com.lambda.module.Module
+import com.lambda.module.ModuleTag
 import com.lambda.module.modules.world.AutoPortal.PosHandler.currAnchorPos
 import com.lambda.module.modules.world.AutoPortal.PosHandler.obiPositions
 import com.lambda.module.modules.world.AutoPortal.PosHandler.portalPositions
 import com.lambda.module.modules.world.AutoPortal.PosHandler.prevAnchorPos
-import com.lambda.module.tag.ModuleTag
-import com.lambda.task.RootTask.run
 import com.lambda.task.Task
-import com.lambda.task.tasks.BuildTask.Companion.build
-import com.lambda.task.wrappers.thenOrNull
+import com.lambda.task.TaskMarker
+import com.lambda.task.start
+import com.lambda.task.tasks.build
+import com.lambda.task.tasks.wrappers.thenOrNull
 import com.lambda.threading.runSafe
 import com.lambda.util.BlockUtils.blockState
 import com.lambda.util.BlockUtils.isEmpty
@@ -59,10 +66,7 @@ import com.lambda.util.extension.tickDelta
 import com.lambda.util.math.lerp
 import com.lambda.util.math.setAlpha
 import com.lambda.util.math.vec3d
-import com.lambda.util.player.SlotUtils.hotbarAndInventorySlots
-import com.lambda.util.player.SlotUtils.hotbarSlots
 import net.minecraft.block.Blocks
-import net.minecraft.item.FlintAndSteelItem
 import net.minecraft.item.Items
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket
 import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket
@@ -76,14 +80,14 @@ import net.minecraft.util.math.Vec3d
 @Suppress("unused")
 object AutoPortal : Module(
 	name = "AutoPortal",
-	description = "Automatically places and lights a nether portal",
+	description = "Automatically builds a nether portal",
 	tag = ModuleTag.WORLD
 ) {
 	private const val RENDER_GROUP = "Renders"
 	private const val FILL_GROUP = "Fill"
 	private const val OUTLINE_GROUP = "Outline"
 
-	private val previewPlace by setting("Preview Place", Bind.EMPTY, "The keybind to preview the portal placement and subsequentially place the portal")
+	private val previewPlace by bindSetting("Preview Place", Bind.EMPTY, "The keybind to preview the portal placement and subsequentially place the portal")
 		.onPress { preview = true }
 		.onRelease {
 			preview = false
@@ -105,22 +109,22 @@ object AutoPortal : Module(
 					else null
 				}
 				.onCompletion { buildTask = null }
-				.run()
+				.start()
 		}
-	private val corners by setting("Corners", false)
-	private val light by setting("Light", true, "Attempts to automatically light the portal after building")
-	private val walkIn by setting("Walk In", true, "Automatically paths into the portal with baritone") { light }
-	private val inventory by setting("Inventory", true, "Allows access to the players inventory when retrieving a flint and steel for lighting the portal")
-	private val forwardOffset by setting("Forward Offset", 3, 0..10)
-	private val sidewaysOffset by setting("Sideways Offset", 0, -5..5)
-	private val yOffset by setting("Y Offset", 0, -5..5)
-	private val lockToGround by setting("Lock To Ground", true)
-	private val allowUpwardShift by setting("Allow Upward Shift", true, "Allows shifting the portal up to find ground when it would be placed inside blocks") { lockToGround }
+	private val corners by boolSetting("Corners", false)
+	private val light by boolSetting("Light", true, "Attempts to automatically light the portal after building")
+	private val walkIn by boolSetting("Walk In", true, "Automatically paths into the portal with baritone") { light }
+	private val inventory by boolSetting("Inventory", true, "Allows access to the players inventory when retrieving a flint and steel for lighting the portal")
+	private val forwardOffset by intSetting("Forward Offset", 3, 0..10)
+	private val sidewaysOffset by intSetting("Sideways Offset", 0, -5..5)
+	private val yOffset by intSetting("Y Offset", 0, -5..5)
+	private val lockToGround by boolSetting("Lock To Ground", true)
+	private val allowUpwardShift by boolSetting("Allow Upward Shift", true, "Allows shifting the portal up to find ground when it would be placed inside blocks") { lockToGround }
 
-	@Group(RENDER_GROUP) private val renders by setting("Renders", true)
-	@Group(RENDER_GROUP) private val interpolate by setting("Interpolate", true, "Interpolates the portal renders from position to position") { renders }
-	@Group(RENDER_GROUP) private val depthTest by setting("Depth Test", false) { renders }
-	@Group(RENDER_GROUP, FILL_GROUP) private val fillAlpha by setting("Fill Alpha", 0.3, 0.0..1.0, 0.01) { renders }
+	@Group(RENDER_GROUP) private val renders by boolSetting("Renders", true)
+	@Group(RENDER_GROUP) private val interpolate by boolSetting("Interpolate", true, "Interpolates the portal renders from position to position") { renders }
+	@Group(RENDER_GROUP) private val depthTest by boolSetting("Depth Test", false) { renders }
+	@Group(RENDER_GROUP, FILL_GROUP) private val fillAlpha by doubleSetting("Fill Alpha", 0.3, 0.0..1.0, 0.01) { renders }
 	@Group(RENDER_GROUP, OUTLINE_GROUP) private val outlineConfig by configBlock(WorldLineSettings(this))
 		.withEdits {
 			hide(::startColor, ::endColor)
@@ -136,9 +140,6 @@ object AutoPortal : Module(
 		setDefaultAutomationConfig()
 			.withEdits {
 				hideBlock(::eatConfig)
-				hotbarConfig::tickStageMask.editSetting {
-					defaultValue(mutableSetOf(TickEvent.Pre, TickEvent.Input.Post))
-				}
 			}
 
 		listen<TickEvent.Pre> {
@@ -276,7 +277,7 @@ object AutoPortal : Module(
 			}
 	}
 
-	private class LightTask(
+	private class LightTask @TaskMarker constructor(
 		private val pos: BlockPos,
 		private val walkIn: Boolean
 	) : Task<Unit>() {
@@ -323,45 +324,41 @@ object AutoPortal : Module(
 				return
 			}
 
-			val sel = selectStack(1) { isItem<FlintAndSteelItem>() }
+			val selection = Items.FLINT_AND_STEEL.select()
 
-			val hotbarStack = sel.filterSlots(player.hotbarSlots).firstOrNull()
-			if (hotbarStack != null) {
-				val request = HotbarRequest(
-					hotbarStack.index,
-					this@AutoPortal,
-					keepTicks = 0
-				).submit(queueIfMismatchedStage = false)
+			val hotbarIndex = selection.bestMatch(HotbarContainer.slots)?.index
+			if (hotbarIndex != null) {
+				val request =
+					hotbarRequest(hotbarIndex) {
+						keepTicks(0)
+					}.submit(false)
 				if (request.done) block()
 				return
 			}
 
 			val invSlot =
-				if (inventory) sel.filterSlots(player.hotbarAndInventorySlots).firstOrNull()
+				if (inventory) findSlot(selection, InventoryContainer.select())
 				else null
 			if (invSlot == null) {
 				failure("No Flint and Steel!")
 				return
 			}
 			val hotbarSlotToSwapWith =
-				player.hotbarSlots.find { slot ->
-					slot.stack.isEmpty
-				}?.index ?: 8
+				findSlot(
+					stackSelection(StackSelection.UNBOUNDED) { isEmpty() },
+					HotbarContainer.select()
+				)?.index ?: 8
 
 			inventoryRequest {
-				swap(invSlot.id, hotbarSlotToSwapWith)
+				swapWithHotbar(invSlot.id, hotbarSlotToSwapWith)
 				action {
-					val request = HotbarRequest(
-						hotbarSlotToSwapWith,
-						this@AutoPortal,
-						keepTicks = 0,
-						nowOrNothing = true
-					).submit(queueIfMismatchedStage = false)
-					if (request.done) {
-						block()
-					}
+					val request =
+						hotbarRequest(hotbarSlotToSwapWith) {
+							keepTicks(0)
+						}.submit(false)
+					if (request.done) block()
 				}
-				swap(invSlot.id, hotbarSlotToSwapWith)
+				swapWithHotbar(invSlot.id, hotbarSlotToSwapWith)
 			}.submit()
 		}
 	}

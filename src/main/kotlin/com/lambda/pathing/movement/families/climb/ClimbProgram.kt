@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.movement.families.climb
 
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.pathing.core.alongEdge
 import com.lambda.pathing.core.center
 import com.lambda.pathing.movement.ControlProgram

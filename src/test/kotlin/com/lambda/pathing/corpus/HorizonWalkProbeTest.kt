@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.corpus
 
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.pathing.coarse.*
 import com.lambda.pathing.coarse.edges.*
 import com.lambda.pathing.coarse.field.*

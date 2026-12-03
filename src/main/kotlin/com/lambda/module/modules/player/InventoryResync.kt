@@ -17,11 +17,12 @@
 
 package com.lambda.module.modules.player
 
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
-import com.lambda.interaction.managers.inventory.InventoryRequest.Companion.inventoryRequest
+import com.lambda.interaction.manager.managers.inventory.inventoryRequest
 import com.lambda.module.Module
-import com.lambda.module.tag.ModuleTag
+import com.lambda.module.ModuleTag
 import com.lambda.util.TickTimer
 
 @Suppress("unused")
@@ -31,7 +32,7 @@ object InventoryResync : Module(
 	tag = ModuleTag.PLAYER,
 	modulePriority = 10
 ) {
-	private val delay by setting("Delay", 100, 0..1000, 5, unit = " ticks")
+	private val delay by intSetting("Delay", 100, 0..1000, 5, unit = " ticks")
 
 	private val timer = TickTimer()
 

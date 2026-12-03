@@ -19,7 +19,8 @@ package com.lambda.interaction.construction.verify
 
 import com.lambda.context.AutomatedSafeContext
 import com.lambda.context.SafeContext
-import com.lambda.interaction.handlers.ContainerHandler.findDisposable
+import com.lambda.interaction.container.selection.stackSelection
+import com.lambda.interaction.handler.handlers.ContainerHandler.findStack
 import com.lambda.util.BlockUtils.blockState
 import com.lambda.util.BlockUtils.emptyState
 import com.lambda.util.BlockUtils.isEmpty
@@ -34,6 +35,7 @@ import net.minecraft.state.property.Property
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Direction
 
+//ToDo: Rethink this design
 sealed class TargetState : StateMatcher {
     data object Empty : TargetState() {
         override fun toString() = "Empty"
@@ -45,7 +47,7 @@ sealed class TargetState : StateMatcher {
             ignoredProperties: Collection<Property<*>>
         ) = state.isEmpty
 
-        context(_: AutomatedSafeContext)
+        context(automatedSafeContext: AutomatedSafeContext)
         override fun getStack(pos: BlockPos): ItemStack = ItemStack.EMPTY
 
         context(automatedSafeContext: AutomatedSafeContext)
@@ -64,10 +66,10 @@ sealed class TargetState : StateMatcher {
             ignoredProperties: Collection<Property<*>>
         ) = state.isAir
 
-        context(_: AutomatedSafeContext)
+        context(automatedSafeContext: AutomatedSafeContext)
         override fun getStack(pos: BlockPos): ItemStack = ItemStack.EMPTY
 
-        context(_: AutomatedSafeContext)
+        context(automatedSafeContext: AutomatedSafeContext)
         override fun getState(pos: BlockPos): BlockState = Blocks.AIR.defaultState
 
         override fun isEmpty() = true
@@ -86,12 +88,15 @@ sealed class TargetState : StateMatcher {
         context(automatedSafeContext: AutomatedSafeContext)
         override fun getStack(pos: BlockPos) =
             with(automatedSafeContext) {
-                findDisposable()?.stacks?.firstOrNull {
-                    it.item in inventoryConfig.disposables && it.item.block !in replace
-                } ?: ItemStack(Items.NETHERRACK)
+                findStack(
+                    stackSelection {
+                        ofAnyItems(inventoryConfig.disposables)
+                        predicate { stack, _ -> stack.item.block !in replace }
+                    }
+                ) ?: ItemStack(Items.NETHERRACK)
             }
 
-        context(_: AutomatedSafeContext)
+        context(automatedSafeContext: AutomatedSafeContext)
         override fun getState(pos: BlockPos): BlockState = getStack(pos).item.block.defaultState
 
         override fun isEmpty() = false
@@ -113,12 +118,11 @@ sealed class TargetState : StateMatcher {
         context(automatedSafeContext: AutomatedSafeContext)
         override fun getStack(pos: BlockPos) =
             with(automatedSafeContext) {
-                findDisposable()?.stacks?.firstOrNull {
-                    it.item in inventoryConfig.disposables
-                } ?: ItemStack(Items.NETHERRACK)
+                findStack(stackSelection { ofAnyItems(inventoryConfig.disposables) })
+                    ?: ItemStack(Items.NETHERRACK)
             }
 
-        context(_: AutomatedSafeContext)
+        context(automatedSafeContext: AutomatedSafeContext)
         override fun getState(pos: BlockPos): BlockState = getStack(pos).item.block.defaultState
 
         override fun isEmpty() = false
@@ -138,7 +142,7 @@ sealed class TargetState : StateMatcher {
         override fun getStack(pos: BlockPos): ItemStack =
 			blockState.block.getPickStack(automatedSafeContext.world, pos, blockState, true)
 
-        context(_: AutomatedSafeContext)
+        context(automatedSafeContext: AutomatedSafeContext)
         override fun getState(pos: BlockPos): BlockState = blockState
 
         override fun isEmpty() = blockState.isEmpty
@@ -158,7 +162,7 @@ sealed class TargetState : StateMatcher {
         override fun getStack(pos: BlockPos): ItemStack =
             block.getPickStack(automatedSafeContext.world, pos, block.defaultState, true)
 
-        context(_: AutomatedSafeContext)
+        context(automatedSafeContext: AutomatedSafeContext)
         override fun getState(pos: BlockPos): BlockState = block.defaultState
 
         override fun isEmpty() = block.defaultState.isEmpty
@@ -179,9 +183,9 @@ sealed class TargetState : StateMatcher {
         context(automatedSafeContext: AutomatedSafeContext)
         override fun getStack(pos: BlockPos): ItemStack = itemStack
 
-        context(_: AutomatedSafeContext)
+        context(automatedSafeContext: AutomatedSafeContext)
         override fun getState(pos: BlockPos): BlockState = block.defaultState
 
-        override fun isEmpty() = false
+        override fun isEmpty() = block.defaultState.isEmpty
     }
 }

@@ -17,11 +17,11 @@
 
 package com.lambda.pathing.physics
 
-import com.lambda.interaction.managers.rotating.Rotation
-import com.lambda.interaction.managers.rotating.RotationManager
+import com.lambda.interaction.manager.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.mixin.entity.ClientPlayerEntityAccessor
 import com.lambda.util.math.DOWN
-import com.lambda.util.math.flooredBlockPos
+import com.lambda.util.math.blockPos
 import com.lambda.util.math.plus
 import com.lambda.util.math.times
 import com.lambda.util.player.MovementUtils.movePitch
@@ -108,7 +108,7 @@ data class MovementSimulationState(
 				isSprinting = isSprinting,
 				isSneaking = isSneaking,
 				jumpingCooldown = 0,
-				velocityAffectingPos = (position + DOWN * Vanilla.VELOCITY_AFFECTING_POS_OFFSET.toDouble()).flooredBlockPos,
+				velocityAffectingPos = (position + DOWN * Vanilla.VELOCITY_AFFECTING_POS_OFFSET.toDouble()).blockPos,
 				horizontalCollision = false,
 				collidedSoftly = false,
 				verticalCollision = false,

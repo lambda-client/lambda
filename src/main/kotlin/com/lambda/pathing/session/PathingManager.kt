@@ -30,9 +30,9 @@ import com.lambda.event.events.TickEvent
 import com.lambda.event.events.WorldEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
-import com.lambda.interaction.managers.Manager
-import com.lambda.interaction.managers.interacting.InteractManager
-import com.lambda.interaction.managers.rotating.RotationManager
+import com.lambda.interaction.manager.Manager
+import com.lambda.interaction.manager.managers.interacting.InteractManager
+import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.debug.PlanningDebugChannel
 import com.lambda.pathing.debug.ServerCorrections

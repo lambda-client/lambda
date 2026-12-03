@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.movement.launch
 
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.pathing.fixtures.ProbeScenarios.PROFILE
 import com.lambda.pathing.physics.MovementSimulationInput
 import com.lambda.pathing.physics.MovementSimulationState

@@ -17,18 +17,50 @@
 
 package com.lambda.module.modules.world
 
-import com.lambda.config.automation.AutomationConfig.Companion.setDefaultAutomationConfig
-import com.lambda.config.editTypedSettings
+import com.lambda.config.Group
+import com.lambda.config.automation.setDefaultAutomationConfig
+import com.lambda.config.blocks.HotbarConfig
+import com.lambda.config.blocks.checkEat
+import com.lambda.config.editSetting
+import com.lambda.config.settings.collections.blockCollectionSetting
+import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.config.settings.comparable.enumSetting
+import com.lambda.config.settings.complex.blockSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
-import com.lambda.interaction.construction.blueprint.Blueprint.Companion.emptyStructure
-import com.lambda.interaction.construction.blueprint.PropagatingBlueprint.Companion.propagatingBlueprint
+import com.lambda.context.Automated
+import com.lambda.context.AutomatedSafeContext
+import com.lambda.interaction.construction.blueprint.EMPTY_STRUCTURE
+import com.lambda.interaction.construction.blueprint.propagatingBlueprint
 import com.lambda.interaction.construction.verify.TargetState
-import com.lambda.interaction.handlers.BaritoneHandler
+import com.lambda.interaction.container.identity
+import com.lambda.interaction.container.selection.ContainerSelection
+import com.lambda.interaction.container.selection.StackSelection
+import com.lambda.interaction.container.selection.mutate
+import com.lambda.interaction.container.selection.select
+import com.lambda.interaction.container.selection.stackSelection
+import com.lambda.interaction.handler.handlers.BaritoneHandler
+import com.lambda.interaction.handler.handlers.ContainerHandler.count
+import com.lambda.interaction.handler.handlers.ContainerHandler.findSlots
+import com.lambda.interaction.handler.handlers.ContainerHandler.findStacks
+import com.lambda.interaction.handler.handlers.ContainerHandler.stacksAvailable
+import com.lambda.interaction.manager.managers.rotating.rotationRequest
 import com.lambda.module.Module
-import com.lambda.module.tag.ModuleTag
-import com.lambda.task.RootTask.run
+import com.lambda.module.ModuleTag
 import com.lambda.task.Task
-import com.lambda.task.tasks.BuildTask.Companion.build
+import com.lambda.task.TaskMarker
+import com.lambda.task.start
+import com.lambda.task.tasks.DropTarget
+import com.lambda.task.tasks.MergeHandling
+import com.lambda.task.tasks.build
+import com.lambda.task.tasks.drop
+import com.lambda.task.tasks.farmEnderChests
+import com.lambda.task.tasks.purgePickups
+import com.lambda.task.tasks.wrappers.softFail
+import com.lambda.task.tasks.wrappers.taskOrNull
+import com.lambda.task.tasks.wrappers.thenOrNull
+import com.lambda.task.tasks.wrappers.withLifetimeParent
+import com.lambda.util.BlockUtils.blockState
 import com.lambda.util.CommunicationUtils.info
 import com.lambda.util.Describable
 import com.lambda.util.NamedEnum
@@ -37,218 +69,386 @@ import com.lambda.util.extension.moveY
 import com.lambda.util.math.MathUtils.floorToInt
 import com.lambda.util.math.rotateClockwise
 import com.lambda.util.player.MovementUtils.octant
+import com.lambda.util.player.MovementUtils.yaw
 import com.lambda.util.world.StructureUtils.generateDirectionalTube
 import net.minecraft.block.Block
 import net.minecraft.block.Blocks
+import net.minecraft.item.Items
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Direction
 import net.minecraft.util.math.EightWayDirection
 import net.minecraft.util.math.Vec3i
 
 object HighwayTools : Module(
-    name = "HighwayTools",
-    description = "Auto highway builder",
-    tag = ModuleTag.WORLD,
+	name = "HighwayTools",
+	description = "Auto highway builder",
+	tag = ModuleTag.WORLD,
 ) {
-    private val height by setting("Height", 4, 2..10, 1)
-    private val width by setting("Width", 6, 1..30, 1)
-    private val pavement by setting("Pavement", Material.Block, "Material for the pavement")
-    private val rimHeight by setting("Pavement Rim Height", 1, 0..6, 1) { pavement != Material.None }
-    private val cornerBlock by setting("Corner", Corner.None, "Include corner blocks in the highway") { pavement != Material.None }
-    private val pavementMaterial by setting("Pavement Material", Blocks.OBSIDIAN, "Material to build the highway with") { pavement == Material.Block }
-    private val floor by setting("Floor", Material.None, "Material for the floor")
-    private val floorMaterial by setting("Floor Material", Blocks.NETHERRACK, "Material to build the floor with") { floor == Material.Block }
-    private val rightWall by setting("Right Wall", Material.None, "Build the right wall")
-    private val leftWall by setting("Left Wall", Material.None, "Build the left wall")
-    private val wallMaterial by setting("Wall Material", Blocks.NETHERRACK, "Material to build the walls with") { rightWall == Material.Block || leftWall == Material.Block }
-    private val ceiling by setting("Ceiling", Material.None, "Material for the ceiling")
-    private val ceilingMaterial by setting("Ceiling Material", Blocks.OBSIDIAN, "Material to build the ceiling with") { ceiling == Material.Block }
-    private val replaceableSolids by setting("Replaceable Solids", setOf(Blocks.MAGMA_BLOCK, Blocks.SOUL_SAND))
-    private val distance by setting("Distance", -1, -1..1000000, 1, "Distance to build the highway/tunnel (negative for infinite)")
-    private val sliceSize by setting("Slice Size", 3, 1..5, 1, "Number of slices to build at once")
+	private const val PAVEMENT_GROUP = "Pavement"
+	private const val FLOOR_GROUP = "Floor"
+	private const val WALL_GROUP = "Wall"
+	private const val CEILING_GROUP = "Ceiling"
+	private const val ECHEST_GROUP = "EChest Farming"
+	private const val STACK_SIZE = 64
 
-    private var octant = EightWayDirection.NORTH
-    private var distanceMoved = 0
-    private var startPos = BlockPos.ORIGIN
-    private var currentPos = BlockPos.ORIGIN
-    private var runningTask: Task<*>? = null
+	private val height by intSetting("Height", 4, 2..10, 1)
+	private val width by intSetting("Width", 6, 1..30, 1)
 
-    enum class Material(
-        override val displayName: String,
-        override val description: String
-    ): NamedEnum, Describable {
-        None("None", "Wont pave the highway"),
-        Solid("Solid", "Paves the highway with solid blocks. Will use any full block available. Useful if you only want to make sure that the highway is encased."),
-        Block("Block", "Paves the highway with a specific block. Will use the block you specified in the settings"),
-    }
+	@Group(PAVEMENT_GROUP) private val pavement by enumSetting("Pavement", Material.Block, "Material for the pavement")
+	@Group(PAVEMENT_GROUP) private val pavementMaterial by blockSetting("Pavement Material", Blocks.OBSIDIAN, "Material to build the highway with") { pavement == Material.Block }
+	@Group(PAVEMENT_GROUP) private val rimHeight by intSetting("Pavement Rim Height", 1, 0..6, 1) { pavement != Material.None }
+
+	@Group(FLOOR_GROUP) private val floor by enumSetting("Floor", Material.None, "Material for the floor")
+	@Group(FLOOR_GROUP) private val floorMaterial by blockSetting("Floor Material", Blocks.NETHERRACK, "Material to build the floor with") { floor == Material.Block }
+
+	@Group(WALL_GROUP) private val rightWall by enumSetting("Right Wall", Material.None, "Build the right wall")
+	@Group(WALL_GROUP) private val leftWall by enumSetting("Left Wall", Material.None, "Build the left wall")
+	@Group(WALL_GROUP) private val wallMaterial by blockSetting("Wall Material", Blocks.NETHERRACK, "Material to build the walls with") { rightWall == Material.Block || leftWall == Material.Block }
+
+	@Group(CEILING_GROUP) private val ceiling by enumSetting("Ceiling", Material.None, "Material for the ceiling")
+	@Group(CEILING_GROUP) private val ceilingMaterial by blockSetting("Ceiling Material", Blocks.OBSIDIAN, "Material to build the ceiling with") { ceiling == Material.Block }
+
+	@Group(ECHEST_GROUP) private val farmEnderChests by boolSetting("Farm Ender Chests", true, "Farms Ender Chests for obsidian when running low")
+	@Group(ECHEST_GROUP) private val echestRestockStacks by intSetting("Echest Restock Stacks", 5, 1..27, 1, "Stacks of Ender Chests to acquire when restocking", " stack(s)") { farmEnderChests }
+	@Group(ECHEST_GROUP) private val minDisposableStacks by intSetting("Min Disposable Stacks", 5, 1..27, 1, "Minimum stacks of disposables to keep", " stack(s)") { farmEnderChests }
+	@Group(ECHEST_GROUP) private val silentSwap by boolSetting("Silent Swap", true, "Silently swaps when farming Ender Chests for maximum speed") { farmEnderChests }
+
+	private val cornerBlock by enumSetting("Corner", Corner.None, "Include corner blocks in the highway") { pavement != Material.None }
+	private val replaceableSolids by blockCollectionSetting("Replaceable Solids", setOf(Blocks.MAGMA_BLOCK, Blocks.SOUL_SAND))
+	private val distance by intSetting("Distance", -1, -1..1000000, 1, "Distance to build the highway/tunnel (negative for infinite)")
+	private val sliceSize by intSetting("Slice Size", 3, 1..5, 1, "Number of slices to build at once")
+
+	private val echestRestockCount get() = echestRestockStacks * STACK_SIZE
+	private val minDisposablesCount get() = minDisposableStacks * STACK_SIZE
+
+	private var octant = EightWayDirection.NORTH
+	private var distanceMoved = 0
+	private var startPos = BlockPos.ORIGIN
+	private var currentPos = BlockPos.ORIGIN
+	private var runningTask: Task<*>? = null
+	private val Automated.dropRotation
+		get() = rotationRequest { rotation(octant.yaw + 180.0, -20.0) }
+
+	private val OBI_SELECTION = Items.OBSIDIAN.select(StackSelection.UNBOUNDED)
+	private val PREDICTED_OBI_SELECTION = OBI_SELECTION.mutate { predictFutureStates() }
+
+	private val NOT_OBI_OR_ECHEST_SELECTION =
+		stackSelection(StackSelection.UNBOUNDED) {
+			noneOfItems(Items.ENDER_CHEST, Items.OBSIDIAN)
+			notShulkerBox()
+		}
+
+	enum class Material(
+		override val displayName: String,
+		override val description: String
+	) : NamedEnum, Describable {
+		None("None", "Wont change anything"),
+		Solid("Solid", "Places solid blocks. Will use any full block available. Useful if you only want to make sure that the highway is encased."),
+		Block("Block", "Places a specific block. Will use the block you specified in the settings"),
+	}
 
 	@Suppress("unused")
-    enum class Corner(
-        override val displayName: String,
-        override val description: String
-    ): NamedEnum, Describable {
-        None("None", "Wont fill the corner block of the highway pavement below the rims."),
-        Solid("Solid", "Fills the corner block of the highway pavement below the rims with solid blocks."),
-    }
+	enum class Corner(
+		override val displayName: String,
+		override val description: String
+	) : NamedEnum, Describable {
+		None("None", "Wont fill the corner block of the highway pavement below the rims."),
+		Solid("Solid", "Fills the corner block of the highway pavement below the rims with solid blocks."),
+	}
 
-    init {
+	init {
 		setDefaultAutomationConfig()
 			.withEdits {
-				buildConfig.apply {
-					editTypedSettings(::pathing) { defaultValue(true) }
+				buildConfig::pathing.editSetting { defaultValue(true) }
+				hotbarConfig::keepTicks.editSetting { defaultValue(0) }
+			}
+
+		onEnable {
+			octant = player.octant
+			startPos = player.blockPos
+			currentPos = startPos
+			buildHighway()
+		}
+
+		onDisable {
+			runningTask?.cancel()
+			runningTask = null
+			distanceMoved = 0
+			BaritoneHandler.cancel()
+		}
+	}
+
+	@TaskMarker
+	private fun buildHighway() {
+		runningTask = highwayBlueprint()
+			.build()
+			.onTickPre {
+				checkEat()
+					?.softFail()
+					?.start()
+			}
+			.onTickPre { structure ->
+				with(this) {
+					if (stacksAvailable(OBI_SELECTION, ContainerSelection.HOTBAR_AND_INVENTORY)) return@onTickPre null
+					if (!needsObi(structure)) return@onTickPre null
+
+					val disposableDrops = disposableDropTargets()
+					if (disposableDrops.isEmpty() && echestBreakCount(structure) <= 0) return@onTickPre null
+
+					taskOrNull {
+						if (disposableDrops.isEmpty()) null
+						else drop(disposableDrops) { dropRotation }
+					}.thenOrNull {
+						val breakCount = echestBreakCount(structure)
+						if (breakCount <= 0) null
+						else {
+							withEchestFarmConfig {
+								farmEnderChests(breakCount, restockCount = echestRestockCount)
+							}
+						}
+					}.withLifetimeParent {
+						purgePickups(NOT_OBI_OR_ECHEST_SELECTION, MergeHandling.Ignore) { dropRotation }
+					}.softFail()
+						.start()
 				}
-            }
+			}
+			.start()
+	}
 
-        onEnable {
-            octant = player.octant
-            startPos = player.blockPos
-            currentPos = startPos
-            buildHighway()
-        }
-        onDisable {
-            runningTask?.cancel()
-            runningTask = null
-            distanceMoved = 0
-            BaritoneHandler.cancel()
-        }
-    }
+	private fun <T> withEchestFarmConfig(block: Automated.() -> T) = EchestFarmingAutomated().run(block)
 
-    private fun buildHighway() {
-        runningTask = propagatingBlueprint {
-	        if (distance !in 0..distanceMoved) {
-		        var structure = emptyStructure()
-		        val slice = generateSlice()
-		        repeat(sliceSize) {
-			        structure = structure.plus(slice.map { it.key.add(currentPos) to it.value })
-			        val vec = Vec3i(octant.offsetX, 0, octant.offsetZ)
-			        currentPos = currentPos.add(vec)
-		        }
-		        distanceMoved += sliceSize
-		        structure
-	        } else {
-		        this@HighwayTools.info("Highway built")
-		        disable()
-		        emptyStructure()
-	        }
-        }.build(collectDrops = buildConfig.collectDrops, lifeMaintenance = true)
-            .run()
-    }
+	private class EchestFarmingAutomated : Automated by this {
+		override val hotbarConfig = EchestFarmingHotbarConfig()
 
-    private fun generateSlice(): Structure {
-        val structure = mutableMapOf<BlockPos, TargetState>()
-        val orthogonal = octant.rotateClockwise(2)
-        val center = (width / 2.0).floorToInt()
+		private class EchestFarmingHotbarConfig : HotbarConfig by hotbarConfig {
+			override val keepTicks get() = if (silentSwap) 0 else hotbarConfig.keepTicks
+		}
+	}
 
-        // Hole
-        structure += generateDirectionalTube(
-	        orthogonal,
-	        width,
-	        height,
-	        -center,
-	        0,
-        ).associateWith { TargetState.Air }
+	private fun highwayBlueprint() =
+		propagatingBlueprint {
+			if (distance in 0..distanceMoved) {
+				this@HighwayTools.info("Highway built!")
+				disable()
+				return@propagatingBlueprint EMPTY_STRUCTURE
+			}
 
-        if (pavement != Material.None) {
-            structure += generateDirectionalTube(
-	            orthogonal,
-	            width,
-	            1,
-	            -center,
-	            0,
-            ).associateWith { target(pavement, pavementMaterial) }
+			var structure = EMPTY_STRUCTURE
+			val slice = generateSlice()
+			repeat(sliceSize) {
+				structure = structure
+					.plus(slice.map { it.key.add(currentPos) to it.value })
+				val vec = Vec3i(octant.offsetX, 0, octant.offsetZ)
+				currentPos = currentPos.add(vec)
+			}
+			distanceMoved += sliceSize
+			structure
+		}
 
-            // Left rim
-            structure += generateDirectionalTube(
-	            orthogonal,
-	            1,
-	            rimHeight,
-	            -center + width - 1,
-	            1,
-            ).associateWith { target(pavement, pavementMaterial) }
+	private fun AutomatedSafeContext.disposableDropTargets(): List<DropTarget> {
+		val slots =
+			findSlots(
+				stackSelection(StackSelection.UNBOUNDED) {
+					ofAnyItems(inventoryConfig.disposables)
+					notEmpty()
+				},
+				ContainerSelection.HOTBAR_AND_INVENTORY
+			).orEmpty().sortedByDescending { it.stack.count }
+		var remaining = minDisposablesCount
+		return slots.mapIndexedNotNull { index, slot ->
+			val stack = slot.stack
+			val kept =
+				if (index < minDisposableStacks) minOf(stack.count, remaining)
+				else 0
+			remaining -= kept
+			val amount = stack.count - kept
+			if (amount <= 0) null
+			else slot.identity()?.let { DropTarget(it, stack, amount, whole = kept == 0, waitForResolution = false) }
+		}
+	}
 
-            // Right rim
-            structure += generateDirectionalTube(
-	            orthogonal,
-	            1,
-	            rimHeight,
-	            -center,
-	            1,
-            ).associateWith { target(pavement, pavementMaterial) }
+	private fun AutomatedSafeContext.needsObi(structure: Structure): Boolean {
+		if (!farmEnderChests) return false
 
-            if (cornerBlock == Corner.None && rimHeight > 0) {
-                // Support for the left rim
-                structure += generateDirectionalTube(
-	                orthogonal,
-	                1,
-	                1,
-	                -center + width - 1,
-	                0,
-                ).associateWith { TargetState.Support(Direction.UP) }
+		val remainingObi = structure
+			.count {
+				it.value.getState(it.key).isOf(Blocks.OBSIDIAN) &&
+						!blockState(it.key).isOf(Blocks.OBSIDIAN)
+			}
+		return count(PREDICTED_OBI_SELECTION, ContainerSelection.HOTBAR_AND_INVENTORY) < remainingObi
+	}
 
-                // Support for the right rim
-                structure += generateDirectionalTube(
-	                orthogonal,
-	                1,
-	                1,
-	                -center,
-	                0,
-                ).associateWith { TargetState.Support(Direction.UP) }
-            }
-        }
+	private fun AutomatedSafeContext.echestBreakCount(structure: Structure): Int {
+		if (!needsObi(structure)) return 0
 
-        if (ceiling != Material.None) {
-            structure += generateDirectionalTube(
-	            orthogonal,
-	            width,
-	            1,
-	            -center,
-	            height,
-            ).associateWith { target(ceiling, ceilingMaterial) }
-        }
+		val stacks =
+			findStacks(
+				StackSelection.ALL_PREDICTED,
+				ContainerSelection.HOTBAR_AND_INVENTORY,
+				sorted = false
+			).orEmpty()
+		return maxEchestBreaks(
+			freeSlots = stacks.count { it.isEmpty },
+			obiRoom = stacks.filter { it.isOf(Items.OBSIDIAN) }.sumOf { it.maxCount - it.count },
+			echestStacks = stacks.filter { it.isOf(Items.ENDER_CHEST) }.map { it.count },
+			restockCount = echestRestockCount
+		)
+	}
 
-        val wallElevation = if (pavement != Material.None) rimHeight else 0 + if (pavement != Material.None) 1 else 0
-        if (rightWall != Material.None) {
-            structure += generateDirectionalTube(
-	            orthogonal,
-	            1,
-	            height - wallElevation,
-	            -center + width,
-	            wallElevation,
-            ).associateWith { target(rightWall, wallMaterial) }
-        }
+	private fun maxEchestBreaks(
+		freeSlots: Int,
+		obiRoom: Int,
+		echestStacks: List<Int>,
+		restockCount: Int
+	): Int {
+		var free = freeSlots
+		var room = obiRoom
+		val echests = ArrayDeque(echestStacks.sorted())
+		var breaks = 0
 
-        if (leftWall != Material.None) {
-            structure += generateDirectionalTube(
-	            orthogonal,
-	            1,
-	            height - wallElevation,
-	            -center - 1,
-	            wallElevation,
-            ).associateWith { target(leftWall, wallMaterial) }
-        }
+		while (true) {
+			if (echests.isEmpty()) {
+				val restockSlots = (restockCount + 63) / 64
+				if (restockCount <= 0 || free < restockSlots) return breaks
+				free -= restockSlots
+				repeat(restockSlots) { echests.addLast(minOf(64, restockCount - it * 64)) }
+			}
 
-        if (floor != Material.None) {
-            structure += generateDirectionalTube(
-	            orthogonal,
-	            width,
-	            1,
-	            -center,
-	            -1,
-            ).associateWith { target(floor, floorMaterial) }
-        }
+			echests[0]--
+			if (echests[0] == 0) {
+				echests.removeFirst()
+				free++
+			}
 
-        val transformed = when {
-            pavement != Material.None -> structure.moveY(-1)
-            else -> structure
-        }
+			if (room < 8) {
+				if (free == 0) return breaks
+				free--
+				room += 64
+			}
+			room -= 8
+			breaks++
+		}
+	}
 
-        return transformed
-    }
+	private fun generateSlice(): Structure {
+		val structure = mutableMapOf<BlockPos, TargetState>()
+		val orthogonal = octant.rotateClockwise(2)
+		val center = (width / 2.0).floorToInt()
 
-    private fun target(target: Material, material: Block) =
-        when (target) {
-            Material.Solid -> TargetState.Solid(replaceableSolids)
-            Material.Block -> TargetState.Block(material)
-            else -> throw IllegalStateException("Invalid material")
-        }
+		// Hole
+		structure += generateDirectionalTube(
+			orthogonal,
+			width,
+			height,
+			-center,
+			0,
+		).associateWith { TargetState.Air }
+
+		if (pavement != Material.None) {
+			structure += generateDirectionalTube(
+				orthogonal,
+				width,
+				1,
+				-center,
+				0,
+			).associateWith { target(pavement, pavementMaterial) }
+
+			// Left rim
+			structure += generateDirectionalTube(
+				orthogonal,
+				1,
+				rimHeight,
+				-center + width - 1,
+				1,
+			).associateWith { target(pavement, pavementMaterial) }
+
+			// Right rim
+			structure += generateDirectionalTube(
+				orthogonal,
+				1,
+				rimHeight,
+				-center,
+				1,
+			).associateWith { target(pavement, pavementMaterial) }
+
+			if (cornerBlock == Corner.None && rimHeight > 0) {
+				// Support for the left rim
+				structure += generateDirectionalTube(
+					orthogonal,
+					1,
+					1,
+					-center + width - 1,
+					0,
+				).associateWith { TargetState.Support(Direction.UP) }
+
+				// Support for the right rim
+				structure += generateDirectionalTube(
+					orthogonal,
+					1,
+					1,
+					-center,
+					0,
+				).associateWith { TargetState.Support(Direction.UP) }
+			}
+		}
+
+		if (ceiling != Material.None) {
+			structure += generateDirectionalTube(
+				orthogonal,
+				width,
+				1,
+				-center,
+				height,
+			).associateWith { target(ceiling, ceilingMaterial) }
+		}
+
+		val wallElevation =
+			if (pavement != Material.None) rimHeight
+			else 0 + if (pavement != Material.None) 1 else 0
+
+		if (rightWall != Material.None) {
+			structure += generateDirectionalTube(
+				orthogonal,
+				1,
+				height - wallElevation,
+				-center + width,
+				wallElevation,
+			).associateWith { target(rightWall, wallMaterial) }
+		}
+
+		if (leftWall != Material.None) {
+			structure += generateDirectionalTube(
+				orthogonal,
+				1,
+				height - wallElevation,
+				-center - 1,
+				wallElevation,
+			).associateWith { target(leftWall, wallMaterial) }
+		}
+
+		if (floor != Material.None) {
+			structure += generateDirectionalTube(
+				orthogonal,
+				width,
+				1,
+				-center,
+				-1,
+			).associateWith { target(floor, floorMaterial) }
+		}
+
+		val transformed =
+			when {
+				pavement != Material.None -> structure.moveY(-1)
+				else -> structure
+			}
+
+		return transformed
+	}
+
+	private fun target(target: Material, material: Block) =
+		when (target) {
+			Material.Solid -> TargetState.Solid(replaceableSolids)
+			Material.Block -> TargetState.Block(material)
+			else -> throw IllegalStateException("Invalid material")
+		}
 }

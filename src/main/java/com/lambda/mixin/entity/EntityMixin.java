@@ -20,8 +20,8 @@ package com.lambda.mixin.entity;
 import com.lambda.event.EventFlow;
 import com.lambda.event.events.EntityEvent;
 import com.lambda.event.events.PlayerEvent;
-import com.lambda.interaction.handlers.BaritoneHandler;
-import com.lambda.interaction.managers.rotating.RotationManager;
+import com.lambda.interaction.handler.handlers.BaritoneHandler;
+import com.lambda.interaction.manager.managers.rotating.RotationManager;
 import com.lambda.module.modules.movement.elytrafly.ElytraFly;
 import com.lambda.module.modules.render.NoRender;
 import com.lambda.util.math.Vec2d;
@@ -173,17 +173,6 @@ public abstract class EntityMixin {
     private boolean wrapSetPitch(Entity instance, float yaw) {
         if ((Object) this != getMc().player) return true;
         return RotationManager.getLockPitch() == null;
-    }
-
-    @ModifyReturnValue(method = "isSprinting()Z", at = @At("RETURN"))
-    private boolean injectIsSprinting(boolean original) {
-        var player = getMc().player;
-        if ((Object) this != getMc().player) return original;
-
-        if (ElytraFly.getBounceMode().isEnabled() && player.isGliding())
-            return true;
-
-        return original;
     }
 
     @ModifyReturnValue(method = "getPose", at = @At("RETURN"))

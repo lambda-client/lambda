@@ -22,10 +22,13 @@ import com.lambda.context.Automated
 import com.lambda.event.events.InventoryEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
-import com.lambda.interaction.handlers.BaritoneHandler
-import com.lambda.interaction.managers.rotating.IRotationRequest.Companion.rotationRequest
+import com.lambda.interaction.container.PlacedContainer
+import com.lambda.interaction.handler.handlers.BaritoneHandler
+import com.lambda.interaction.handler.handlers.ContainerHandler.accessedPlacedContainer
+import com.lambda.interaction.manager.managers.rotating.rotationRequest
 import com.lambda.task.Task
-import com.lambda.threading.runSafeAutomated
+import com.lambda.task.TaskMarker
+import com.lambda.threading.withSafeAutomated
 import com.lambda.util.TickTimer
 import com.lambda.util.player.RotationUtils.lookAtBlock
 import com.lambda.util.world.raycast.RayCastUtils.blockResult
@@ -34,18 +37,38 @@ import net.minecraft.util.Hand
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Direction
 
-class OpenContainerTask @Ta5kBuilder constructor(
+@TaskMarker
+context(automated: Automated)
+fun openContainer(
+    blockPos: BlockPos,
+    sides: Set<Direction> = Direction.entries.toSet()
+) = OpenContainerTask(blockPos, sides, automated) { it }
+
+@TaskMarker
+@JvmName("openTypedContainer")
+context(automated: Automated)
+inline fun <reified T : PlacedContainer> openContainer(
+    blockPos: BlockPos,
+    sides: Set<Direction> = Direction.entries.toSet()
+) = OpenContainerTask(blockPos, sides, automated) {
+    accessedPlacedContainer?.takeIf { blockPos in it.positions } as? T
+}
+
+// TODO: Open containers found in the world (built with empty stacks until they're opened) instead of a position and a
+//  result callback, once PlacedContainer is generic over an enum of types
+class OpenContainerTask<R : Any> @TaskMarker @PublishedApi internal constructor(
     private val blockPos: BlockPos,
-    private val automated: Automated,
-    private val waitForSlotLoad: Boolean = true,
-    private val sides: Set<Direction> = Direction.entries.toSet()
-) : Task<ScreenHandler>(), Automated by automated {
+    private val sides: Set<Direction>,
+    automated: Automated,
+    private val result: (ScreenHandler) -> R?
+) : Task<R>(), Automated by automated {
     override val name get() = "${containerState.description()} at ${blockPos.toShortString()}"
 
     private var screenHandler: ScreenHandler? = null
     private var containerState = State.Scoping
 
     private val retryTimer = TickTimer()
+    private var interactions = 0
 
     enum class State {
         Pathing,
@@ -62,13 +85,13 @@ class OpenContainerTask @Ta5kBuilder constructor(
     }
 
     init {
+        onCompletion { BaritoneHandler.cancel() }
+
         listen<InventoryEvent.Open> {
             if (containerState != State.Opening) return@listen
 
             screenHandler = it.screenHandler
             containerState = State.SlotLoading
-
-            if (!waitForSlotLoad) success(it.screenHandler)
         }
 
         listen<InventoryEvent.Close> {
@@ -81,8 +104,9 @@ class OpenContainerTask @Ta5kBuilder constructor(
         listen<InventoryEvent.FullUpdate> {
             if (containerState != State.SlotLoading) return@listen
 
-            screenHandler?.let {
-                success(it)
+            screenHandler?.let { handler ->
+                result(handler)?.let { success(it) }
+                    ?: failure("No matching container was indexed at ${blockPos.toShortString()}")
             }
         }
 
@@ -98,7 +122,7 @@ class OpenContainerTask @Ta5kBuilder constructor(
 
             if (containerState != State.Scoping && containerState != State.Pathing) return@listen
 
-            val checkedHit = runSafeAutomated { lookAtBlock(blockPos, sides) }
+            val checkedHit = withSafeAutomated { lookAtBlock(blockPos, sides) }
                 ?: run {
                     containerState = State.Pathing
                     if (!BaritoneHandler.isActive) BaritoneHandler.setGoalAndPath(GoalNear(blockPos, 3))
@@ -110,6 +134,14 @@ class OpenContainerTask @Ta5kBuilder constructor(
             player.swingHand(Hand.MAIN_HAND)
 
             containerState = State.Opening
+            if (++interactions > MAX_OPEN_ATTEMPTS) {
+                failure("Failed to open container at ${blockPos.toShortString()} after $interactions attempts")
+                return@listen
+            }
         }
+    }
+
+    companion object {
+        private const val MAX_OPEN_ATTEMPTS = 20
     }
 }

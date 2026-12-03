@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.physics
 
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.pathing.fixtures.ProbeScenarios.PROFILE
 import com.lambda.pathing.fixtures.resting
 import com.lambda.pathing.movement.launch.BallisticProfile

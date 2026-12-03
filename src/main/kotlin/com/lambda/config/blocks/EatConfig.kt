@@ -17,9 +17,13 @@
 
 package com.lambda.config.blocks
 
+import com.lambda.config.blocks.EatConfig.Companion.reasonEating
 import com.lambda.context.Automated
 import com.lambda.context.AutomatedSafeContext
-import com.lambda.interaction.material.StackSelection.Companion.selectStack
+import com.lambda.interaction.container.selection.StackAndSlot
+import com.lambda.interaction.container.selection.stackSelection
+import com.lambda.task.TaskMarker
+import com.lambda.task.tasks.eat
 import com.lambda.threading.runSafe
 import com.lambda.util.Describable
 import com.lambda.util.NamedEnum
@@ -55,61 +59,79 @@ interface EatConfig {
 
     @Suppress("unused")
     enum class SelectionPriority(
-        val comparator: Comparator<ItemStack>,
+        val comparator: Comparator<StackAndSlot<*>>,
         override val displayName: String,
         override val description: String
     ): NamedEnum, Describable {
         LeastNutritious(
-            compareBy { it.item.nutrition },
+            compareBy { it.stack.item.nutrition },
             "Least Nutritious",
             "Eats food items with the least nutritional value."
         ),
         MostNutritious(
-            compareByDescending { it.item.nutrition },
+            compareByDescending { it.stack.item.nutrition },
             "Most Nutritious",
             "Eats food items with the most nutritional value."
         )
     }
 
-    enum class Reason(val message: (ItemStack) -> String) {
-        None({ "Waiting for reason to eat..." }),
-        Hunger({ "Eating ${it.item.name.string} due to Hunger" }),
-        Damage({ "Eating ${it.item.name.string} due to Damage" }),
-        Fire({ "Eating ${it.item.name.string} due to Fire" });
+    enum class Reason(
+        val message: (ItemStack) -> String,
+        val reason: AutomatedSafeContext.() -> Boolean
+    ) {
+        Fire(
+            { "Eating ${it.item.name.string} due to Fire" },
+            { eatConfig.eatOnFire && player.isOnFire && !player.hasStatusEffect(StatusEffects.FIRE_RESISTANCE) }
+        ),
+        Damage(
+            { "Eating ${it.item.name.string} due to Damage" },
+            { eatConfig.eatOnDamage && player.health <= eatConfig.minDamage && !player.hasStatusEffect(StatusEffects.REGENERATION) }
+        ),
+        Hunger(
+            { "Eating ${it.item.name.string} due to Hunger" },
+            { eatConfig.eatOnHunger && player.hungerManager.foodLevel <= eatConfig.minFoodLevel }
+        );
 
-        fun shouldEat() = this != None
-
-        context(c: Automated)
+        context(automated: Automated)
         fun shouldKeepEating(stack: ItemStack?) = runSafe {
             if (stack == null || stack.isEmpty) return@runSafe false
             when(this@Reason) {
-                Hunger -> when(c.eatConfig.saturated) {
+                Hunger -> when(automated.eatConfig.saturated) {
                     Saturation.EatSmart -> stack.item.nutrition + player.hungerManager.foodLevel <= 20
                     Saturation.EatUntilFull -> player.hungerManager.isNotFull
                 }
                 Damage -> !player.hasStatusEffect(StatusEffects.REGENERATION)
                 Fire -> !player.hasStatusEffect(StatusEffects.FIRE_RESISTANCE)
-                None -> false
             }
         } ?: false
 
-        context(c: Automated)
-        fun selector() = selectStack(sorter = c.eatConfig.selectionPriority.comparator) {
-            when(this@Reason) {
-                None -> any()
-                Hunger -> isOneOfItems(c.eatConfig.nutritiousFood)
-                Damage -> isOneOfItems(c.eatConfig.regenerationFood)
-                Fire -> isOneOfItems(c.eatConfig.resistanceFood)
-            } and if (c.eatConfig.ignoreBadFood) isNoneOfItems(c.eatConfig.badFood) else any()
-        }
+        context(automated: Automated)
+        fun selector() =
+            with(automated) {
+                stackSelection {
+                    when(this@Reason) {
+                        Fire -> ofAnyItems(eatConfig.resistanceFood)
+                        Damage -> ofAnyItems(eatConfig.regenerationFood)
+                        Hunger -> ofAnyItems(eatConfig.nutritiousFood)
+                    }
+                    if (eatConfig.ignoreBadFood) noneOfItems(eatConfig.badFood)
+					predicate { stack, _ -> shouldKeepEating(stack) }
+                    sortedWith(eatConfig.selectionPriority.comparator)
+                }
+            }
     }
 
     companion object {
-        fun AutomatedSafeContext.reasonEating() = when {
-            eatConfig.eatOnHunger && player.hungerManager.foodLevel <= eatConfig.minFoodLevel -> Reason.Hunger
-            eatConfig.eatOnDamage && player.health <= eatConfig.minDamage && !player.hasStatusEffect(StatusEffects.REGENERATION) -> Reason.Damage
-            eatConfig.eatOnFire && player.isOnFire && !player.hasStatusEffect(StatusEffects.FIRE_RESISTANCE) -> Reason.Fire
-            else -> Reason.None
-        }
+        fun AutomatedSafeContext.reasonEating() =
+            buildList {
+                Reason.entries.forEach {
+                    if (it.reason(this@reasonEating)) add(it)
+                }
+            }
     }
 }
+
+@TaskMarker
+fun AutomatedSafeContext.checkEat() =
+	if (reasonEating().isNotEmpty()) eat(failOnNoStack = false)
+	else null

@@ -21,11 +21,12 @@ import com.lambda.Lambda.LOG
 import com.lambda.config.categories.ModuleCategory
 import com.lambda.config.migration.MigrationUtils
 import com.lambda.config.migration.StepConfigMigration
+import tools.jackson.databind.node.ObjectNode
 
 @Suppress("unused")
 object ModuleConfigMigration : StepConfigMigration() {
 	override val category = ModuleCategory
-	override val latestVersion = 4
+	override val latestVersion = 5
 
 	init {
 		step(1, 2) { root ->
@@ -56,8 +57,26 @@ object ModuleConfigMigration : StepConfigMigration() {
 		}
 
 		step(3, 4) { root ->
-			val count = MigrationUtils.millisToTicks(root, "Sign Write Delay", 2..20)
-			LOG.info("Migrated Module config category schema v3 -> v4: $count settings converted to ticks")
+			var count = 0
+			root.propertyStream().forEach { (_, module) ->
+				val settings = module.get("Settings") as? ObjectNode ?: return@forEach
+				val shown = settings.remove("Show In ClickGui") ?: return@forEach
+				if (!settings.has("Show In Click GUI")) settings.set("Show In Click GUI", shown)
+				count++
+			}
+			LOG.info("Migrated Module config category schema v3 -> v4: $count settings renamed")
+		}
+
+		step(4, 5) { root ->
+			var count = 0
+			root.propertyStream().forEach { (_, module) ->
+				val settings = module.get("Settings") as? ObjectNode ?: return@forEach
+				val shown = settings.remove("Show In ClickGui") ?: return@forEach
+				if (!settings.has("Show In Click GUI")) settings.set("Show In Click GUI", shown)
+				count++
+			}
+			val ticks = MigrationUtils.millisToTicks(root, "Sign Write Delay", 2..20)
+			LOG.info("Migrated Module config category schema v4 -> v5: $count settings renamed, $ticks settings converted to ticks")
 		}
 	}
 }

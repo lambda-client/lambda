@@ -20,7 +20,7 @@ package com.lambda.gametest.pathing
 import com.lambda.gametest.framework.TestBed
 import com.lambda.gametest.framework.expect
 import com.lambda.gametest.framework.suite
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.pathing.physics.MovementSimulationInput
 import com.lambda.pathing.physics.MovementSimulationState
 

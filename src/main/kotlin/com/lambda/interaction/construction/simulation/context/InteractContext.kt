@@ -20,8 +20,8 @@ package com.lambda.interaction.construction.simulation.context
 import com.lambda.context.Automated
 import com.lambda.graphics.mc.RenderBuilder
 import com.lambda.interaction.construction.simulation.processing.PreProcessingInfo
-import com.lambda.interaction.managers.interacting.InteractRequest
-import com.lambda.interaction.managers.rotating.RotationRequest
+import com.lambda.interaction.manager.managers.interacting.InteractRequest
+import com.lambda.interaction.manager.managers.rotating.RotationRequest
 import net.minecraft.block.BlockState
 import net.minecraft.util.hit.BlockHitResult
 import net.minecraft.util.math.BlockPos
@@ -37,6 +37,7 @@ data class InteractContext(
     override val expectedState: BlockState,
     val preProcessingInfo: PreProcessingInfo,
     val sneak: Boolean,
+    val forceSneak: Boolean,
     val currentDirIsValid: Boolean = false,
     private val automated: Automated
 ) : BuildContext(), Automated by automated {
@@ -44,6 +45,8 @@ data class InteractContext(
     private val sideColor = Color(35, 188, 254, 100)
 
     override val sorter get() = interactConfig.sorter
+
+	val linkedPositions get() = preProcessingInfo.linkedSides.map { blockPos.offset(it) }
 
     override fun RenderBuilder.render() {
         val box = with(hitResult.pos) {

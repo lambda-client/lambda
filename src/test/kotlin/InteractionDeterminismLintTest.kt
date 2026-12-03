@@ -21,16 +21,19 @@ import kotlin.test.assertTrue
 
 class InteractionDeterminismLintTest {
 	private val roots = listOf(
-		"src/main/kotlin/com/lambda/interaction/managers",
-		"src/main/kotlin/com/lambda/interaction/handlers",
+		"src/main/kotlin/com/lambda/interaction/manager",
+		"src/main/kotlin/com/lambda/interaction/handler",
 		"src/main/kotlin/com/lambda/interaction/construction",
 	)
 
-	private val banned = Regex("""System\.(currentTimeMillis|nanoTime)|Instant\.now|TimeSource|LocalDateTime\.now|kotlin\.random|java\.util\.Random\b|Math\.random|ThreadLocalRandom|createRandom\(|Random\.create\(""")
+	private val banned = Regex("""System\.(currentTimeMillis|nanoTime)|Instant\.now|Clock\.System|TimeSource|LocalDateTime\.now|kotlin\.random|java\.util\.Random\b|Math\.random|ThreadLocalRandom|createRandom\(|Random\.create\(""")
 
 	private val allowed = mapOf(
-		"RotationManager.kt" to "MouseHand(System.nanoTime())",
-		"BreakManager.kt" to "SoundInstance.createRandom()",
+		"RotationManager.kt" to listOf("MouseHand(System.nanoTime())"),
+		"BreakManager.kt" to listOf("SoundInstance.createRandom()"),
+		"SimOrder.kt" to listOf("import kotlin.random.Random", "SortMode.Random -> Random.nextDouble()"),
+		"InventoryLedger.kt" to listOf("private val clock: () -> Instant = { Clock.System.now() }"),
+		"InventorySyncFilter.kt" to listOf("private val clock: () -> Instant = { Clock.System.now() }"),
 	)
 
 	@Test
@@ -39,7 +42,7 @@ class InteractionDeterminismLintTest {
 		assertTrue(files.size > 20, "scanned only ${files.size} files")
 		val offenders = files.flatMap { file ->
 			file.readLines().withIndex()
-				.filter { (_, line) -> banned.containsMatchIn(line) && allowed[file.name]?.let { it in line } != true }
+				.filter { (_, line) -> banned.containsMatchIn(line) && allowed[file.name]?.any { it in line } != true }
 				.map { (index, line) -> "${file.path}:${index + 1}: ${line.trim()}" }
 		}
 		assertTrue(offenders.isEmpty(), offenders.joinToString("\n"))

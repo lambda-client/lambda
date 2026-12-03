@@ -22,14 +22,23 @@ import com.lambda.brigadier.argument.value
 import com.lambda.brigadier.execute
 import com.lambda.brigadier.required
 import com.lambda.config.Config
+import com.lambda.config.entries.ConfigEntryDsl
 import com.lambda.config.entries.SettingEntryLayer
 import com.lambda.config.settings.NumericSetting
-import com.lambda.gui.dsl.ImGuiBuilder
-import com.lambda.imgui.type.ImInt
 import com.lambda.util.extension.CommandBuilder
-import com.lambda.util.math.MathUtils.roundToStep
 import net.minecraft.command.CommandRegistryAccess
-import kotlin.math.roundToInt
+import java.math.BigDecimal
+
+@ConfigEntryDsl
+fun Config.floatSetting(
+	name: String,
+	defaultValue: Float,
+	range: ClosedRange<Float>,
+	step: Float = 1f,
+	description: String = "",
+	unit: String = "",
+	visibility: () -> Boolean = { true }
+) = setting(name) { layer -> FloatSetting(name, description, this, layer, visibility, defaultValue, range, step, unit) }
 
 /**
  * @see [com.lambda.config.Config]
@@ -45,16 +54,7 @@ class FloatSetting(
 	override var step: Float = 1f,
 	unit: String,
 ) : NumericSetting<Float>(name, description, config, layer, defaultValue, visibility, range, step, unit) {
-	override fun ImGuiBuilder.buildSlider() {
-		val maxIndex = ((range.endInclusive - range.start) / step).toInt()
-		val currentIndex = ((value - range.start) / step).roundToInt()
-		val imInt = ImInt(currentIndex)
-		slider("##$name", imInt, 0, maxIndex, "") {
-			value = (range.start + imInt.get() * step)
-				.roundToStep(step)
-				.coerceIn(range)
-		}
-	}
+	override fun convert(number: BigDecimal) = number.toFloat()
 
 	override fun CommandBuilder.buildCommand(registry: CommandRegistryAccess) {
 		required(float(name, range.start, range.endInclusive)) { parameter ->

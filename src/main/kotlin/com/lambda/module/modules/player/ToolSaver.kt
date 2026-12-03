@@ -17,20 +17,25 @@
 
 package com.lambda.module.modules.player
 
-import com.lambda.config.automation.AutomationConfig.Companion.setDefaultAutomationConfig
+import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.hideAllExcept
+import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
 import com.lambda.event.events.ContainerEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
-import com.lambda.interaction.managers.inventory.InventoryRequest.Companion.inventoryRequest
-import com.lambda.interaction.material.container.containers.HotbarContainer
+import com.lambda.interaction.container.containers.HotbarContainer
+import com.lambda.interaction.container.containers.InventoryContainer
+import com.lambda.interaction.container.selection.StackSelection
+import com.lambda.interaction.container.selection.select
+import com.lambda.interaction.container.selection.stackSelection
+import com.lambda.interaction.handler.handlers.ContainerHandler.findSlots
 import com.lambda.module.Module
-import com.lambda.module.tag.ModuleTag
+import com.lambda.module.ModuleTag
+import com.lambda.threading.withSafeAutomated
 import com.lambda.util.EnchantmentUtils.forEachEnchantment
 import com.lambda.util.EnchantmentUtils.getEnchantment
-import com.lambda.util.player.SlotUtils.hotbarSlots
-import com.lambda.util.player.SlotUtils.inventorySlots
 import net.minecraft.item.ItemStack
 import net.minecraft.screen.slot.Slot
 
@@ -40,8 +45,8 @@ object ToolSaver : Module(
 	description = "Moves tools from your hotbar into your inventory when they get too damaged",
 	ModuleTag.PLAYER
 ) {
-	private val minDurabilityPercentage by setting("Min Durability", 5, 0..100, 1, "Minimum durability percentage before being swapped for a new piece", "%")
-	private val replace by setting("Replace", true, "Replaces the tool with the one of the same kind")
+	private val minDurabilityPercentage by intSetting("Min Durability", 5, 0..100, 1, "Minimum durability percentage before being swapped for a new piece", "%")
+	private val replace by boolSetting("Replace", true, "Replaces the tool with the one of the same kind")
 
 	init {
 		setDefaultAutomationConfig()
@@ -50,10 +55,16 @@ object ToolSaver : Module(
 			}
 
 		listen<TickEvent.Pre> {
-			val endangeredStacks = player.hotbarSlots.filter { it.stack.isEndangered }
+			val endangeredSlots =
+				findSlots(
+					stackSelection(StackSelection.UNBOUNDED) { predicate { stack, _ -> stack.isEndangered } },
+					HotbarContainer.select()
+				)
 
-			val inventorySlots = player.inventorySlots
-			val swaps = endangeredStacks
+			val inventorySlots = findSlots(containerSelection = InventoryContainer.select())
+
+			val swaps = endangeredSlots
+				.orEmpty()
 				.mapNotNull { endangered ->
 					val sorter = compareByDescending<Slot> { swapSlot ->
 						if (!replace) 0
@@ -74,23 +85,22 @@ object ToolSaver : Module(
 						it.stack.isStackable
 					}
 					val swapWith = inventorySlots
+						.orEmpty()
 						.filter { !it.stack.isEndangered }
 						.sortedWith(sorter)
 						.firstOrNull()
 						?: return@mapNotNull null
 					endangered to swapWith
 				}
+				.toList()
 
 			if (swaps.isEmpty()) return@listen
 
-			inventoryRequest {
-				swaps.forEach {
-					pickup(it.first.id)
-					pickup(it.second.id)
-					if (!it.second.stack.isEmpty)
-						pickup(it.first.id)
+			withSafeAutomated {
+				swaps.forEach { (endangered, swapWith) ->
+					HotbarContainer.swap(endangered, swapWith, InventoryContainer)
 				}
-			}.submit()
+			}
 		}
 
 		listen<ContainerEvent.Transfer> { event ->

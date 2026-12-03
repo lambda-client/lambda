@@ -18,8 +18,8 @@
 package com.lambda.pathing.session.replay
 
 import com.lambda.context.SafeContext
-import com.lambda.interaction.managers.rotating.Rotation
-import com.lambda.interaction.managers.rotating.RotationManager
+import com.lambda.interaction.manager.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.search.plan.PublishedPath
 import com.lambda.pathing.session.PathingSession

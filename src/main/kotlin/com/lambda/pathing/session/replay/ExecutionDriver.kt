@@ -19,7 +19,7 @@ package com.lambda.pathing.session.replay
 
 import com.lambda.Lambda.LOG
 import com.lambda.context.SafeContext
-import com.lambda.interaction.managers.interacting.InteractManager
+import com.lambda.interaction.manager.managers.interacting.InteractManager
 import com.lambda.pathing.debug.PlanDump
 import com.lambda.pathing.debug.ServerCorrections
 import com.lambda.pathing.debug.executionRejectionReport

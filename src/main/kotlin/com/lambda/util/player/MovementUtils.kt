@@ -18,7 +18,7 @@
 package com.lambda.util.player
 
 import com.lambda.context.SafeContext
-import com.lambda.interaction.managers.rotating.RotationManager
+import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.util.math.MathUtils.toDegree
 import com.lambda.util.math.MathUtils.toDouble
 import com.lambda.util.math.MathUtils.toRadian
@@ -177,4 +177,7 @@ object MovementUtils {
             val directionIndex = ((normalizedYaw + 22.5) / 45.0).toInt() % 8
             return EightWayDirection.entries[directionIndex]
         }
+
+    val EightWayDirection.yaw: Float
+        get() = (ordinal * 45.0f + 180.0f) % 360.0f
 }

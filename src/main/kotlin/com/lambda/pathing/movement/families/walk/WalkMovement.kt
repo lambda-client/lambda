@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.movement.families.walk
 
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.core.MovementKeys
 import com.lambda.pathing.core.Stance

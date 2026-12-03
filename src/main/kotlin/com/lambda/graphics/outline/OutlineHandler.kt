@@ -17,6 +17,10 @@
 
 package com.lambda.graphics.outline
 
+import com.lambda.Lambda.mc
+import net.minecraft.block.entity.BlockEntity
+import net.minecraft.client.render.block.entity.state.BlockEntityRenderState
+import net.minecraft.client.render.state.WorldRenderState
 import net.minecraft.util.math.BlockPos
 
 @Suppress("unused")
@@ -75,6 +79,22 @@ object OutlineHandler {
     fun shouldCapture(pos: BlockPos): Boolean =
         depthTestedBlockOutlines.containsKey(pos) || xrayBlockOutlines.containsKey(pos)
     
+	@JvmStatic
+	fun addOutlinedBlockEntityStates(tickProgress: Float, renderStates: WorldRenderState) {
+		if (!hasBlockOutlines()) return
+		val world = mc.world ?: return
+		val collected = renderStates.blockEntityRenderStates.mapTo(HashSet()) { it.pos }
+		(xrayBlockOutlines.keys + depthTestedBlockOutlines.keys).forEach { target ->
+			if (target in collected) return@forEach
+			if (!world.chunkManager.isChunkLoaded(target.x shr 4, target.z shr 4)) return@forEach
+			val blockEntity = world.getBlockEntity(target)?.takeUnless { it.isRemoved } ?: return@forEach
+			val state =
+				mc.blockEntityRenderDispatcher.getRenderState<BlockEntity, BlockEntityRenderState>(blockEntity, tickProgress, null)
+					?: return@forEach
+			renderStates.blockEntityRenderStates.add(state)
+		}
+	}
+
     fun getDepthTestedEntityStyles(): Map<Int, OutlineStyle> = depthTestedEntityOutlines
     fun getXrayEntityStyles(): Map<Int, OutlineStyle> = xrayEntityOutlines
     

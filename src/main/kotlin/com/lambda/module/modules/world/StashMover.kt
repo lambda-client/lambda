@@ -20,13 +20,17 @@ package com.lambda.module.modules.world
 import baritone.api.pathing.goals.GoalBlock
 import com.lambda.Lambda.mc
 import com.lambda.config.Tab
-import com.lambda.config.automation.AutomationConfig.Companion.setDefaultAutomationConfig
+import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.editTypedSettings
-import com.lambda.config.entries.Setting.Companion.onValueChange
+import com.lambda.config.entries.onValueChange
 import com.lambda.config.hide
 import com.lambda.config.hideBlock
+import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.complex.Bind
-import com.lambda.config.settings.complex.KeybindSetting.Companion.onPress
+import com.lambda.config.settings.complex.bindSetting
+import com.lambda.config.settings.numeric.intSetting
+import com.lambda.config.settings.stringSetting
 import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
 import com.lambda.event.events.ButtonEvent
@@ -38,22 +42,32 @@ import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.graphics.mc.renderer.TickedRenderer.Companion.tickedRenderer
 import com.lambda.interaction.construction.verify.TargetState
-import com.lambda.interaction.handlers.BaritoneHandler
-import com.lambda.interaction.managers.hotbar.HotbarRequest
-import com.lambda.interaction.managers.inventory.InventoryRequest.Companion.inventoryRequest
-import com.lambda.interaction.managers.rotating.IRotationRequest.Companion.rotationRequest
-import com.lambda.interaction.managers.rotating.Rotation
-import com.lambda.interaction.managers.rotating.Rotation.Companion.dist
-import com.lambda.interaction.managers.rotating.RotationManager
-import com.lambda.interaction.material.container.containers.EnderChestContainer
+import com.lambda.interaction.container.containers.HotbarContainer
+import com.lambda.interaction.container.containers.InventoryContainer
+import com.lambda.interaction.container.containers.OffhandContainer
+import com.lambda.interaction.container.containers.external.EnderChestContainer
+import com.lambda.interaction.container.selection.ContainerSelection
+import com.lambda.interaction.container.selection.StackSelection
+import com.lambda.interaction.container.selection.select
+import com.lambda.interaction.handler.handlers.BaritoneHandler
+import com.lambda.interaction.handler.handlers.ContainerHandler.findSlot
+import com.lambda.interaction.handler.handlers.ContainerHandler.findSlots
+import com.lambda.interaction.handler.handlers.ContainerHandler.findStacks
+import com.lambda.interaction.handler.handlers.ContainerHandler.stacksAvailable
+import com.lambda.interaction.manager.managers.hotbar.hotbarRequest
+import com.lambda.interaction.manager.managers.inventory.inventoryRequest
+import com.lambda.interaction.manager.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.Rotation.Companion.dist
+import com.lambda.interaction.manager.managers.rotating.RotationManager
+import com.lambda.interaction.manager.managers.rotating.rotationRequest
 import com.lambda.module.Module
-import com.lambda.module.tag.ModuleTag
-import com.lambda.task.RootTask.run
+import com.lambda.module.ModuleTag
 import com.lambda.task.Task
-import com.lambda.task.tasks.BuildTask.Companion.build
-import com.lambda.task.tasks.OpenContainerTask
-import com.lambda.task.wrappers.thenAction
-import com.lambda.threading.runSafeAutomated
+import com.lambda.task.start
+import com.lambda.task.tasks.build
+import com.lambda.task.tasks.openContainer
+import com.lambda.task.tasks.wrappers.thenAction
+import com.lambda.threading.withSafeAutomated
 import com.lambda.util.BlockUtils.blockEntity
 import com.lambda.util.BlockUtils.blockState
 import com.lambda.util.CommunicationUtils.info
@@ -66,13 +80,6 @@ import com.lambda.util.extension.containerStacks
 import com.lambda.util.extension.rotation
 import com.lambda.util.math.distSq
 import com.lambda.util.math.setAlpha
-import com.lambda.util.player.SlotUtils.allSlots
-import com.lambda.util.player.SlotUtils.hotbarAndInventorySlots
-import com.lambda.util.player.SlotUtils.hotbarAndInventoryStacks
-import com.lambda.util.player.SlotUtils.hotbarSlots
-import com.lambda.util.player.SlotUtils.hotbarStacks
-import com.lambda.util.player.SlotUtils.inventoryStacks
-import com.lambda.util.player.SlotUtils.offHandSlots
 import com.lambda.util.text.bold
 import com.lambda.util.text.buildText
 import com.lambda.util.text.color
@@ -97,6 +104,7 @@ import org.lwjgl.glfw.GLFW
 import java.awt.Color
 import kotlin.math.min
 
+//ToDo: Transform to use the updated container api alongside properly implementing StashContainer and using tasks for chaining instead of a state machine.
 @Suppress("unused")
 object StashMover : Module(
 	name = "StashMover",
@@ -117,44 +125,44 @@ object StashMover : Module(
 		Drop("Drop")
 	}
 
-	@Tab(GENERAL_TAB) private val role: Role by setting("Role", Role.MoverBot)
+	@Tab(GENERAL_TAB) private val role: Role by enumSetting("Role", Role.MoverBot)
 		.onValueChange { _, _ -> clearModule() }
-	@Tab(GENERAL_TAB) private val pearlBotName by setting("PearlBot Name", "Steve") { role == Role.MoverBot }
-	@Tab(GENERAL_TAB) private val moverBotName by setting("MoverBot Name", "Steve") { role == Role.PearlBot }
-	@Tab(GENERAL_TAB) private val dropOffMode by setting("Drop-Off Mode", DropOffMode.Chests) { role == Role.MoverBot }
-	@Tab(GENERAL_TAB) private var chestPullSelMode: Boolean by setting("Chest Pull Sel Mode", false, "Enables the mode to select the stash containers you want to move items from") { role == Role.MoverBot }
+	@Tab(GENERAL_TAB) private val pearlBotName by stringSetting("PearlBot Name", "Steve") { role == Role.MoverBot }
+	@Tab(GENERAL_TAB) private val moverBotName by stringSetting("MoverBot Name", "Steve") { role == Role.PearlBot }
+	@Tab(GENERAL_TAB) private val dropOffMode by enumSetting("Drop-Off Mode", DropOffMode.Chests) { role == Role.MoverBot }
+	@Tab(GENERAL_TAB) private var chestPullSelMode: Boolean by boolSetting("Chest Pull Sel Mode", false, "Enables the mode to select the stash containers you want to move items from") { role == Role.MoverBot }
 		.onValueChange { _, to -> if (to) { chestPutSelMode = false; StashMover.info("Enabled chest pull selection mode!") } }
-	@Tab(GENERAL_TAB) private var chestPutSelMode: Boolean by setting("Chest Put Sel Mode", false, "Enables the mod to select the stash containers you want to move items into") { role == Role.MoverBot }
+	@Tab(GENERAL_TAB) private var chestPutSelMode: Boolean by boolSetting("Chest Put Sel Mode", false, "Enables the mod to select the stash containers you want to move items into") { role == Role.MoverBot }
 		.onValueChange { _, to -> if (to) { chestPullSelMode = false; StashMover.info("Enabled chest put selection mode!") } }
-	@Tab(GENERAL_TAB) private val pearlMsgTimeout by setting("Pearl Msg Timeout", 100, 0..1500, 1, "Ticks before messaging the pearl bot again", "ticks") { role == Role.MoverBot }
-	@Tab(GENERAL_TAB) private val pearlButtonTimeout by setting("Pearl Button Timeout", 100, 0..1500, 1, "Ticks before pressing the pearl dispenser button again", "ticks") { role == Role.MoverBot }
-	@Tab(GENERAL_TAB) private val killRespawnTimeout by setting("Kill/Respawn Timeout", 100, 0..1500, 1, "Ticks before sending the kill command or attempting to respawn again", "ticks") { role == Role.MoverBot }
-	@Tab(GENERAL_TAB) private val actionDelay by setting("Action Delay", 3, 0..20, 1, "The delay after performing one action, before the next") { role == Role.MoverBot }
-	@Tab(GENERAL_TAB) private val useEnderChest by setting("Use Ender Chest", false, "Uses the ender chest to move more items at once. (Ender chests are included in the pull/put selections)") { role == Role.MoverBot }
+	@Tab(GENERAL_TAB) private val pearlMsgTimeout by intSetting("Pearl Msg Timeout", 100, 0..1500, 1, "Ticks before messaging the pearl bot again", "ticks") { role == Role.MoverBot }
+	@Tab(GENERAL_TAB) private val pearlButtonTimeout by intSetting("Pearl Button Timeout", 100, 0..1500, 1, "Ticks before pressing the pearl dispenser button again", "ticks") { role == Role.MoverBot }
+	@Tab(GENERAL_TAB) private val killRespawnTimeout by intSetting("Kill/Respawn Timeout", 100, 0..1500, 1, "Ticks before sending the kill command or attempting to respawn again", "ticks") { role == Role.MoverBot }
+	@Tab(GENERAL_TAB) private val actionDelay by intSetting("Action Delay", 3, 0..20, 1, "The delay after performing one action, before the next") { role == Role.MoverBot }
+	@Tab(GENERAL_TAB) private val useEnderChest by boolSetting("Use Ender Chest", false, "Uses the ender chest to move more items at once. (Ender chests are included in the pull/put selections)") { role == Role.MoverBot }
 		.onValueChange { _, to ->
 			if (!to) {
 				putEnderChests.clear()
 				pullEnderChests.clear()
 			}
 		}
-	@Tab(GENERAL_TAB) private val breakEmptyPullContainers by setting("Break Empty Pull Containers", false, "Breaks empty pull containers after taking their items") { role == Role.MoverBot }
-	@Tab(GENERAL_TAB) private val disconnectOnFinish by setting("Disconnect On Finish", false, "Disconnects the mover bot when it's finished") { role == Role.MoverBot }
-	@Tab(GENERAL_TAB) private val disconnectOnFail by setting("Disconnect On Fail", false, "Disconnects the mover bot if it fails") { role == Role.MoverBot }
-	@Tab(GENERAL_TAB) private val startStop by setting("Start/Stop", Bind.EMPTY, "Starts and stops the selected role")
+	@Tab(GENERAL_TAB) private val breakEmptyPullContainers by boolSetting("Break Empty Pull Containers", false, "Breaks empty pull containers after taking their items") { role == Role.MoverBot }
+	@Tab(GENERAL_TAB) private val disconnectOnFinish by boolSetting("Disconnect On Finish", false, "Disconnects the mover bot when it's finished") { role == Role.MoverBot }
+	@Tab(GENERAL_TAB) private val disconnectOnFail by boolSetting("Disconnect On Fail", false, "Disconnects the mover bot if it fails") { role == Role.MoverBot }
+	@Tab(GENERAL_TAB) private val startStop by bindSetting("Start/Stop", Bind.EMPTY, "Starts and stops the selected role")
 		.onPress { event -> event.cancel(); startStop() }
-	@Tab(GENERAL_TAB) private val pauseUnpause by setting("Pause/Unpause", Bind.EMPTY, "Pauses and unpauses the selected role")
+	@Tab(GENERAL_TAB) private val pauseUnpause by bindSetting("Pause/Unpause", Bind.EMPTY, "Pauses and unpauses the selected role")
 		.onPress { event -> event.cancel(); pauseUnpause() }
-	@Tab(COMMAND_BINDS_TAB) private val indexSelectedContainers by setting("Index Selected Containers", Bind.EMPTY, "Indexes the selected containers to pull/push items from/to") { role == Role.MoverBot }
+	@Tab(COMMAND_BINDS_TAB) private val indexSelectedContainers by bindSetting("Index Selected Containers", Bind.EMPTY, "Indexes the selected containers to pull/push items from/to") { role == Role.MoverBot }
 		.onPress { event -> event.cancel(); indexSelectedContainers() }
-	@Tab(COMMAND_BINDS_TAB) private val removeSelectedContainers by setting("Remove Selected Containers", Bind.EMPTY, "Removes the selected containers from being pull/pushed from/to") { role == Role.MoverBot }
+	@Tab(COMMAND_BINDS_TAB) private val removeSelectedContainers by bindSetting("Remove Selected Containers", Bind.EMPTY, "Removes the selected containers from being pull/pushed from/to") { role == Role.MoverBot }
 		.onPress { event -> event.cancel(); removeSelectedContainers() }
-	@Tab(COMMAND_BINDS_TAB) private val setItemThrowPosAndRotation by setting("Set Item Throw", Bind.EMPTY, "Sets the item throw position and rotation. (This is usually set to throw into hoppers to pickup the items)") { role == Role.MoverBot }
+	@Tab(COMMAND_BINDS_TAB) private val setItemThrowPosAndRotation by bindSetting("Set Item Throw", Bind.EMPTY, "Sets the item throw position and rotation. (This is usually set to throw into hoppers to pickup the items)") { role == Role.MoverBot }
 		.onPress { event -> event.cancel(); setItemThrow() }
-	@Tab(COMMAND_BINDS_TAB) private val setPearlButtonPos by setting("Set Pearl Button Pos", Bind.EMPTY, "Sets the button used to dispense a pearl for the player") { role == Role.MoverBot }
+	@Tab(COMMAND_BINDS_TAB) private val setPearlButtonPos by bindSetting("Set Pearl Button Pos", Bind.EMPTY, "Sets the button used to dispense a pearl for the player") { role == Role.MoverBot }
 		.onPress { event -> event.cancel(); setPearlButtonPos() }
-	@Tab(COMMAND_BINDS_TAB) private val setPearlThrowPosAndRotation by setting("Set Pearl Throw", Bind.EMPTY, "Sets the pearl throw position and rotation. (This is best if you throw somewhat sideways into a line of bubble columns)") { role == Role.MoverBot }
+	@Tab(COMMAND_BINDS_TAB) private val setPearlThrowPosAndRotation by bindSetting("Set Pearl Throw", Bind.EMPTY, "Sets the pearl throw position and rotation. (This is best if you throw somewhat sideways into a line of bubble columns)") { role == Role.MoverBot }
 		.onPress { event -> event.cancel(); setPearlThrow() }
-	@Tab(COMMAND_BINDS_TAB) private val setPearlBotButton by setting("Set PearlBot Button", Bind.EMPTY, "Sets the button position for the pearl bot to press to load the mover bot") { role == Role.PearlBot }
+	@Tab(COMMAND_BINDS_TAB) private val setPearlBotButton by bindSetting("Set PearlBot Button", Bind.EMPTY, "Sets the button position for the pearl bot to press to load the mover bot") { role == Role.PearlBot }
 		.onPress { event -> event.cancel(); setPearlBotButton() }
 
 	private var sel1: BlockPos? = null
@@ -183,7 +191,7 @@ object StashMover : Module(
 			.withEdits {
 				buildConfig.apply {
 					editTypedSettings(::pathing, ::checkSideVisibility) { defaultValue(true) }
-					hide(::pathing, ::collectDrops, ::spleefEntities, ::entityReach)
+					hide(::pathing, ::spleefEntities, ::entityReach)
 					hideBlock(::eatConfig)
 				}
 				breakConfig.apply {
@@ -363,7 +371,7 @@ object StashMover : Module(
 				)
 				task = null
 			}
-			.run()
+			.start()
 	}
 
 	fun pauseUnpause() {
@@ -457,7 +465,12 @@ object StashMover : Module(
 					MoverState.DispensingPearl -> handleDispensingPearl()
 					MoverState.AwaitingPearl ->
 						checkTimerProgress(MoverState.DispensingPearl, pearlButtonTimeout) {
-							if (player.hotbarAndInventoryStacks.any { it.item === Items.ENDER_PEARL }) {
+							val hasPearl =
+								stacksAvailable(
+									Items.ENDER_PEARL.select(),
+									ContainerSelection.HOTBAR_AND_INVENTORY
+								)
+							if (hasPearl) {
 								pearlThrown = false
 								moverState = MoverState.ThrowingPearl
 								true
@@ -504,7 +517,12 @@ object StashMover : Module(
 				if (moverState != MoverState.AwaitingTeleport) return@listen
 				val packet = event.packet
 				if (packet !is PlayerPositionLookS2CPacket) return@listen
-				if (finished && player.hotbarAndInventoryStacks.all { it.isEmpty }) {
+				val allMoved =
+					!stacksAvailable(
+						StackSelection.ALL_EMPTY,
+						ContainerSelection.HOTBAR_AND_INVENTORY
+					)
+				if (finished && allMoved) {
 					success(finishedMessage)
 					return@listen
 				}
@@ -523,12 +541,19 @@ object StashMover : Module(
 				moverState = MoverState.OpeningPullContainer
 				return
 			}
-			if (!moveFromContainerToContainer(screenHandler.containerSlots, player.hotbarAndInventoryStacks)) return
+			val move =
+				moveFromContainerToContainer(
+					screenHandler.containerSlots,
+					findStacks(containerSelection = ContainerSelection.HOTBAR_AND_INVENTORY)
+						.orEmpty()
+						.toList()
+				)
+			if (!move) return
 			pullContainer?.let { container ->
 				if (screenHandler.containerStacks.all { it.isEmpty }) {
 					pullContainers.remove(container)
 					pulledContainers.add(container)
-					if (player.hotbarAndInventoryStacks.any { it.isEmpty }) {
+					if (stacksAvailable(StackSelection.ALL_EMPTY, ContainerSelection.HOTBAR_AND_INVENTORY)) {
 						moverState = MoverState.OpeningPullContainer
 						return
 					}
@@ -546,7 +571,14 @@ object StashMover : Module(
 				moverState = MoverState.OpeningPutEnderChest
 				return
 			}
-			if (moveFromContainerToContainer(player.hotbarAndInventorySlots, screenHandler.containerStacks)) {
+			val move =
+				moveFromContainerToContainer(
+					findSlots(containerSelection = ContainerSelection.HOTBAR_AND_INVENTORY, sorted = false)
+						.orEmpty()
+						.toList(),
+					screenHandler.containerStacks
+				)
+			if (move) {
 				moverState = MoverState.OpeningPullContainer
 			}
 		}
@@ -562,7 +594,7 @@ object StashMover : Module(
 					pulledContainers.clear()
 					moverState = MoverState.MessagingForPearl
 				}
-				.execute(this)
+				.start()
 		}
 
 		private fun SafeContext.handleMessagingForPearl() {
@@ -583,7 +615,12 @@ object StashMover : Module(
 				rotation(rotation)
 			}.submit()
 			if (!rotationRequest.done || rotation dist RotationManager.serverRotation > 0.001) return
-			val throwSlots = player.hotbarAndInventorySlots.filter { !it.stack.isEmpty }
+			val throwSlots =
+				findSlots(
+					StackSelection.ALL_NOT_EMPTY,
+					ContainerSelection.HOTBAR_AND_INVENTORY
+				).orEmpty()
+					.toList()
 			if (throwSlots.isNotEmpty()) {
 				val inventoryRequest = inventoryRequest(settleForLess = true) {
 					throwSlots.forEach { slot ->
@@ -600,12 +637,19 @@ object StashMover : Module(
 				moverState = MoverState.OpeningPutContainer
 				return
 			}
-			if (!moveFromContainerToContainer(player.hotbarAndInventorySlots, screenHandler.containerStacks)) return
+			val move =
+				moveFromContainerToContainer(
+					findSlots(containerSelection = ContainerSelection.HOTBAR_AND_INVENTORY, sorted = false)
+						.orEmpty()
+						.toList(),
+					screenHandler.containerStacks
+				)
+			if (!move) return
 			putContainer?.let { container ->
 				if (screenHandler.containerStacks.all { !it.isEmpty }) {
 					putContainers.remove(container)
 					filledContainers.add(container)
-					if (player.hotbarAndInventoryStacks.any { !it.isEmpty }) {
+					if (stacksAvailable(StackSelection.ALL_NOT_EMPTY, ContainerSelection.HOTBAR_AND_INVENTORY)) {
 						moverState = MoverState.OpeningPutContainer
 						return
 					}
@@ -619,9 +663,14 @@ object StashMover : Module(
 				moverState = MoverState.OpeningPullEnderChest
 				return
 			}
-			if (moveFromContainerToContainer(screenHandler.containerSlots, player.hotbarAndInventoryStacks)) {
-				putOrThrowItems()
-			}
+			val move =
+				moveFromContainerToContainer(
+					screenHandler.containerSlots,
+					findStacks(containerSelection = ContainerSelection.HOTBAR_AND_INVENTORY)
+						.orEmpty()
+						.toList()
+				)
+			if (move) putOrThrowItems()
 		}
 
 		private fun SafeContext.handleDispensingPearl() {
@@ -631,13 +680,17 @@ object StashMover : Module(
 				return
 			}
 			if (BaritoneHandler.isActive) return
-			if (player.hotbarStacks.none { it.isEmpty }) {
-				val firstSlot = player.hotbarSlots.getOrNull(0) ?: run { failWithLog("No first slot? This shouldn't occur.", ::failure); return }
-				if (player.inventoryStacks.any { it.isEmpty }) {
+			if (HotbarContainer.stacks.none { it.isEmpty }) {
+				val firstSlot = findSlot(containerSelection = HotbarContainer.select(), sorted = false)
+					?: run {
+						failWithLog("No first slot? This shouldn't occur.", ::failure)
+						return
+					}
+				if (InventoryContainer.stacks.any { it.isEmpty }) {
 					inventoryRequest { quickMove(firstSlot.id) }.submit()
 					return
 				} else if (player.offHandStack.isEmpty) {
-					inventoryRequest { swap(firstSlot.id, 40) }.submit()
+					inventoryRequest { swapWithHotbar(firstSlot.id, 40) }.submit()
 					return
 				}
 				failWithLog("No free slots for an ender pearl!", ::failure)
@@ -648,7 +701,7 @@ object StashMover : Module(
 					tickTimer.reset()
 					moverState = MoverState.AwaitingPearl
 				}
-				?.execute(this@MoverBot)
+				?.start()
 		}
 
 		private fun SafeContext.handleThrowingPearl() {
@@ -662,11 +715,11 @@ object StashMover : Module(
 
 			if (pearlThrown) {
 				if (!player.offHandStack.isEmpty) {
-					if (player.hotbarAndInventoryStacks.none { it.isEmpty }) {
+					if (!stacksAvailable(StackSelection.ALL_EMPTY, ContainerSelection.HOTBAR_AND_INVENTORY)) {
 						failWithLog("No free slots to return the offhand stack to!", ::failure)
 						return
 					}
-					val offhandSlot = player.offHandSlots.firstOrNull() ?: run { failWithLog("No offhand slot? This shouldn't occur.", ::failure); return }
+					val offhandSlot = OffhandContainer.slots.firstOrNull() ?: run { failWithLog("No offhand slot? This shouldn't occur.", ::failure); return }
 					inventoryRequest { quickMove(offhandSlot.id) }.submit()
 				}
 				putOrThrowItems()
@@ -679,17 +732,17 @@ object StashMover : Module(
 			}.submit()
 			if (!rotationRequest.done) return
 			if (player.mainHandStack.item != Items.ENDER_PEARL) {
-				val hotbarSlot = player.hotbarSlots.firstOrNull { it.stack.item === Items.ENDER_PEARL }
+				val hotbarSlot = findSlot(Items.ENDER_PEARL.select(), HotbarContainer.select())
 				if (hotbarSlot != null) {
-					val hotbarRequest = HotbarRequest(hotbarSlot.index, StashMover, nowOrNothing = false).submit()
+					val hotbarRequest = hotbarRequest(hotbarSlot.index).submit()
 					if (!hotbarRequest.done) return
 				} else {
-					val inventorySlot = player.allSlots.firstOrNull { it.stack.item === Items.ENDER_PEARL }
+					val inventorySlot = findSlot(Items.ENDER_PEARL.select(), InventoryContainer.select())
 					if (inventorySlot == null) {
 						failWithLog("No pearl in inventory!", ::failure)
 						return
 					}
-					inventoryRequest { swap(inventorySlot.id, 0) }.submit()
+					inventoryRequest { swapWithHotbar(inventorySlot.id, 0) }.submit()
 					return
 				}
 			}
@@ -748,12 +801,9 @@ object StashMover : Module(
 					return
 				}
 
-			OpenContainerTask(
-				pos,
-				StashMover
-			).thenAction {
-				onOpened(pos)
-			}.execute(this@MoverBot)
+			openContainer(pos)
+				.thenAction { onOpened(pos) }
+				.start()
 		}
 
 		private fun SafeContext.moveFromContainerToContainer(
@@ -826,7 +876,7 @@ object StashMover : Module(
 							?.thenAction {
 								pearlState = PearlState.Waiting
 							}
-							?.execute(this@PearlBot)
+							?.start()
 					}
 					else -> {}
 				}
@@ -852,7 +902,7 @@ object StashMover : Module(
 				failure("Pearl button position does not contain a button!")
 			}
 			return if (!buttonState.get(Properties.POWERED)) {
-				StashMover.runSafeAutomated {
+				StashMover.withSafeAutomated {
 					mapOf(pos to TargetState.State(buttonState.with(Properties.POWERED, true)))
 						.build()
 				}

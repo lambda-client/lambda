@@ -17,9 +17,9 @@
 
 package com.lambda.pathing.movement.control
 
-import com.lambda.interaction.managers.rotating.MouseHand
-import com.lambda.interaction.managers.rotating.MouseLook
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.MouseHand
+import com.lambda.interaction.manager.managers.rotating.MouseLook
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.pathing.physics.MovementSimulationState
 import kotlin.math.abs
 import kotlin.math.hypot

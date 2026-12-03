@@ -23,12 +23,14 @@ import com.lambda.config.blocks.EntityColorSettings
 import com.lambda.config.blocks.EntitySelectionSettings
 import com.lambda.config.blocks.ScreenLineSettings
 import com.lambda.config.hide
+import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.withEdits
 import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
 import com.lambda.graphics.mc.renderer.RendererUtils.worldToScreenNormalized
-import com.lambda.interaction.handlers.FriendHandler.isFriend
+import com.lambda.interaction.handler.handlers.FriendHandler.isFriend
 import com.lambda.module.Module
-import com.lambda.module.tag.ModuleTag
+import com.lambda.module.ModuleTag
 import com.lambda.threading.runSafe
 import com.lambda.util.extension.prevPos
 import com.lambda.util.extension.tickDelta
@@ -48,8 +50,8 @@ object Tracers : Module(
 	private const val ENTITY_TAB = "Entities"
 	private const val COLORS_TAB = "Colors"
 
-	@Tab(GENERAL_TAB) private val target by setting("Target", TracerMode.Feet)
-	@Tab(GENERAL_TAB) private val stem by setting("Stem", true)
+	@Tab(GENERAL_TAB) private val target by enumSetting("Target", TracerMode.Feet)
+	@Tab(GENERAL_TAB) private val stem by boolSetting("Stem", true)
 
 	private const val FRIENDS_LINE_GROUP = "Friends"
 	private const val OTHERS_LINE_GROUP = "Others"

@@ -17,8 +17,8 @@
 
 package com.lambda.pathing.physics
 
-import com.lambda.interaction.managers.rotating.MouseLook
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.MouseLook
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import net.minecraft.client.MinecraftClient
 import net.minecraft.client.network.ClientPlayerEntity
 import net.minecraft.component.DataComponentTypes

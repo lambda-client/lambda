@@ -23,8 +23,8 @@ import com.lambda.gametest.framework.TestBed
 import com.lambda.gametest.framework.expect
 import com.lambda.gametest.framework.fail
 import com.lambda.gametest.framework.suite
-import com.lambda.interaction.managers.rotating.MouseLook
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.MouseLook
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.pathing.api.PathingService
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.search.plan.TrajectoryPlan

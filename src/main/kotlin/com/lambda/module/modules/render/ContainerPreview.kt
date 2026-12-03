@@ -19,18 +19,21 @@ package com.lambda.module.modules.render
 
 import com.lambda.Lambda.mc
 import com.lambda.config.Tab
-import com.lambda.config.entries.Setting.Companion.onValueChange
+import com.lambda.config.entries.onValueChange
+import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.complex.Bind
-import com.lambda.interaction.material.container.containers.EnderChestContainer
+import com.lambda.config.settings.complex.bindSetting
+import com.lambda.config.settings.numeric.floatSetting
+import com.lambda.interaction.container.containers.external.EnderChestContainer
 import com.lambda.module.Module
-import com.lambda.module.tag.ModuleTag
+import com.lambda.module.ModuleTag
 import com.lambda.threading.runSafe
 import com.lambda.util.InputUtils.isSatisfied
 import com.lambda.util.KeyCode
-import com.lambda.util.item.ItemStackUtils.bundleContents
-import com.lambda.util.item.ItemStackUtils.shulkerBoxContents
-import com.lambda.util.item.ItemUtils.bundles
-import com.lambda.util.item.ItemUtils.shulkerBoxes
+import com.lambda.util.item.ItemStackUtils.bundleStacks
+import com.lambda.util.item.ItemStackUtils.shulkerBoxStacks
+import com.lambda.util.item.ItemUtils.BUNDLES
+import com.lambda.util.item.ItemUtils.SHULKER_BOXES
 import com.lambda.util.text.buildText
 import com.lambda.util.text.literal
 import net.minecraft.block.ShulkerBoxBlock
@@ -65,14 +68,14 @@ object ContainerPreview : Module(
     private const val CONTAINER_TOOLTIP_TAB = "Container Tooltip"
     private const val CONTENT_PREVIEW_TAB = "Content Preview"
 
-    @Tab(CONTAINER_TOOLTIP_TAB) private val lockKey by setting("Lock Key", Bind(KeyCode.LeftShift.code, 0, -1), "Key to lock the tooltip in place for item interaction")
-    @Tab(CONTAINER_TOOLTIP_TAB) private val colorTint by setting("Color Tint", true, "Tint the background with the shulker box color")
+    @Tab(CONTAINER_TOOLTIP_TAB) private val lockKey by bindSetting("Lock Key", Bind(KeyCode.LeftShift.code, 0, -1), "Key to lock the tooltip in place for item interaction")
+    @Tab(CONTAINER_TOOLTIP_TAB) private val colorTint by boolSetting("Color Tint", true, "Tint the background with the shulker box color")
 
-    @Tab(CONTENT_PREVIEW_TAB) private val contentPreview by setting("Content Preview", true, "Show a preview of the most common item in a container on the container item in inventories")
-    @Tab(CONTENT_PREVIEW_TAB) private val previewItemScale by setting("Item Scale", 11f, 1f..32f, 0.1f, "Scale of the item icons on a container item") { contentPreview }
-    @Tab(CONTENT_PREVIEW_TAB) private val previewItemXOffset by setting("Item X Offset", -2f, -32f..32f, 0.1f, "X offset of the item icons on a container item") { contentPreview }
-    @Tab(CONTENT_PREVIEW_TAB) private val previewItemYOffset by setting("Item Y Offset", 2f, -32f..32f, 0.1f, "Y offset of the item icons on a container item") { contentPreview }
-    @Tab(CONTENT_PREVIEW_TAB) private val previewItemWeightedCount by setting("Weighted Count", true, description = "Count items for preview in containers relative to max stack size") { contentPreview }
+    @Tab(CONTENT_PREVIEW_TAB) private val contentPreview by boolSetting("Content Preview", true, "Show a preview of the most common item in a container on the container item in inventories")
+    @Tab(CONTENT_PREVIEW_TAB) private val previewItemScale by floatSetting("Item Scale", 11f, 1f..32f, 0.1f, "Scale of the item icons on a container item") { contentPreview }
+    @Tab(CONTENT_PREVIEW_TAB) private val previewItemXOffset by floatSetting("Item X Offset", -2f, -32f..32f, 0.1f, "X offset of the item icons on a container item") { contentPreview }
+    @Tab(CONTENT_PREVIEW_TAB) private val previewItemYOffset by floatSetting("Item Y Offset", 2f, -32f..32f, 0.1f, "Y offset of the item icons on a container item") { contentPreview }
+    @Tab(CONTENT_PREVIEW_TAB) private val previewItemWeightedCount by boolSetting("Weighted Count", true, description = "Count items for preview in containers relative to max stack size") { contentPreview }
         .onValueChange { _, _ -> containerCache.clear() }
 
     private val background = Identifier.ofVanilla("textures/gui/container/shulker_box.png")
@@ -261,7 +264,7 @@ object ContainerPreview : Module(
 
     private fun getContainerContents(stack: ItemStack): List<ItemStack> {
         return when {
-            isShulkerBox(stack) -> stack.shulkerBoxContents
+            isShulkerBox(stack) -> stack.shulkerBoxStacks
             isEnderChest(stack) -> EnderChestContainer.stacks
             else -> emptyList()
         }
@@ -360,7 +363,7 @@ object ContainerPreview : Module(
         val hash = container.hashCode()
 
         return containerCache.computeIfAbsent(hash) {
-            val contents = container.shulkerBoxContents + container.bundleContents
+            val contents = container.shulkerBoxStacks + container.bundleStacks
             if (contents.isEmpty()) return@computeIfAbsent ContainerPreviewInfo(null, false)
 
             val group = contents.filter { stack -> stack.item != Items.AIR }
@@ -379,7 +382,7 @@ object ContainerPreview : Module(
     }
 
     @JvmStatic
-    fun isShulkerBox(stack: ItemStack) = stack.item in shulkerBoxes
+    fun isShulkerBox(stack: ItemStack) = stack.item in SHULKER_BOXES
 
     @JvmStatic
     fun isEnderChest(stack: ItemStack) = stack.item == Items.ENDER_CHEST && EnderChestContainer.stacks.isNotEmpty()
@@ -388,7 +391,7 @@ object ContainerPreview : Module(
     fun isPreviewableContainer(stack: ItemStack) = isShulkerBox(stack) || isEnderChest(stack)
 
     @JvmStatic
-    fun isBundle(stack: ItemStack) = stack.item in bundles
+    fun isBundle(stack: ItemStack) = stack.item in BUNDLES
 
 	@JvmStatic
 	fun drawOnItem(drawContext: DrawContext, state: GuiRenderState, entity: LivingEntity?, world: World?, stack: ItemStack, x: Int, y: Int, seed: Int) {

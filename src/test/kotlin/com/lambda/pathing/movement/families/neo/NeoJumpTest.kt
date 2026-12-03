@@ -9,8 +9,8 @@
 
 package com.lambda.pathing.movement.families.neo
 
-import com.lambda.interaction.managers.rotating.MouseHand
-import com.lambda.interaction.managers.rotating.MouseLook
+import com.lambda.interaction.manager.managers.rotating.MouseHand
+import com.lambda.interaction.manager.managers.rotating.MouseLook
 import com.lambda.pathing.coarse.CoarsePlanner
 import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.core.Stance

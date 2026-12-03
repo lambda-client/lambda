@@ -18,14 +18,20 @@
 package com.lambda.module.modules.movement.elytrafly.modes
 
 import com.lambda.config.Config
-import com.lambda.context.SafeContext
+import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.config.settings.comparable.enumSetting
+import com.lambda.config.settings.numeric.floatSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.event.events.PacketEvent
 import com.lambda.event.events.PlayerPacketEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
-import com.lambda.interaction.managers.rotating.IRotationRequest.Companion.rotationRequest
-import com.lambda.interaction.managers.rotating.RotationManager
-import com.lambda.interaction.material.StackSelection.Companion.select
+import com.lambda.interaction.container.containers.HotbarContainer
+import com.lambda.interaction.container.containers.InventoryContainer
+import com.lambda.interaction.container.selection.select
+import com.lambda.interaction.handler.handlers.ContainerHandler.findStack
+import com.lambda.interaction.manager.managers.rotating.RotationManager
+import com.lambda.interaction.manager.managers.rotating.rotationRequest
 import com.lambda.module.modules.movement.BetterFirework.startFirework
 import com.lambda.module.modules.movement.elytrafly.ElytraFly
 import com.lambda.module.modules.movement.elytrafly.ElytraFly.FlyMode
@@ -36,8 +42,6 @@ import com.lambda.module.modules.render.Freecam
 import com.lambda.util.NamedEnum
 import com.lambda.util.TickTimer
 import com.lambda.util.math.MathUtils.toFloat
-import com.lambda.util.player.SlotUtils.hotbarStacks
-import com.lambda.util.player.SlotUtils.inventoryStacks
 import net.minecraft.item.ItemStack
 import net.minecraft.item.Items
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
@@ -46,11 +50,11 @@ import net.minecraft.util.math.Vec3d
 class GrimControlElytraFly(
 	override val c: Config
 ) : ElytraFlyMode(FlyMode.GrimControl) {
-	private val inventory by c.setting("Inventory", true, "Allow using fireworks from the players inventory")
-	private val upAngle by c.setting("Up Angle", 45f, 0f..90f, 0.1f)
-	private val downAngle by c.setting("Down Angle", 20f, 0f..90f, 0.1f)
-	val flipFlopMode by c.setting("Flip Flop Mode", FlipFlopMode.None)
-	private val packetGap by c.setting("Packet Gap", 20, 0..100, 1, "The gap between allowing player movement packets to pass") { flipFlopMode != FlipFlopMode.None }
+	private val inventory by c.boolSetting("Inventory", true, "Allow using fireworks from the players inventory")
+	private val upAngle by c.floatSetting("Up Angle", 45f, 0f..90f, 0.1f)
+	private val downAngle by c.floatSetting("Down Angle", 20f, 0f..90f, 0.1f)
+	val flipFlopMode by c.enumSetting("Flip Flop Mode", FlipFlopMode.None)
+	private val packetGap by c.intSetting("Packet Gap", 20, 0..100, 1, "The gap between allowing player movement packets to pass") { flipFlopMode != FlipFlopMode.None }
 
 	@Suppress("unused")
 	enum class FlipFlopMode(
@@ -141,11 +145,22 @@ class GrimControlElytraFly(
 			val rot = RotationManager.activeRotation
 			val flipFlop = rotFlipFlop.toFloat() * 0.0001f
 			rotFlipFlop = !rotFlipFlop
-			event.packet = PlayerMoveC2SPacket.Full(player.pos, rot.yawF + flipFlop, rot.pitchF, player.isOnGround, player.horizontalCollision)
+			event.packet =
+				PlayerMoveC2SPacket.Full(
+					player.pos,
+					rot.yawF + flipFlop,
+					rot.pitchF,
+					player.isOnGround,
+					player.horizontalCollision
+				)
 		}
 
 		listen<PacketEvent.Send.Pre> { event ->
-			if (event.packet !is PlayerMoveC2SPacket || !player.isGliding || flipFlopMode.isFlipFlopping(hasFirework) || moving) return@listen
+			if (event.packet !is PlayerMoveC2SPacket ||
+				!player.isGliding ||
+				flipFlopMode.isFlipFlopping(hasFirework) ||
+				moving
+			) return@listen
 			if (stillTickTimer.hasSurpassed(packetGap)) {
 				stillTickTimer.reset()
 				return@listen
@@ -154,9 +169,12 @@ class GrimControlElytraFly(
 		}
 	}
 
-	private fun SafeContext.findFirework(): ItemStack? {
-		val stack = Items.FIREWORK_ROCKET.select()
-		return stack.bestItemMatch(player.hotbarStacks) ?: if (inventory) stack.bestItemMatch(player.inventoryStacks) else null
+	private fun findFirework(): ItemStack? {
+		val selection = Items.FIREWORK_ROCKET.select()
+		return findStack(selection, HotbarContainer.select(), false)
+			?: if (inventory) {
+				findStack(selection, InventoryContainer.select(), false)
+			} else null
 	}
 
 	override fun pausingMovement() = still

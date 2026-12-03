@@ -15,6 +15,8 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+@file:Suppress("unused")
+
 package com.lambda.util.item
 
 import com.lambda.context.SafeContext
@@ -27,6 +29,7 @@ import net.minecraft.entity.attribute.EntityAttribute
 import net.minecraft.entity.attribute.EntityAttributeModifier
 import net.minecraft.entity.attribute.EntityAttributes
 import net.minecraft.item.ItemStack
+import net.minecraft.item.ItemStack.areItemsAndComponentsEqual
 import net.minecraft.registry.entry.RegistryEntry
 import net.minecraft.screen.slot.Slot
 
@@ -76,10 +79,18 @@ object ItemStackUtils {
     val ItemStack.hasSpace get() = spaceLeft > 0
     val List<ItemStack>.spaceLeft get() = sumOf { it.spaceLeft }
     val List<Slot>.spaceLeft @JvmName("slotSpaceLeft") get() = sumOf { it.stack.spaceLeft }
-    val List<ItemStack>.empty: Int get() = count { it.isEmpty }
-    val List<Slot>.empty: Int @JvmName("slotEmpty") get() = count { it.stack.isEmpty }
-    val List<ItemStack>.count: Int get() = if (isEmpty()) -1 else sumOf { it.count }
-    val List<Slot>.count: Int @JvmName("slotCount") get() = if (isEmpty()) -1 else sumOf { it.stack.count }
+    val List<ItemStack>.emptySpace: Int get() = count { it.isEmpty }
+    val List<Slot>.emptySpace: Int @JvmName("emptySlotSpace") get() = count { it.stack.isEmpty }
+    val List<ItemStack>.count: Int get() = sumOf { it.count }
+    val List<Slot>.count: Int @JvmName("slotCount") get() = sumOf { it.stack.count }
+
+    fun ItemStack.count(countEmptyAsOne: Boolean): Int = if (isEmpty && countEmptyAsOne) 1 else count
+
+    fun List<ItemStack>.count(countEmptyAsOne: Boolean): Int = sumOf { it.count(countEmptyAsOne) }
+
+    @JvmName("slotCountMatching")
+    fun List<Slot>.count(countEmptyAsOne: Boolean): Int = sumOf { it.stack.count(countEmptyAsOne) }
+
     val List<ItemStack>.copy: List<ItemStack> get() = map { it.copy() }
 
     context(safeContext: SafeContext)
@@ -111,16 +122,18 @@ object ItemStackUtils {
         return listOf(copyWithCount(maxCount), copyWithCount(remainder))
     }
 
-    val ItemStack.shulkerBoxContents: List<ItemStack> by cacheable { stack ->
+    val ItemStack.shulkerBoxStacks: List<ItemStack> by cacheable { stack ->
         stack.components.get(DataComponentTypes.CONTAINER)?.stream()?.toList() ?: emptyList()
     }
 
-    val ItemStack.bundleContents: List<ItemStack> by cacheable { stack ->
+    val ItemStack.bundleStacks: List<ItemStack> by cacheable { stack ->
         stack.components.get(DataComponentTypes.BUNDLE_CONTENTS)?.stream()?.toList() ?: emptyList()
     }
 
     /**
      * Checks if the given item stacks are equal, including the item count and NBT.
      */
-    fun ItemStack?.equal(other: ItemStack?) = ItemStack.areEqual(this, other)
+    infix fun ItemStack?.equal(other: ItemStack?) = ItemStack.areEqual(this, other)
+
+    infix fun ItemStack.itemAndComponentsEqual(other: ItemStack) = areItemsAndComponentsEqual(this, other)
 }

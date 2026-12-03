@@ -20,8 +20,6 @@ package com.lambda.util.world
 import com.lambda.context.SafeContext
 import com.lambda.util.extension.getBlockState
 import com.lambda.util.extension.getFluidState
-import com.lambda.util.world.WorldUtils.internalGetEntities
-import com.lambda.util.world.WorldUtils.internalGetFastEntities
 import net.minecraft.block.BlockState
 import net.minecraft.block.entity.BlockEntity
 import net.minecraft.entity.Entity
@@ -171,13 +169,13 @@ object WorldUtils {
         range: FastVector,
         step: FastVector,
     ) = sequence {
-        for (x in -range.x..range.x step step.x) {
-            for (y in -range.y..range.y step step.y) {
-                for (z in -range.z..range.z step step.z) {
-                    yield(pos plus fastVectorOf(x, y, z))
-                }
-            }
-        }
+	    (-range.x..range.x step step.x).forEach { x ->
+		    (-range.y..range.y step step.y).forEach { y ->
+			    (-range.z..range.z step step.z).forEach { z ->
+				    yield(pos plus fastVectorOf(x, y, z))
+			    }
+		    }
+	    }
     }
 }
 

@@ -9,7 +9,7 @@
 
 package com.lambda.pathing.movement.families.bounce
 
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.pathing.coarse.CoarsePlanner
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.fixtures.ProbeScenarios.PROFILE

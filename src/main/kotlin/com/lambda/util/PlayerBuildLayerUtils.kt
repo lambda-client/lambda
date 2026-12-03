@@ -18,7 +18,7 @@
 package com.lambda.util
 
 import com.lambda.context.SafeContext
-import com.lambda.interaction.handlers.BaritoneHandler
+import com.lambda.interaction.handler.handlers.BaritoneHandler
 import com.lambda.util.BlockUtils.blockState
 import com.lambda.util.BlockUtils.isNotEmpty
 import com.lambda.util.math.MathUtils.ceilToInt
@@ -27,7 +27,13 @@ import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Direction
 
 object PlayerBuildLayerUtils {
-	fun SafeContext.isInFlatten(pos: BlockPos, flattenMode: FlattenMode, sneakLowersFlatten: Boolean, baritoneSelection: Boolean, baritoneSelectionInverted: Boolean): Boolean {
+	fun SafeContext.isInFlatten(
+		pos: BlockPos,
+		flattenMode: FlattenMode,
+		sneakLowersFlatten: Boolean,
+		baritoneSelection: Boolean,
+		baritoneSelectionInverted: Boolean
+	): Boolean {
 		if (flattenMode == FlattenMode.None) return true
 
 		if (flattenMode == FlattenMode.Staircase) {

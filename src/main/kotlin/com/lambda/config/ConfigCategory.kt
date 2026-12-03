@@ -25,13 +25,13 @@ import com.lambda.config.migration.ConfigMigrationHandler
 import com.lambda.core.Loadable
 import com.lambda.event.events.ClientEvent
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
-import com.lambda.interaction.handlers.BaritoneHandler.primary
 import com.lambda.threading.runIO
 import com.lambda.util.CommunicationUtils.info
 import com.lambda.util.CommunicationUtils.logError
 import com.lambda.util.FileUtils.createIfNotExists
 import com.lambda.util.FileUtils.ifExists
 import com.lambda.util.FileUtils.ifNotExists
+import com.lambda.util.Nameable
 import java.io.File
 import kotlin.concurrent.fixedRateTimer
 import kotlin.time.Duration.Companion.minutes
@@ -50,8 +50,7 @@ import kotlin.time.Duration.Companion.minutes
  * @property primary The primary file where the configuration is saved.
  * @property configs A set of [Config] objects that this configuration manages.
  */
-abstract class ConfigCategory : Loadable {
-    abstract val name: String
+abstract class ConfigCategory : Loadable, Nameable {
     abstract val primaryFile: File
     private val backup get() = File("${primaryFile.parent}/${primaryFile.nameWithoutExtension}-backup.${primaryFile.extension}")
     override val priority = 1

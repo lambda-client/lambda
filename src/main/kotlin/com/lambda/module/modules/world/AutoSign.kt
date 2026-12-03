@@ -18,10 +18,13 @@
 package com.lambda.module.modules.world
 
 import com.ibm.icu.util.Calendar
+import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.config.settings.numeric.intSetting
+import com.lambda.config.settings.stringSetting
 import com.lambda.event.events.GuiEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.module.Module
-import com.lambda.module.tag.ModuleTag
+import com.lambda.module.ModuleTag
 import com.lambda.util.ClientTicks
 import com.lambda.util.PacketUtils.sendPacket
 import net.minecraft.block.entity.HangingSignBlockEntity
@@ -49,15 +52,15 @@ object AutoSign : Module(
 	""".trimMargin(),
 	tag = ModuleTag.WORLD
 ) {
-	private var autoWrite by setting("Auto Write", true)
-	private var line1 by setting("Line 1", "Welcome to Lambda!") { autoWrite }
-	private var line2 by setting("Line 2", "Enjoy your stay.") { autoWrite }
-	private var line3 by setting("Line 3", "Have fun!") { autoWrite }
-	private var line4 by setting("Line 4", "Lambda <dd>/<M>/<yy>") { autoWrite }
-	private var writeOnFront by setting("Write Front", true, description = "Write on front side of the sign") { autoWrite }
+	private var autoWrite by boolSetting("Auto Write", true)
+	private var line1 by stringSetting("Line 1", "Welcome to Lambda!") { autoWrite }
+	private var line2 by stringSetting("Line 2", "Enjoy your stay.") { autoWrite }
+	private var line3 by stringSetting("Line 3", "Have fun!") { autoWrite }
+	private var line4 by stringSetting("Line 4", "Lambda <dd>/<M>/<yy>") { autoWrite }
+	private var writeOnFront by boolSetting("Write Front", true, description = "Write on front side of the sign") { autoWrite }
 
-	private var autoClose by setting("Auto Close", true)
-	var signWriteDelay by setting("Sign Write Delay", 8, 2..20, 1, description = "Ticks to wait before sending the sign text to the server", unit = " ticks") { autoClose }
+	private var autoClose by boolSetting("Auto Close", true)
+	var signWriteDelay by intSetting("Sign Write Delay", 8, 2..20, 1, description = "Ticks to wait before sending the sign text to the server", unit = " ticks") { autoClose }
 
 	init {
 		listen<GuiEvent.SignEditorOpen> { event ->

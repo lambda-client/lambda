@@ -26,12 +26,13 @@ import com.lambda.pathing.api.PathingService
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.session.PathingSession.State as PathState
 import com.lambda.task.Task
+import com.lambda.task.TaskMarker
 
 /**
  * Walks [waypoints] in order through [PathingService] and completes when the body has
  * arrived at the last one; fails when a leg fails. Cancelling the task cancels the route.
  */
-class PathTask @Ta5kBuilder constructor(
+class PathTask @TaskMarker constructor(
     val waypoints: List<Stance>,
     automated: Automated,
 ) : Task<Unit>(), Automated by automated {
@@ -65,10 +66,10 @@ class PathTask @Ta5kBuilder constructor(
     }
 
     companion object {
-        @Ta5kBuilder
+        @TaskMarker
         fun Automated.pathTo(waypoints: List<Stance>) = PathTask(waypoints, this)
 
-        @Ta5kBuilder
+        @TaskMarker
         fun Automated.pathTo(goal: Stance) = PathTask(listOf(goal), this)
     }
 }

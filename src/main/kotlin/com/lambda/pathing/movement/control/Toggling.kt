@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.movement.control
 
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.movement.ControlProgram
 import com.lambda.pathing.physics.MovementSimulationInput

@@ -63,7 +63,7 @@ class DumpLegRouteReplayTest {
         val initial = if (startOverride == null) loaded.initialState else com.lambda.pathing.physics.MovementSimulationState.synthetic(
             profile = loaded.profile,
             position = net.minecraft.util.math.Vec3d(start.x + 0.5, start.y.toDouble(), start.z + 0.5),
-            rotation = com.lambda.interaction.managers.rotating.Rotation(0.0, 0.0),
+            rotation = com.lambda.interaction.manager.managers.rotating.Rotation(0.0, 0.0),
             velocity = net.minecraft.util.math.Vec3d(0.0, -0.0784, 0.0),
             onGround = true,
         )

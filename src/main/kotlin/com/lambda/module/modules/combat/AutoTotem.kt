@@ -17,17 +17,22 @@
 
 package com.lambda.module.modules.combat
 
-import com.lambda.config.automation.AutomationConfig.Companion.setDefaultAutomationConfig
+import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.hideAllExcept
+import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
-import com.lambda.interaction.handlers.FriendHandler
-import com.lambda.interaction.managers.inventory.InventoryRequest.Companion.inventoryRequest
-import com.lambda.interaction.material.StackSelection.Companion.select
+import com.lambda.interaction.container.containers.OffhandContainer
+import com.lambda.interaction.container.selection.ContainerSelection
+import com.lambda.interaction.container.selection.select
+import com.lambda.interaction.handler.handlers.FriendHandler
+import com.lambda.interaction.handler.handlers.moveStack
 import com.lambda.module.Module
-import com.lambda.module.tag.ModuleTag
+import com.lambda.module.ModuleTag
+import com.lambda.threading.withSafeAutomated
 import com.lambda.util.combat.CombatUtils.hasDeadlyCrystal
 import com.lambda.util.combat.DamageUtils.isFallDeadly
 import com.lambda.util.extension.fullHealth
@@ -44,40 +49,34 @@ object AutoTotem : Module(
     tag = ModuleTag.COMBAT,
 	modulePriority = 100
 ) {
-	private val always by setting("Always", true, "Always attempt to keep a totem in offhand")
-	private val ignoreWhenHolding by setting("Ignore When Holding", false, "Ignore swapping to offhand when already holding a totem")
-	private val minimumHealth by setting("Min Health", 10, 6..36, 1, "Set the minimum health threshold to swap", unit = " half-hearts") { !always }
-    private val falls by setting("Falls", true, "Swap if the player will die of fall damage") { !always }
-    private val fallDistance by setting("Falls Time", 10, 0..30, 1, "Number of blocks fallen before swapping", unit = " blocks") { !always && falls }
-    private val crystals by setting("Crystals", true, "Swap if an End Crystal explosion would be lethal") { !always }
-    private val creeper by setting("Creepers", true, "Swap when an ignited Creeper is nearby") { !always }
-    private val players by setting("Players", false, "Swap if a nearby player is detected within the set distance") { !always }
-    private val minPlayerDistance by setting("Player Distance", 64, 32..128, 4, "Set the distance to detect players to swap") { !always && players }
-    private val friends by setting("Friends", false, "Exclude friends from triggering player-based swaps") { !always && players }
+	private val always by boolSetting("Always", true, "Always attempt to keep a totem in offhand")
+	private val ignoreWhenHolding by boolSetting("Ignore When Holding", false, "Ignore swapping to offhand when already holding a totem")
+	private val minimumHealth by intSetting("Min Health", 10, 6..36, 1, "Set the minimum health threshold to swap", unit = " half-hearts") { !always }
+    private val falls by boolSetting("Falls", true, "Swap if the player will die of fall damage") { !always }
+    private val fallDistance by intSetting("Falls Time", 10, 0..30, 1, "Number of blocks fallen before swapping", unit = " blocks") { !always && falls }
+    private val crystals by boolSetting("Crystals", true, "Swap if an End Crystal explosion would be lethal") { !always }
+    private val creeper by boolSetting("Creepers", true, "Swap when an ignited Creeper is nearby") { !always }
+    private val players by boolSetting("Players", false, "Swap if a nearby player is detected within the set distance") { !always }
+    private val minPlayerDistance by intSetting("Player Distance", 64, 32..128, 4, "Set the distance to detect players to swap") { !always && players }
+    private val friends by boolSetting("Friends", false, "Exclude friends from triggering player-based swaps") { !always && players }
 
     init {
 		setDefaultAutomationConfig()
-			.withEdits {
-				hideAllExcept(::inventoryConfig)
-			}
+			.withEdits { hideAllExcept(::inventoryConfig) }
 
         listen<TickEvent.Pre> {
             if (!always && Reason.entries.none { it.check(this) }) return@listen
 
-            if ((!ignoreWhenHolding || !player.isHolding(Items.TOTEM_OF_UNDYING)) && player.offHandStack.item != Items.TOTEM_OF_UNDYING) {
-                Items.TOTEM_OF_UNDYING.select()
-	                .filterSlots(player.currentScreenHandler.slots)
-	                .takeIf { it.isNotEmpty() }
-	                ?.let { totems ->
-		                val cursor = player.currentScreenHandler.cursorStack
-		                val targetSlot = player.currentScreenHandler.slots
-			                .findLast { !cursor.isEmpty && it.canInsert(cursor) }
-
-						inventoryRequest {
-							targetSlot?.let { pickup(it.id, 0) }
-							swap(totems.first().id, 40)
-						}.submit()
-	                }
+            val swapWhileHolding = !ignoreWhenHolding || player.mainHandStack.item != Items.TOTEM_OF_UNDYING
+            if (swapWhileHolding && player.offHandStack.item != Items.TOTEM_OF_UNDYING) {
+                withSafeAutomated {
+                    Items.TOTEM_OF_UNDYING
+                        .select()
+                        .moveStack(
+                            ContainerSelection.HOTBAR_AND_INVENTORY,
+                            OffhandContainer.select()
+                        )
+                }
             }
         }
     }

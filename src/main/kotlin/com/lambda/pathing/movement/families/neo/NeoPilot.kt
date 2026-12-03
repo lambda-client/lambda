@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.movement.families.neo
 
-import com.lambda.interaction.managers.rotating.MouseHand
+import com.lambda.interaction.manager.managers.rotating.MouseHand
 import com.lambda.pathing.movement.launch.BallisticProfile
 import com.lambda.pathing.physics.Vanilla
 import kotlin.math.abs

@@ -18,16 +18,17 @@
 package com.lambda.module.modules.movement
 
 import com.lambda.Lambda.mc
+import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.context.SafeContext
 import com.lambda.event.events.PacketEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
 import com.lambda.graphics.mc.renderer.TickedRenderer.Companion.tickedRenderer
 import com.lambda.graphics.util.DynamicAABB
-import com.lambda.gui.components.ClickGuiLayout
 import com.lambda.module.Module
+import com.lambda.module.ModuleTag
 import com.lambda.module.modules.combat.KillAura
-import com.lambda.module.tag.ModuleTag
 import com.lambda.threading.runSafe
 import com.lambda.util.PacketUtils.handlePacketSilently
 import com.lambda.util.PacketUtils.sendPacketSilently
@@ -40,6 +41,7 @@ import net.minecraft.network.packet.s2c.play.EntityVelocityUpdateS2CPacket
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Box
 import net.minecraft.util.math.Vec3d
+import java.awt.Color
 import java.util.concurrent.ConcurrentLinkedDeque
 
 object Blink : Module(
@@ -47,9 +49,11 @@ object Blink : Module(
     description = "Holds packets",
     tag = ModuleTag.MOVEMENT,
 ) {
-    private var delay by setting("Delay", 500, 50..10000, 10)
-    private val shiftVelocity by setting("Shift velocity", true)
-    private val requiresAura by setting("Requires Aura", false)
+	private val BOX_COLOR = Color(130, 200, 255)
+
+    private var delay by intSetting("Delay", 500, 50..10000, 10)
+    private val shiftVelocity by boolSetting("Shift velocity", true)
+    private val requiresAura by boolSetting("Requires Aura", false)
 
     private val isActive get() = (KillAura.isEnabled && KillAura.target != null) || !requiresAura
 
@@ -71,7 +75,7 @@ object Blink : Module(
         }
 
         immediateRenderer("Blink Immediate Renderer") {
-            val color = ClickGuiLayout.primaryColor
+			val color = BOX_COLOR
             box(box.update(lastBox).box(mc.tickDelta) ?: return@immediateRenderer) {
                 colors(color.setAlpha(0.3), color)
             }

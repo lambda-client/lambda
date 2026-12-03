@@ -37,6 +37,7 @@ object ChestPreProcessor : PropertyPreProcessor {
 		val chestBlock = targetState.block as? ChestBlock ?: return
 		val targetType = targetState.get(Properties.CHEST_TYPE)
 		val targetFacing = targetState.get(Properties.HORIZONTAL_FACING)
+		linkSides(targetFacing.rotateYClockwise(), targetFacing.rotateYCounterclockwise())
 		val placeType = chestBlock.getChestType(safeContext.world, pos, targetFacing)
 		if (placeType == targetType) return
 		if (targetType != ChestType.SINGLE) {

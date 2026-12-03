@@ -18,11 +18,6 @@
 package com.lambda.event
 
 import com.lambda.context.SafeContext
-import com.lambda.event.EventFlow.concurrentFlow
-import com.lambda.event.EventFlow.concurrentListeners
-import com.lambda.event.EventFlow.lambdaScope
-import com.lambda.event.EventFlow.post
-import com.lambda.event.EventFlow.syncListeners
 import com.lambda.event.callback.ICancellable
 import com.lambda.event.listener.Listener
 import com.lambda.threading.runConcurrent
@@ -301,8 +296,7 @@ object EventFlow {
      * @return `true` if the listener should not be notified, `false` otherwise.
      */
     private fun <T : Event> shouldNotNotify(listener: Listener<T>, event: Event) =
-        (listener.owner is Muteable &&
-                (listener.owner as Muteable).isMuted &&
+        ((listener.owner as? Muteable)?.isMuted == true &&
                 !listener.alwaysListen) ||
                 (event is ICancellable && event.isCanceled())
 }

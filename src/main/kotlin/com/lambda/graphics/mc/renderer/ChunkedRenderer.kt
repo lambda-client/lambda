@@ -18,6 +18,7 @@
 package com.lambda.graphics.mc.renderer
 
 import com.lambda.Lambda.mc
+import com.lambda.config.ClientConfig
 import com.lambda.context.SafeContext
 import com.lambda.event.events.RenderEvent
 import com.lambda.event.events.TickEvent
@@ -29,7 +30,6 @@ import com.lambda.graphics.mc.RegionRenderer
 import com.lambda.graphics.mc.RenderBuilder
 import com.lambda.graphics.mc.RenderDsl
 import com.lambda.module.Module
-import com.lambda.module.modules.client.Client
 import com.lambda.util.world.FastVector
 import com.lambda.util.world.fastVectorOf
 import com.mojang.blaze3d.buffers.GpuBufferSlice
@@ -59,14 +59,14 @@ class ChunkedRenderer(
 	private val WorldChunk.chunkData
 		get() = chunkMap.getOrPut(chunkKey) { ChunkData(this) }
 
-	private val rebuildQueue = ConcurrentLinkedDeque<ChunkData>()
+	private val rebuildSet = ConcurrentHashMap.newKeySet<ChunkData>()
 	private val uploadQueue = ConcurrentLinkedDeque<() -> Unit>()
 
 	init {
-			owner.listenUnsafe<WorldEvent.BlockUpdate.Client> { event ->
-				if (!event.world.isClient) return@listenUnsafe
-				val pos = event.pos
-				val world = mc.world ?: return@listenUnsafe
+		owner.listenUnsafe<WorldEvent.BlockUpdate.Client>(alwaysListen = true) { event ->
+			if (!event.world.isClient) return@listenUnsafe
+			val pos = event.pos
+			val world = mc.world ?: return@listenUnsafe
 			world.getWorldChunk(pos)?.chunkData?.markDirty()
 
 			val xInChunk = pos.x and 15
@@ -78,20 +78,25 @@ class ChunkedRenderer(
 			if (zInChunk == 15) world.getWorldChunk(pos.south())?.chunkData?.markDirty()
 		}
 
-		owner.listenUnsafe<WorldEvent.ChunkEvent.Load> { event -> event.chunk.chunkData.markDirty() }
-		owner.listenUnsafe<WorldEvent.ChunkEvent.Unload> { chunkMap.remove(it.chunk.chunkKey)?.clearData() }
-		owner.listenUnsafe<WorldEvent.Leave> { clear() }
+		owner.listenUnsafe<WorldEvent.ChunkEvent.Load>(alwaysListen = true) { event -> event.chunk.chunkData.markDirty() }
+		owner.listenUnsafe<WorldEvent.ChunkEvent.Unload>(alwaysListen = true) { event ->
+			chunkMap.remove(event.chunk.chunkKey)?.let { chunkData ->
+				rebuildSet.remove(chunkData)
+				chunkData.clearData()
+			}
+		}
+		owner.listenUnsafe<WorldEvent.Leave>(alwaysListen = true) { clear() }
 
 		owner.listenConcurrentlyUnsafe<TickEvent.Pre> {
 			if (pauseUpdates()) return@listenConcurrentlyUnsafe
-			val queueSize = rebuildQueue.size
-			val polls = minOf(Client.chunkRebuildsPerTick, queueSize)
 			val depth = depthTest()
-			repeat(polls) { rebuildQueue.poll()?.rebuild(depth) }
+			rebuildSet.take(ClientConfig.chunkRebuildsPerTick).forEach { chunkData ->
+				if (rebuildSet.remove(chunkData)) chunkData.rebuild(depth)
+			}
 		}
 
 		owner.listenUnsafe<TickEvent.Pre> {
-			val polls = minOf(Client.chunkUploadsPerTick, uploadQueue.size)
+			val polls = minOf(ClientConfig.chunkUploadsPerTick, uploadQueue.size)
 			repeat(polls) { uploadQueue.poll()?.invoke() }
 		}
 
@@ -108,7 +113,7 @@ class ChunkedRenderer(
 	}
 
 	fun rebuild() {
-		rebuildQueue.clear()
+		rebuildSet.clear()
 		mc.world?.chunkManager?.chunks?.let { chunks ->
 			val chunkCount = chunks.chunks.length()
 			(0 until chunkCount).forEach { index ->
@@ -116,13 +121,13 @@ class ChunkedRenderer(
 				chunkMap.putIfAbsent(chunk.chunkKey, ChunkData(chunk))
 			}
 		}
-		rebuildQueue.addAll(chunkMap.values)
+		rebuildSet.addAll(chunkMap.values)
 	}
 
 	fun clear() {
 		chunkMap.values.forEach { it.clearData() }
 		chunkMap.clear()
-		rebuildQueue.clear()
+		rebuildSet.clear()
 		uploadQueue.clear()
 	}
 
@@ -164,7 +169,7 @@ class ChunkedRenderer(
 		val renderer = RegionRenderer()
 
 		fun markDirty() {
-			if (!rebuildQueue.contains(this)) rebuildQueue.add(this)
+			rebuildSet.add(this)
 		}
 
 		fun rebuild(depthTest: Boolean) {

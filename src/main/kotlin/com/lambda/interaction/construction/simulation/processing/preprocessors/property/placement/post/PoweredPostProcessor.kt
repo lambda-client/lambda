@@ -29,7 +29,7 @@ import net.minecraft.util.math.BlockPos
 @Suppress("unused")
 object PoweredPostProcessor : PropertyPostProcessor {
 	override fun acceptsState(state: BlockState, targetState: BlockState) =
-		state.block is ButtonBlock || state.block is LeverBlock && state.get(Properties.POWERED) != targetState.get(Properties.POWERED)
+		(state.block is ButtonBlock || state.block is LeverBlock) && state.get(Properties.POWERED) != targetState.get(Properties.POWERED)
 
 	context(safeContext: SafeContext)
 	override fun PreProcessingInfoAccumulator.preProcess(state: BlockState, targetState: BlockState, pos: BlockPos) =

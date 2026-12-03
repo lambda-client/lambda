@@ -10,7 +10,7 @@
 package com.lambda.pathing.rollout
 
 
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.pathing.movement.*
 import com.lambda.pathing.movement.families.neo.*
 import com.lambda.pathing.movement.launch.*

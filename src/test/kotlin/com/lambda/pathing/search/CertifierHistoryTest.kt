@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.search
 
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.pathing.coarse.CoarseRoutePlan
 import com.lambda.pathing.core.PathingChunk
 import com.lambda.pathing.core.Stance

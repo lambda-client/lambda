@@ -18,7 +18,7 @@
 package com.lambda.pathing.debug
 
 import com.lambda.Lambda.mc
-import com.lambda.interaction.managers.rotating.RotationManager
+import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.pathing.execution.ExecutionDeviation
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.physics.Vanilla

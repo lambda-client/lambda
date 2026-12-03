@@ -15,9 +15,9 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import com.lambda.interaction.managers.rotating.MouseHand
-import com.lambda.interaction.managers.rotating.MouseLook
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.MouseHand
+import com.lambda.interaction.manager.managers.rotating.MouseLook
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.test.Test

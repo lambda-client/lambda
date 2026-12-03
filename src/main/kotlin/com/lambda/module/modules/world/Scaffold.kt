@@ -17,12 +17,16 @@
 
 package com.lambda.module.modules.world
 
-import com.lambda.config.automation.AutomationConfig.Companion.setDefaultAutomationConfig
+import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.editSetting
 import com.lambda.config.editTypedSettings
 import com.lambda.config.hide
 import com.lambda.config.hideAllExcept
+import com.lambda.config.settings.collections.blockCollectionSetting
+import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.complex.Bind
+import com.lambda.config.settings.complex.bindSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
 import com.lambda.event.events.TickEvent
@@ -30,12 +34,14 @@ import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.interaction.construction.simulation.context.BuildContext
 import com.lambda.interaction.construction.simulation.sim
 import com.lambda.interaction.construction.verify.TargetState
-import com.lambda.interaction.managers.interacting.InteractRequest.Companion.interactRequest
-import com.lambda.interaction.material.StackSelection.Companion.selectStack
-import com.lambda.interaction.material.container.containers.HotbarContainer
+import com.lambda.interaction.container.containers.HotbarContainer
+import com.lambda.interaction.container.selection.select
+import com.lambda.interaction.container.selection.stackSelection
+import com.lambda.interaction.handler.handlers.ContainerHandler.findStack
+import com.lambda.interaction.manager.managers.interacting.interactRequest
 import com.lambda.module.Module
-import com.lambda.module.tag.ModuleTag
-import com.lambda.threading.runSafeAutomated
+import com.lambda.module.ModuleTag
+import com.lambda.threading.withSafeAutomated
 import com.lambda.util.BlockUtils.blockPos
 import com.lambda.util.BlockUtils.blockState
 import com.lambda.util.InputUtils.isSatisfied
@@ -51,11 +57,11 @@ object Scaffold : Module(
 	description = "Places blocks under the player",
 	tag = ModuleTag.WORLD,
 ) {
-	private val blacklistedBlocks by setting("Blacklisted Blocks", mutableSetOf<Block>())
-	private val bridgeRange by setting("Bridge Range", 5, 0..5, 1, "The range at which blocks can be placed to help build support for the player", unit = " blocks")
-	private val onlyBelow by setting("Only Below", true, "Restricts bridging to only below the player to avoid place spam if it's impossible to reach the supporting position") { bridgeRange > 0 }
-	private val descend by setting("Descend", Bind.EMPTY, "Lower the place position by one to allow the player to lower y level")
-	private val descendAmount by setting("Descend Amount", 1, 1..5, 1, "The amount to lower the place position by when descending", unit = " blocks") { descend != Bind.EMPTY }
+	private val blacklistedBlocks by blockCollectionSetting("Blacklisted Blocks", mutableSetOf<Block>())
+	private val bridgeRange by intSetting("Bridge Range", 5, 0..5, 1, "The range at which blocks can be placed to help build support for the player", unit = " blocks")
+	private val onlyBelow by boolSetting("Only Below", true, "Restricts bridging to only below the player to avoid place spam if it's impossible to reach the supporting position") { bridgeRange > 0 }
+	private val descend by bindSetting("Descend", Bind.EMPTY, "Lower the place position by one to allow the player to lower y level")
+	private val descendAmount by intSetting("Descend Amount", 1, 1..5, 1, "The amount to lower the place position by when descending", unit = " blocks") { descend != Bind.EMPTY }
 
 	private val pendingActions = ConcurrentLinkedQueue<BuildContext>()
 
@@ -63,7 +69,7 @@ object Scaffold : Module(
 		setDefaultAutomationConfig()
 			.withEdits {
 				buildConfig.apply {
-					editTypedSettings(::pathing, ::collectDrops, ::spleefEntities) {
+					editTypedSettings(::pathing, ::spleefEntities) {
 						defaultValue(false)
 						hide()
 					}
@@ -74,17 +80,19 @@ object Scaffold : Module(
 			}
 
 		listen<TickEvent.Pre> {
-			val selection = selectStack {
-				{ it.blockItem.let { blockItem -> blockItem != null && blockItem.block !in blacklistedBlocks } }
+			val selection = stackSelection {
+				predicate { stack, _ ->
+					stack.blockItem.let { blockItem -> blockItem != null && blockItem.block !in blacklistedBlocks }
+				}
 			}
-			val stack = player.mainHandStack.takeIf { selection.filterStack(it) }
-				?: selection.filterStacks(HotbarContainer.stacks).firstOrNull() ?: return@listen
+			val stack = player.mainHandStack.takeIf { selection.matches(it) }
+				?: findStack(selection, HotbarContainer.select(), sorted = false) ?: return@listen
 			val playerSupport = player.blockPos.down()
 			val alreadySupported = blockState(playerSupport).hasSolidTopSurface(world, playerSupport, player)
 			if (alreadySupported) return@listen
 			val offset = if (descend.isSatisfied()) descendAmount else 0
 			val beneath = playerSupport.down(offset)
-			runSafeAutomated {
+			withSafeAutomated {
 				scaffoldPositions(beneath)
 					.associateWith { TargetState.State(stack.item.block.defaultState) }
 					.sim()

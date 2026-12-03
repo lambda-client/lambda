@@ -30,6 +30,7 @@ interface PreProcessingInfo {
 	val surfaceScan: SurfaceScan
 	val ignore: Set<Property<*>>
 	val sides: Set<Direction>
+	val linkedSides: Set<Direction>
 	val item: Item?
 	val expectedState: BlockState
 	val placing: Boolean
@@ -43,6 +44,7 @@ interface PreProcessingInfo {
 			override val surfaceScan = SurfaceScan.DEFAULT
 			override val ignore = setOf<Property<*>>()
 			override val sides = Direction.entries.toSet()
+			override val linkedSides = setOf<Direction>()
 			override val item = targetState.getStack(pos).item
 			override val expectedState = targetState.getState(pos)
 			override val placing = true
@@ -59,6 +61,7 @@ class PreProcessingInfoAccumulator(
 	override var surfaceScan: SurfaceScan = SurfaceScan.DEFAULT,
 	override val ignore: MutableSet<Property<*>> = ProcessorRegistry.postProcessedProperties.toMutableSet(),
 	override val sides: MutableSet<Direction> = Direction.entries.toMutableSet(),
+	override val linkedSides: MutableSet<Direction> = mutableSetOf(),
 	override var placing: Boolean = true,
 	override var sneak: Boolean? = null,
 	override var noCaching: Boolean = false,
@@ -84,6 +87,11 @@ class PreProcessingInfoAccumulator(
 	@InfoAccumulator
 	fun retainSides(vararg sides: Direction) {
 		this.sides.retainAll(sides.toSet())
+	}
+
+	@InfoAccumulator
+	fun linkSides(vararg sides: Direction) {
+		linkedSides.addAll(sides)
 	}
 
 	@InfoAccumulator

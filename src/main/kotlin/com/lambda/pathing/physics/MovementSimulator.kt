@@ -18,7 +18,7 @@
 package com.lambda.pathing.physics
 
 import com.lambda.util.math.DOWN
-import com.lambda.util.math.flooredBlockPos
+import com.lambda.util.math.blockPos
 import com.lambda.util.math.plus
 import com.lambda.util.math.times
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
@@ -411,7 +411,7 @@ class MovementSimulator(
 		velocity *= Vec3d(friction, Vanilla.VERTICAL_DRAG.toDouble(), friction)
 	}
 
-	private fun isClimbing(): Boolean = environment.isClimbable(position.flooredBlockPos)
+	private fun isClimbing(): Boolean = environment.isClimbable(position.blockPos)
 
 	private fun applyClimbingSpeed(motion: Vec3d): Vec3d {
 		val cap = Vanilla.CLIMB_SPEED_CAP.toDouble()
@@ -652,14 +652,14 @@ class MovementSimulator(
 	}
 
 	private inline fun blockMultiplier(read: (BlockPos) -> Double): Double {
-		val underfoot = read(position.flooredBlockPos)
+		val underfoot = read(position.blockPos)
 		val affecting = read(velocityAffectingPos)
 		return if (underfoot == 1.0) affecting else underfoot
 	}
 
 	private fun posWithYOffset(offset: Double): BlockPos {
 		val supporting = supportingBlockPos
-			?: return (position + DOWN * offset).flooredBlockPos
+			?: return (position + DOWN * offset).blockPos
 
 		if (offset <= Vanilla.MIN_POS_OFFSET) return supporting
 		if (environment.isFenceLike(supporting)) return supporting

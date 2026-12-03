@@ -17,7 +17,7 @@
 
 package com.lambda.module.modules.player
 
-import com.lambda.config.automation.AutomationConfig.Companion.setDefaultAutomationConfig
+import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.editSetting
 import com.lambda.config.editTypedSettings
 import com.lambda.config.hide
@@ -27,10 +27,11 @@ import com.lambda.event.events.PlayerEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.interaction.construction.simulation.context.BuildContext
-import com.lambda.interaction.managers.breaking.BreakRequest.Companion.breakRequest
+import com.lambda.interaction.handler.handlers.BaritoneHandler
+import com.lambda.interaction.manager.managers.breaking.breakRequest
 import com.lambda.module.Module
-import com.lambda.module.tag.ModuleTag
-import com.lambda.threading.runSafeAutomated
+import com.lambda.module.ModuleTag
+import com.lambda.threading.withSafeAutomated
 import java.util.concurrent.ConcurrentLinkedQueue
 
 @Suppress("unused")
@@ -50,7 +51,6 @@ object FastBreak : Module(
 						::pathing,
 						::spleefEntities,
 						::maxBuildDependencies,
-						::collectDrops,
 						::blockReach,
 						::entityReach,
 						::breakBlocks,
@@ -58,9 +58,7 @@ object FastBreak : Module(
 						::placeBlocks
 					)
 					::maxBuildDependencies.editSetting { defaultValue(0) }
-					editTypedSettings(
-						::strictRayCast
-					) { defaultValue(false); }
+					editTypedSettings(::strictRayCast) { defaultValue(false); }
 					hide(::strictRayCast, ::checkSideVisibility)
 					::blockReach.editSetting { defaultValue(Double.MAX_VALUE) }
 				}
@@ -71,10 +69,7 @@ object FastBreak : Module(
 						::efficientOnly,
 						::suitableToolsOnly
 					) { defaultValue(false) }
-					editTypedSettings(
-						::rotate,
-						::doubleBreak
-					) { defaultValue(false); hide() }
+					editTypedSettings(::rotate, ::doubleBreak) { defaultValue(false); hide() }
 					::breaksPerTick.editSetting { defaultValue(1); hide() }
 					::tickStageMask.editSetting { defaultValue(mutableSetOf(TickEvent.Input.Post)); hide() }
 					hide(::sorter, ::unsafeCancels)
@@ -82,10 +77,13 @@ object FastBreak : Module(
 				hotbarConfig::tickStageMask.editSetting { defaultValue(mutableSetOf(TickEvent.Input.Post)); hide() }
 			}
 
-		listen<PlayerEvent.Attack.Block> { it.cancel() }
+		listen<PlayerEvent.Attack.Block> { event ->
+			event.cancel()
+			if (BaritoneHandler.isBreaking) interaction.updateBlockBreakingProgress(event.pos, event.side)
+		}
 		listen<PlayerEvent.Breaking.Update> { event ->
 			event.cancel()
-			runSafeAutomated {
+			withSafeAutomated {
 				breakRequest(listOf(event.pos), pendingActions)?.submit()
 			}
 		}

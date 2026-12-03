@@ -36,7 +36,9 @@ object DoorHingePreProcessor : PropertyPreProcessor {
 	context(safeContext: SafeContext)
     override fun PreProcessingInfoAccumulator.preProcess(state: BlockState, targetState: BlockState, pos: BlockPos) {
 		val side = targetState.get(Properties.DOOR_HINGE) ?: return
-		val scanner = when (targetState.get(Properties.HORIZONTAL_FACING) ?: return) {
+		val facing = targetState.get(Properties.HORIZONTAL_FACING) ?: return
+		linkSides(facing.rotateYClockwise(), facing.rotateYCounterclockwise())
+		val scanner = when (facing) {
 			Direction.NORTH ->
 				if (side == DoorHinge.LEFT) SurfaceScan(ScanMode.LesserBlockHalf, Direction.Axis.X)
 				else SurfaceScan(ScanMode.GreaterBlockHalf, Direction.Axis.X)

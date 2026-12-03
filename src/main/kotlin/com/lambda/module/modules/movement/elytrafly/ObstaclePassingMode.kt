@@ -20,17 +20,20 @@ package com.lambda.module.modules.movement.elytrafly
 import baritone.api.pathing.goals.GoalGetToBlock
 import com.lambda.config.Config
 import com.lambda.config.ConfigBlock
+import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.config.settings.numeric.doubleSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.context.SafeContext
-import com.lambda.interaction.handlers.BaritoneHandler
-import com.lambda.module.hud.Speedometer
+import com.lambda.interaction.handler.handlers.BaritoneHandler
+import com.lambda.module.modules.hud.Speedometer
 import com.lambda.module.modules.movement.elytrafly.ElytraFly.FlyMode
 import com.lambda.threading.runGameScheduled
 import com.lambda.util.BlockUtils.blockState
 import com.lambda.util.CommunicationUtils.logError
 import com.lambda.util.SpeedUnit
+import com.lambda.util.math.blockPos
 import com.lambda.util.math.dist
 import com.lambda.util.math.distSq
-import com.lambda.util.math.flooredBlockPos
 import com.lambda.util.math.isLoaded
 import com.lambda.util.world.raycast.InteractionMask
 import com.lambda.util.world.raycast.RayCastUtils.blockResult
@@ -60,9 +63,10 @@ abstract class ObstaclePassingMode(
 		}
 		onFlag {
 			if (!passerConfig.passObstacles || !passerConfig.walkWhenFlagged) return@onFlag
-			val snappedDir = getSnappedDir()
-			val closestLinePoint = player.pos.findClosestPointOnLine(snappedDir)
 			runGameScheduled {
+				if (!movedFromStart()) return@runGameScheduled
+				val snappedDir = getSnappedDir()
+				val closestLinePoint = player.pos.findClosestPointOnLine(snappedDir)
 				val delta = snappedDir.multiply(passerConfig.obstacleLookAhead.toDouble())
 				val pathToPoint = closestLinePoint.add(delta)
 				pathToValidPoint(pathToPoint, snappedDir)
@@ -82,16 +86,16 @@ abstract class ObstaclePassingMode(
 		if (!passerConfig.passObstacles) return false
 
 		val playerPos = player.pos
-		val validDistanceFromStart = Vec3d(playerPos.x, startPos.y, playerPos.z) dist startPos > 0.1
-		if (!validDistanceFromStart) return false
+		if (!movedFromStart()) return false
 
 		val snappedDir = getSnappedDir()
 		val closestLinePoint = playerPos.findClosestPointOnLine(snappedDir)
 
 		passingToPos?.let { passingTo ->
 			if (passingTo distSq startPos < playerPos distSq startPos) {
-				val atClosestPointBlockPos = closestLinePoint.flooredBlockPos == player.blockPos
-				if (!atClosestPointBlockPos) pathToValidPoint(closestLinePoint, snappedDir, false)
+				// Baritone stops beside a GoalGetToBlock's block, so count beside as there
+				val atClosestPoint = GoalGetToBlock(closestLinePoint.blockPos).isInGoal(player.blockPos)
+				if (!atClosestPoint) pathToValidPoint(closestLinePoint, snappedDir, false)
 				else {
 					BaritoneHandler.cancel()
 					passingToPos = null
@@ -135,6 +139,8 @@ abstract class ObstaclePassingMode(
 		return false
 	}
 
+	protected fun SafeContext.movedFromStart() = Vec3d(player.x, startPos.y, player.z) dist startPos > 0.1
+
 	protected fun SafeContext.getSnappedDir(): Vec3d {
 		val travelDiff = player.pos.subtract(startPos).normalize().let { Vec3d(it.x, 0.0, it.z) }
 		return lockYawToStep(travelDiff)
@@ -172,7 +178,7 @@ abstract class ObstaclePassingMode(
 
 	private fun passTo(pos: Vec3d) {
 		passingToPos = pos
-		BaritoneHandler.setGoalAndPath(GoalGetToBlock(pos.flooredBlockPos))
+		BaritoneHandler.setGoalAndPath(GoalGetToBlock(pos.blockPos))
 	}
 
 	protected fun Vec3d.findClosestPointOnLine(snappedDirection: Vec3d): Vec3d {
@@ -185,7 +191,7 @@ abstract class ObstaclePassingMode(
 	private fun Vec3d.isObstructed(direction: Vec3d) =
 		if (!isLoaded) false
 		else {
-			flooredBlockPos.down().let { downPos ->
+			blockPos.down().let { downPos ->
 				!safeContext.blockState(downPos).isSolidBlock(safeContext.world, downPos)
 			} ||
 					if (add(0.0, passerConfig.minObstacleHeight, 0.0).rayCastObstructed(direction)) true
@@ -207,11 +213,11 @@ abstract class ObstaclePassingMode(
 }
 
 class PasserSettings(override val c: Config) : ConfigBlock {
-	val passObstacles by c.setting("Pass Obstacles", true, "Automatically paths around obstacles using baritone")
-	val walkWhenFlagged by c.setting("Walk When Flagged", true, "Triggers obstacle passer when the server forces your position (typically getting flagged by the anticheat)") { passObstacles }
-	val minObstacleHeight by c.setting("Min Obstacle Height", 0.063, 0.0..1.0, 0.0001, "The minimum height an obstacle must be above the ground to trigger obstacle passer") { passObstacles }
-	val headHitters by c.setting("Head Hitters", true, "Flags obstacles above the y level you started flying at") { passObstacles }
-	val acceptableOffsetRange by c.setting("Acceptable Offset Range", 2.0, 0.1..5.0, 0.01, "Acceptable offset from the original flight line to allow when starting to fly again after passing obstacles") { passObstacles }
-	val obstacleLookAhead by c.setting("Obstacle Look-Ahead", 8, 0..50, 1, "Looks ahead of the player to see if obstacles are in the way") { passObstacles }
-	val directionStep by c.setting("Direction Step", 22.5, 0.0..180.0, 0.1, "The step size to use when locking the flight direction") { passObstacles }
+	val passObstacles by c.boolSetting("Pass Obstacles", true, "Automatically paths around obstacles using baritone")
+	val walkWhenFlagged by c.boolSetting("Walk When Flagged", true, "Triggers obstacle passer when the server forces your position (typically getting flagged by the anticheat)") { passObstacles }
+	val minObstacleHeight by c.doubleSetting("Min Obstacle Height", 0.063, 0.0..1.0, 0.0001, "The minimum height an obstacle must be above the ground to trigger obstacle passer") { passObstacles }
+	val headHitters by c.boolSetting("Head Hitters", true, "Flags obstacles above the y level you started flying at") { passObstacles }
+	val acceptableOffsetRange by c.doubleSetting("Acceptable Offset Range", 2.0, 0.1..5.0, 0.01, "Acceptable offset from the original flight line to allow when starting to fly again after passing obstacles") { passObstacles }
+	val obstacleLookAhead by c.intSetting("Obstacle Look-Ahead", 8, 0..50, 1, "Looks ahead of the player to see if obstacles are in the way") { passObstacles }
+	val directionStep by c.doubleSetting("Direction Step", 22.5, 0.0..180.0, 0.1, "The step size to use when locking the flight direction") { passObstacles }
 }

@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.world.block
 
-import com.lambda.interaction.managers.rotating.Rotation
+import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.pathing.coarse.CoarsePlanner
 import com.lambda.pathing.core.HorizontalPoint
 import com.lambda.pathing.core.Stance

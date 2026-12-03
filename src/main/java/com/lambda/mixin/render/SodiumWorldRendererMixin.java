@@ -17,14 +17,23 @@
 
 package com.lambda.mixin.render;
 
+import com.lambda.graphics.outline.OutlineHandler;
 import com.lambda.module.modules.render.NoRender;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer;
 import net.caffeinemc.mods.sodium.client.util.FogParameters;
+import net.minecraft.client.render.Camera;
+import net.minecraft.client.render.state.WorldRenderState;
+import net.minecraft.entity.player.BlockBreakingInfo;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import java.util.SortedSet;
 
 @Mixin(SodiumWorldRenderer.class)
 public class SodiumWorldRendererMixin {
@@ -36,4 +45,9 @@ public class SodiumWorldRendererMixin {
         if (NoRender.INSTANCE.isEnabled() && NoRender.getNoTerrainFog()) return NO_FOG;
         return original;
     }
+
+	@Inject(method = "extractBlockEntities(Lnet/minecraft/client/render/Camera;FLit/unimi/dsi/fastutil/longs/Long2ObjectMap;Lnet/minecraft/client/render/state/WorldRenderState;)V", at = @At("TAIL"))
+	private void injectOutlineBlockEntities(Camera camera, float tickDelta, Long2ObjectMap<SortedSet<BlockBreakingInfo>> progression, WorldRenderState levelRenderState, CallbackInfo ci) {
+		OutlineHandler.addOutlinedBlockEntityStates(tickDelta, levelRenderState);
+	}
 }
