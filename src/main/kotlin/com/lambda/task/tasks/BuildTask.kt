@@ -42,6 +42,7 @@ import com.lambda.interaction.construction.simulation.result.results.GenericResu
 import com.lambda.interaction.construction.simulation.result.results.InteractResult
 import com.lambda.interaction.construction.simulation.result.results.PreSimResult
 import com.lambda.interaction.construction.simulation.sim
+import com.lambda.interaction.construction.simulation.simLimited
 import com.lambda.interaction.handler.handlers.BaritoneHandler
 import com.lambda.interaction.manager.managers.breaking.BreakRequestBuilder
 import com.lambda.interaction.manager.managers.breaking.breakRequest
@@ -263,7 +264,7 @@ class BuildTask @TaskMarker internal constructor(
 	}
 
 	private fun AutomatedSafeContext.simulate() {
-		results = blueprint.structure.sim()
+		results = blueprint.structure.simLimited(resultFilter = buildResultFilter)
 	}
 
 	private fun SafeContext.setViableResults() {

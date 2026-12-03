@@ -18,7 +18,10 @@
 package com.lambda.interaction.construction.simulation
 
 import com.lambda.context.AutomatedSafeContext
+import com.lambda.context.SafeContext
 import com.lambda.interaction.construction.simulation.result.BuildResult
+import com.lambda.interaction.construction.simulation.result.Contextual
+import com.lambda.interaction.construction.simulation.result.Dependent
 import com.lambda.interaction.construction.simulation.result.results.PostSimResult
 import com.lambda.interaction.construction.simulation.sims.simBreak
 import com.lambda.interaction.construction.simulation.sims.simInteraction
@@ -30,6 +33,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
 import net.minecraft.util.math.Vec3d
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Iterates over the blueprint and performs the best suited simulation. Each simulation adds [BuildResult]s to
@@ -60,6 +65,63 @@ fun sim(
 			results
 		}
 	}
+
+@SimDsl
+context(automatedSafeContext: AutomatedSafeContext)
+fun Structure.simLimited(
+	pov: Vec3d = automatedSafeContext.player.eyePos,
+	actionLimit: Int =
+		max(
+			automatedSafeContext.breakConfig.breaksPerTick,
+			automatedSafeContext.interactConfig.interactionsPerTick
+		),
+	resultFilter: SafeContext.(BuildResult) -> Boolean = { true }
+): Set<BuildResult> {
+	if (actionLimit <= 0) return emptySet()
+	val order = simOrder(pov)
+	val results = mutableSetOf<BuildResult>()
+	var index = 0
+	var batchSize = actionLimit
+
+	while (index < order.reachable.size) {
+		results += order.reachable
+			.subList(index, min(index + batchSize, order.reachable.size))
+			.toMap()
+			.sim(pov)
+		if (results.actionCount(resultFilter) >= actionLimit) return results
+		index += batchSize
+		batchSize *= 2
+	}
+
+	return results
+}
+
+context(safeContext: SafeContext)
+private fun Collection<BuildResult>.actionCount(resultFilter: SafeContext.(BuildResult) -> Boolean) =
+	asSequence()
+		.filter { resultFilter(safeContext, it) }
+		.mapNotNull { ((it as? Dependent)?.lastDependency ?: it) as? Contextual }
+		.filter { it.context.canUse() }
+		.distinctBy { it.context.blockPos }
+		.count()
+
+@JvmName("simExt")
+@SimDsl
+context(automatedSafeContext: AutomatedSafeContext)
+fun simLimited(
+	structure: Structure,
+	pov: Vec3d = automatedSafeContext.player.eyePos,
+	actionLimit: Int =
+		max(
+			automatedSafeContext.breakConfig.breaksPerTick,
+			automatedSafeContext.interactConfig.interactionsPerTick
+		),
+	resultFilter: SafeContext.(BuildResult) -> Boolean = { true }
+) = structure.simLimited(
+	pov,
+	actionLimit,
+	resultFilter
+)
 
 class BuildSimulator internal constructor(
 	private val structure: Structure,
