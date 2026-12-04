@@ -184,7 +184,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 			return concludeRehearsal(rehearsal, checkNotNull(result))
 		}
 		when (val completed = checkNotNull(result)) {
-			is PathPlanResult.Planned -> with(walk.admission) { adopt(completed.path) }
+			is PathPlanResult.Planned -> if (walk.replay?.path !== completed.path) with(walk.admission) { adopt(completed.path) }
 			is PathPlanResult.Failed -> {
 				if (completed.mobs) throughMobsUntil = System.currentTimeMillis() + THROUGH_MOBS_MILLIS
 				if (walk.replay != null) {
@@ -284,7 +284,10 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		}
 	}
 
+	val repairs: Boolean get() = current?.job?.improving == false
+
 	fun SafeContext.retargeted() {
+		if (current?.job?.improving == true) cancel()
 		dropSuccessor()
 		if (current == null && walk.replay != null) planSuccessor()
 	}

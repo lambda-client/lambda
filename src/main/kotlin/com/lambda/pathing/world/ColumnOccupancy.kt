@@ -18,6 +18,8 @@
 package com.lambda.pathing.world
 
 import com.lambda.pathing.core.CellBox
+import com.lambda.pathing.core.PathingChunk
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
@@ -32,9 +34,33 @@ internal class ColumnOccupancy(private val view: CoarseVoxelView) {
 	private val watch = TerrainWatch(view)
 	private var lastKey = 0L
 	private var last: ShortArray? = null
+	private val empties = Long2LongOpenHashMap()
+	private var emptyChunk = NO_CHUNK
+	private var emptyBits = 0L
 
 	private val minY = view.simulableStanceY.first.let { if (it == Int.MIN_VALUE) DEFAULT_MIN_Y else it - FLOOR_MARGIN }
 	private val maxY = view.simulableStanceY.last.let { if (it == Int.MAX_VALUE) DEFAULT_MAX_Y else it + CEILING_MARGIN }
+	private val lowestSection = minY shr 4
+	private val tracksEmpties = (maxY shr 4) - lowestSection < Long.SIZE_BITS
+
+	private fun empty(x: Int, y: Int, z: Int): Boolean {
+		if (!tracksEmpties) return false
+		val chunk = PathingChunk.key(x shr 4, z shr 4)
+		if (chunk != emptyChunk) {
+			emptyChunk = chunk
+			emptyBits = empties.get(chunk)
+		}
+		return emptyBits ushr ((y shr 4) - lowestSection) and 1L != 0L
+	}
+
+	private fun markEmpty(key: Long) {
+		val sectionY = ChunkSectionPos.unpackY(key)
+		if (!tracksEmpties || sectionY < lowestSection || sectionY > maxY shr 4) return
+		val chunk = PathingChunk.key(ChunkSectionPos.unpackX(key), ChunkSectionPos.unpackZ(key))
+		val bits = empties.get(chunk) or (1L shl (sectionY - lowestSection))
+		empties.put(chunk, bits)
+		if (chunk == emptyChunk) emptyBits = bits
+	}
 
 	fun synchronize(): Boolean {
 		var forgot = false
@@ -57,8 +83,10 @@ internal class ColumnOccupancy(private val view: CoarseVoxelView) {
 					unknown.remove(key)
 					if (sections.remove(key) != null) forgot = true
 				}
+				empties.remove(PathingChunk.key(sectionX, sectionZ))
 			}
 		} else {
+			empties.clear()
 			val keys = sections.keys.iterator()
 			while (keys.hasNext()) {
 				val key = keys.nextLong()
@@ -87,6 +115,7 @@ internal class ColumnOccupancy(private val view: CoarseVoxelView) {
 			}
 		}
 		last = null
+		emptyChunk = NO_CHUNK
 		return forgot
 	}
 
@@ -94,7 +123,9 @@ internal class ColumnOccupancy(private val view: CoarseVoxelView) {
 		sections.clear()
 		unknown.clear()
 		tops.clear()
+		empties.clear()
 		last = null
+		emptyChunk = NO_CHUNK
 	}
 
 	fun occupied(x: Int, y: Int, z: Int): Boolean =
@@ -106,7 +137,7 @@ internal class ColumnOccupancy(private val view: CoarseVoxelView) {
 		if (y > maxY) return y
 		while (top >= bottom) {
 			val base = top and 15.inv()
-			val mask = column(x, top, z).toInt() and ((2 shl (top and 15)) - 1)
+			val mask = if (empty(x, top, z)) 0 else column(x, top, z).toInt() and ((2 shl (top and 15)) - 1)
 			if (mask != 0) {
 				val found = base + 31 - Integer.numberOfLeadingZeros(mask)
 				return if (found >= bottom) found else Int.MIN_VALUE
@@ -122,7 +153,7 @@ internal class ColumnOccupancy(private val view: CoarseVoxelView) {
 		if (y + 1 < minY) return y + 1
 		while (bottom <= top) {
 			val base = bottom and 15.inv()
-			val mask = column(x, bottom, z).toInt() and (0xFFFF shl (bottom and 15)) and 0xFFFF
+			val mask = if (empty(x, bottom, z)) 0 else column(x, bottom, z).toInt() and (0xFFFF shl (bottom and 15)) and 0xFFFF
 			if (mask != 0) {
 				val found = base + Integer.numberOfTrailingZeros(mask)
 				return when {
@@ -188,14 +219,18 @@ internal class ColumnOccupancy(private val view: CoarseVoxelView) {
 	}
 
 	private fun section(key: Long): ShortArray {
-		sections.getAndMoveToLast(key)?.let { return it }
+		sections.getAndMoveToLast(key)?.let {
+			if (it === NOTHING) markEmpty(key)
+			return it
+		}
 		for (plane in scratch) plane.fill(0L)
 		view.classifySection(ChunkSectionPos.unpackX(key), ChunkSectionPos.unpackY(key), ChunkSectionPos.unpackZ(key), scratch)
-		val masks = ShortArray(COLUMNS)
+		var masks = NOTHING
 		for (word in 0 until SECTION_WORDS) {
 			var bits = 0L
 			for (plane in scratch) bits = bits or plane[word]
 			if (bits == 0L) continue
+			if (masks === NOTHING) masks = ShortArray(COLUMNS)
 			val y = word ushr 2
 			val zBase = (word and 3) shl 2
 			while (bits != 0L) {
@@ -211,6 +246,7 @@ internal class ColumnOccupancy(private val view: CoarseVoxelView) {
 		if (!view.isKnown(sectionX shl 4, sectionY shl 4, sectionZ shl 4)) unknown.add(key) else unknown.remove(key)
 		if (sections.size >= CAPACITY) sections.removeFirst()
 		sections.putAndMoveToLast(key, masks)
+		if (masks === NOTHING) markEmpty(key)
 		return masks
 	}
 
@@ -222,5 +258,8 @@ internal class ColumnOccupancy(private val view: CoarseVoxelView) {
 		const val CEILING_MARGIN = 4
 		const val DEFAULT_MIN_Y = -64
 		const val DEFAULT_MAX_Y = 319
+		const val NO_CHUNK = Long.MIN_VALUE
+
+		val NOTHING = ShortArray(COLUMNS)
 	}
 }

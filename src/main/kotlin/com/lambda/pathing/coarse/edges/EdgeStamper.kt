@@ -81,6 +81,10 @@ internal class EdgeStamper(private val view: CoarseVoxelView, private val moves:
 	private val clauseCells = layout.clauseCells
 	private val clauseSets = layout.clauseSets
 	private val irregulars = LongArray(cellRow.size)
+	private val lowestRise = moves.templates.minOfOrNull { it.dy } ?: 0
+	private val templateReach = moves.templates.maxOfOrNull { maxOf(abs(it.dx), abs(it.dz)) } ?: 0
+	private val softRises = BooleanArray((moves.templates.maxOfOrNull { it.dy } ?: 0) - lowestRise + 1)
+	private val softGenerations = IntArray(softRises.size)
 	private var irregularLanes = 0L
 	private var hazardous = false
 
@@ -308,6 +312,10 @@ internal class EdgeStamper(private val view: CoarseVoxelView, private val moves:
 				continue
 			}
 			if (candidates.isEmpty()) continue
+			if (program.cushioned && softNear(word, y, z, program.rise)) {
+				stamp[program.slot] = fallback or conditions
+				continue
+			}
 			stamp[program.slot + 1] = memoizedMask(program.behind!!)
 			var open = conditions
 			for (index in candidates.indices) {
@@ -322,7 +330,7 @@ internal class EdgeStamper(private val view: CoarseVoxelView, private val moves:
 						if (clipped == open) break
 					}
 					val clear = open and clipped.inv() and bonked
-					stamp[program.slot + 2 + index] = clear
+					stamp[program.slot + 2 + index] = if (candidates[index].cushionOnly) 0L else clear
 					open = open and clear.inv()
 					continue
 				}
@@ -341,12 +349,22 @@ internal class EdgeStamper(private val view: CoarseVoxelView, private val moves:
 					if (scanning == 0L) break
 				}
 				val clear = scanning and bonked
-				stamp[program.slot + 2 + index] = clear
+				stamp[program.slot + 2 + index] = if (candidates[index].cushionOnly) 0L else clear
 				open = clipped or (scanning and clear.inv())
 			}
 			stamp[program.slot] = if (open != 0L) fallback or bend(program, open, stamp, anySpecial) else fallback
 		}
 		return stamp
+	}
+
+	private fun softNear(word: Int, y: Int, z: Int, rise: Int): Boolean {
+		val slot = rise - lowestRise
+		if (softGenerations[slot] != generation) {
+			softGenerations[slot] = generation
+			val base = word shl 6
+			softRises[slot] = view.maySoftLandWithin(base - templateReach, y + rise - 2, z - templateReach, base + 63 + templateReach, y + rise, z + templateReach)
+		}
+		return softRises[slot]
 	}
 
 	private fun markSpecialClauses() {
@@ -391,7 +409,7 @@ internal class EdgeStamper(private val view: CoarseVoxelView, private val moves:
 					through = through and special.inv()
 				}
 				val clear = through
-				if (clear != 0L) {
+				if (clear != 0L && !program.bends[program.groupOffset[group] + index].cushionOnly) {
 					val pair = program.groupOffset[group] + index + 1
 					for (plane in 0 until program.planes) {
 						if (pair and (1 shl plane) != 0) stamp[planeSlot + plane] = stamp[planeSlot + plane] or clear

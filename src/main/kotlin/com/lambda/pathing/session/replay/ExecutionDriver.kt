@@ -225,7 +225,7 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 		afterInput: Boolean,
 	) {
 		val path = replay.path
-		if (deviation is ExecutionDeviation.WorldChanged && walk.launcher.current != null) {
+		if (deviation is ExecutionDeviation.WorldChanged && walk.launcher.repairs) {
 			val first = path.plan.firstFrameReading(deviation.mutation)
 			val junction = first?.let { path.plan.segments.repairFrame(it, frame, REPAIR_MIN_LEAD_FRAMES) }
 			if (junction != null && (replay.repairDeadline?.let { junction < it } != false)) {

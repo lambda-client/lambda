@@ -19,7 +19,9 @@ package com.lambda.pathing.physics
 
 import net.minecraft.util.math.BlockPos
 
-sealed class SimulationEnvironmentException(message: String) : IllegalStateException(message)
+sealed class SimulationEnvironmentException(message: String) : IllegalStateException(message) {
+	override fun fillInStackTrace(): Throwable = this
+}
 
 class SimulationSnapshotOutOfBoundsException(val pos: BlockPos) :
 	SimulationEnvironmentException("Movement simulation read outside its snapshot at $pos")

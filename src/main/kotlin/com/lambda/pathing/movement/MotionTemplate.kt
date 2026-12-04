@@ -28,6 +28,9 @@ import com.lambda.pathing.movement.launch.JumpArcProbe
 import com.lambda.pathing.movement.launch.LaunchMode
 import com.lambda.pathing.movement.launch.LaunchSolution
 import com.lambda.pathing.movement.launch.LaunchSolver
+import com.lambda.pathing.physics.FallLimits
+import com.lambda.pathing.physics.FallRule
+import com.lambda.pathing.physics.Vanilla
 import com.lambda.pathing.world.CellClass
 import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.Footing
@@ -61,6 +64,7 @@ class MotionTemplate internal constructor(
 		val momentumOnly: Boolean = false,
 		val runUpNeeded: ((Double) -> Boolean)? = null,
 		val exactOnly: Boolean = false,
+		val fallLimits: FallLimits? = null,
 	)
 
 	init {
@@ -111,6 +115,7 @@ class MotionTemplate internal constructor(
 		val momentum = spec.runUpNeeded?.invoke(riseHeight) == true
 		val probed = JumpArcProbe.probe(view, origin, dx, dz, riseHeight, spec.modes, launchHeight = origin.y + launchOffset, everyLaunch = !momentum)
 			?: return if (ledges) ledgeEdge(view, origin) else null
+		if (harms(view, origin, probed.solution, riseHeight)) return null
 		if (probed.solution.mode.jumps && Footing.involvesPartial(view, origin.x, origin.y, origin.z) && !launchesFromFooting(view, origin, probed.solution)) return if (ledges) ledgeEdge(view, origin) else null
 		val detour = probed.solution.via?.detour(dx, dz, probed.solution.lateralOffset) ?: 0.0
 		val runUp = if (momentum) standingRunUpTicks(view, origin, probed.solution) ?: return null else null
@@ -119,6 +124,14 @@ class MotionTemplate internal constructor(
 			launch = probed.solution,
 			standingStart = runUp != null || standingStartViable(view, origin, spec.modes, probed.solution, riseHeight),
 		)
+	}
+
+	private fun harms(view: CoarseVoxelView, origin: Stance, solution: LaunchSolution, rise: Double): Boolean {
+		val limits = arc?.fallLimits ?: return false
+		val target = target(origin)
+		if (view.medium(target.x, target.y, target.z) == Medium.WATER) return false
+		val floorY = floor(target.y + surfaceOffset(view, target) - Vanilla.LANDING_POS_OFFSET).toInt()
+		return solution.fallDistance(rise) > limits.maxFallOnto(view.fallRule(target.x, floorY, target.z))
 	}
 
 	private fun standingRunUpTicks(view: CoarseVoxelView, origin: Stance, solution: LaunchSolution): Int? {
@@ -152,6 +165,7 @@ class MotionTemplate internal constructor(
 		val target = target(origin)
 		if (!Footing.involvesPartial(view, origin.x, origin.y, origin.z) && !Footing.involvesPartial(view, target.x, target.y, target.z)) return null
 		val probed = JumpArcProbe.ledge(view, origin, target, spec.modes, spec.riseAdmission ?: { true }) ?: return null
+		if (harms(view, origin, probed.solution, realRise(view, origin))) return null
 		val runUp = if (spec.runUpNeeded?.invoke(realRise(view, origin)) == true) standingRunUpTicks(view, origin, probed.solution) ?: return null else null
 		return edgeOf(
 			origin, lowerBoundTicks + (runUp ?: 0), probed.reads,
@@ -253,6 +267,7 @@ class MotionTemplate internal constructor(
 			standingStart = standingStartViable(false, origin, spec.modes, probed.solution, rise),
 			standingStartBehind = standingStartViable(true, origin, spec.modes, probed.solution, rise),
 			bonkCells = probed.bonkCells,
+			cushionOnly = spec.fallLimits?.let { probed.solution.fallDistance(rise) > it.maxFallOnto(FallRule.NORMAL) } == true,
 		)
 
 		val free = JumpArcProbe.footprints(dx, dz, rise, spec.modes)

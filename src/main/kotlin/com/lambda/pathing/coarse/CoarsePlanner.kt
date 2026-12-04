@@ -62,7 +62,8 @@ class CoarsePlanner(
 
 	private val momentum = MomentumRules(moves.templates)
 
-	private val anchors = FrontierIndex(view, moves, goalStance)
+	private val anchors: FrontierIndex = shared?.let { FrontierIndex(view, moves, goalStance, it.frontier(view, moves)) }
+		?: FrontierIndex(view, moves, goalStance, reuse?.takeIf { it.shared == null && it.view === view }?.anchors?.cells, maintains = true)
 
 	private var goalKnown = FrontierAnchors.goalResolved(view, goalStance)
 
@@ -147,7 +148,7 @@ class CoarsePlanner(
 	private var search = searchFrom(PackedStance.pack(entry(start), SpeedClass.STOPPED))
 
 	init {
-		anchors.rebuild()
+		anchors.reset()
 		shared?.join(this)
 	}
 
@@ -280,7 +281,9 @@ class CoarsePlanner(
 					return false
 				}
 				scratch.clear()
-				graph.successorsInto(node, scratch)
+				momentum.reachable(edgeCache, node, scratch)
+				anchorSuccessors(node, scratch)
+				alternativeSuccessors(node, scratch)
 				for (i in 0 until scratch.size) {
 					val next = scratch.node(i)
 					if (next == goalNode) {
@@ -305,6 +308,8 @@ class CoarsePlanner(
 
 	val anchorCount: Int get() = anchors.size
 
+	val scannedAnchors: Int get() = anchors.scanned
+
 	val optimisticAnchors: Map<Stance, Double> get() = HashMap<Stance, Double>().also { copy -> anchors.forEach { stance, cost -> copy[stance] = cost } }
 
 	fun isAnchor(stance: Stance): Boolean = stance in anchors
@@ -319,7 +324,11 @@ class CoarsePlanner(
 	fun expandSearchField(timeBudget: Duration = Duration.INFINITE, cancelled: () -> Boolean = { false }) =
 		expandField(SEARCH_FIELD_TICKS, timeBudget, SEARCH_FIELD_EXPANSIONS, cancelled)
 
-	fun route(cancelled: () -> Boolean = { false }): CoarseRouteCandidate<Stance>? {
+	fun route(cancelled: () -> Boolean = { false }): CoarseRouteCandidate<Stance>? = descent(cancelled)?.first
+
+	private class Hop(val departing: SpeedClass, val arriving: SpeedClass)
+
+	private fun descent(cancelled: () -> Boolean): Pair<CoarseRouteCandidate<Stance>, List<Hop>>? {
 		val candidate = search.computeRouteCandidate(
 			maxExpansions = ROUTE_DESCENT_EXPANSIONS,
 			cancelled = cancelled,
@@ -327,18 +336,22 @@ class CoarsePlanner(
 
 		val nodes = candidate.nodes
 		val stances = ArrayList<Stance>(nodes.size)
+		val hops = ArrayList<Hop>(nodes.size)
 		var previous = 0L
 		for (i in nodes.indices) {
 			val node = nodes.getLong(i)
 			if (i > 0 && !isRealEdge(previous, node)) break
-			if (i == 0 || !PackedStance.sameStance(previous, node)) stances += PackedStance.stance(node)
+			if (i == 0 || !PackedStance.sameStance(previous, node)) {
+				if (i > 0) hops += Hop(PackedStance.speed(previous), PackedStance.speed(node))
+				stances += PackedStance.stance(node)
+			}
 			previous = node
 		}
 		return CoarseRouteCandidate(
 			nodes = stances,
 			ticks = candidate.ticks,
 			exactFromStart = candidate.exactFromStart,
-		)
+		) to hops
 	}
 
 	private val realScratch = EdgeList()
@@ -353,10 +366,10 @@ class CoarsePlanner(
 		snapshotRevision: Long,
 		cancelled: () -> Boolean = { false },
 	): CoarseRoutePlan? {
-		val candidate = route(cancelled) ?: return null
+		val (candidate, hops) = descent(cancelled) ?: return null
 
 		val nodes = candidate.nodes
-		val edges = nodes.zipWithNext { from, to -> liveEdge(from, to) ?: return null }
+		val edges = List(nodes.size - 1) { liveEdge(nodes[it], nodes[it + 1], hops[it]) ?: return null }
 		return CoarseRoutePlan(
 			snapshotRevision = snapshotRevision,
 			nodes = nodes,
@@ -366,11 +379,12 @@ class CoarsePlanner(
 		)
 	}
 
-	private fun liveEdge(from: Stance, to: Stance): CoarseEdge? =
-		edgeCache.edgesFrom(from)
-			.asSequence()
-			.filter { it.to == to }
-			.minWithOrNull(compareBy({ it.lowerBoundTicks }, { it.template.value }))
+	private fun liveEdge(from: Stance, to: Stance, hop: Hop): CoarseEdge? {
+		val candidates = edgeCache.edgesFrom(from).filter { it.to == to }
+		return candidates.filter { MomentumRules.arrival(it, view) == hop.arriving && MomentumRules.departs(it, hop.departing) }
+			.minWithOrNull(compareBy({ MomentumRules.price(it, hop.departing) }, { it.template.value }))
+			?: candidates.minWithOrNull(compareBy({ it.lowerBoundTicks }, { it.template.value }))
+	}
 
 	fun routeFailureReport(): String = buildString {
 		append("start=").append(PackedStance.stance(search.start))

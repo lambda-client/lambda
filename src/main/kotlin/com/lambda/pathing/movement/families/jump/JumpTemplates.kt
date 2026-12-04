@@ -28,6 +28,7 @@ import com.lambda.pathing.movement.StanceRules
 import com.lambda.pathing.movement.TemplateSpec
 import com.lambda.pathing.movement.launch.LaunchMode
 import com.lambda.pathing.movement.launch.LaunchSolver
+import com.lambda.pathing.physics.FallLimits
 import com.lambda.pathing.world.CoarseVoxel
 import kotlin.math.abs
 
@@ -52,7 +53,7 @@ internal object JumpTemplates {
 					if (!offered && !stretched) continue
 					val wide = stretched || maxOf(abs(dx), abs(dz)) > tuned
 					val cost = (context.costs.jumpCandidateCost(hypot(dx, dz), rise) ?: continue) + (if (wide) WIDE_DROP_RISK_TICKS else 0.0) + options.jumpPenaltyTicks
-					add(if (stretched) stretchedSpec(dx, dz, rise, cost) else spec(dx, dz, rise, cost, momentumOnly = wide))
+					add(if (stretched) stretchedSpec(dx, dz, rise, cost, options.fallLimits) else spec(dx, dz, rise, cost, momentumOnly = wide, options.fallLimits))
 				}
 			}
 		}
@@ -96,7 +97,7 @@ internal object JumpTemplates {
 
 	private fun hypot(dx: Int, dz: Int): Double = kotlin.math.hypot(dx.toDouble(), dz.toDouble())
 
-	private fun spec(dx: Int, dz: Int, rise: Int, cost: Double, momentumOnly: Boolean): TemplateSpec {
+	private fun spec(dx: Int, dz: Int, rise: Int, cost: Double, momentumOnly: Boolean, fallLimits: FallLimits): TemplateSpec {
 		val gap = airGap(dx, dz)
 		return TemplateSpec(
 			dx = dx, dy = rise, dz = dz,
@@ -124,18 +125,19 @@ internal object JumpTemplates {
 				},
 				momentumOnly = momentumOnly,
 				runUpNeeded = { realRise -> needsMomentum(gap, realRise) },
+				fallLimits = fallLimits,
 			),
 		)
 	}
 
-	private fun stretchedSpec(dx: Int, dz: Int, rise: Int, cost: Double): TemplateSpec = TemplateSpec(
+	private fun stretchedSpec(dx: Int, dz: Int, rise: Int, cost: Double, fallLimits: FallLimits): TemplateSpec = TemplateSpec(
 		dx = dx, dy = rise, dz = dz,
 		movement = MovementId.JUMP,
 		cost = cost,
 		conditions = StanceRules.stanceConditions(dx, rise, dz, CoarseVoxel.sides(-dx, -dz)) + StanceRules.leaving(CoarseVoxel.sides(dx, dz), 0) +
 				StanceRules.targetCorner(dx, maxOf(0, rise), dz, hop = true),
 		departure = CellPredicate.LAUNCHABLE,
-		arc = MotionTemplate.ArcSpec(MODES, riseAdmission = { realRise -> realRise <= LaunchMode.MAX_JUMP_RISE }, momentumOnly = true, exactOnly = true),
+		arc = MotionTemplate.ArcSpec(MODES, riseAdmission = { realRise -> realRise <= LaunchMode.MAX_JUMP_RISE }, momentumOnly = true, exactOnly = true, fallLimits = fallLimits),
 	)
 
 	private fun needsMomentum(gap: Double, realRise: Double): Boolean =

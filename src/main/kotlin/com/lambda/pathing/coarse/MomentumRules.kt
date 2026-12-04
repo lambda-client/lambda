@@ -132,6 +132,27 @@ internal class MomentumRules(templates: List<MotionTemplate>) {
 		for (i in 0 until deferred.size) if (deferredBounds.getDouble(i) < best) edges.settleFrom(node, deferred.getInt(i), visitor)
 	}
 
+	fun reachable(edges: CoarseEdgeCache, node: Long, out: EdgeList) {
+		val speed = PackedStance.speed(node)
+		if (speed == SpeedClass.MOVING) out.add(PackedStance.withSpeed(node, SpeedClass.STOPPED), 0.0)
+		val x = PackedStance.unpackX(node)
+		val y = PackedStance.unpackY(node)
+		val z = PackedStance.unpackZ(node)
+		fun departs(id: Int): Boolean = if (speed == SpeedClass.MOVING) !departsStoppedOnly[id] else !departsMovingOnly[id]
+		val unsettled = PendingFilter { template ->
+			val id = template.id.value
+			if (departs(id)) out.addMin(PackedStance.pack(x + template.dx, y + template.dy, z + template.dz, arrival[id]), 0.0)
+			false
+		}
+		edges.forEachEdgeFrom(node, unsettled) { template, _, _ ->
+			val id = template.id.value
+			if (departs(id)) out.addMin(PackedStance.pack(x + template.dx, y + template.dy, z + template.dz, arrival[id]), 0.0)
+		}
+		edges.forEachFallFrom(node) { _, fall -> out.addMin(PackedStance.pack(x + fall.dx, y + fall.dy, z + fall.dz, fallArrival(fall)), 0.0) }
+		edges.forEachChainFrom(node) { _, chain -> out.addMin(PackedStance.pack(x + chain.dx, y + chain.dy, z + chain.dz, SpeedClass.MOVING), 0.0) }
+		if (speed == SpeedClass.STOPPED) edges.forEachShaft(node) { dy, _ -> out.addMin(PackedStance.pack(x, y + dy, z, SpeedClass.STOPPED), 0.0) }
+	}
+
 	fun predecessors(edges: CoarseEdgeCache, node: Long, out: EdgeList, relevance: EdgeRelevance? = null) {
 		val speed = PackedStance.speed(node)
 		if (speed == SpeedClass.STOPPED) {
@@ -193,6 +214,14 @@ internal class MomentumRules(templates: List<MotionTemplate>) {
 		private val STOPPED_DEPARTURES = setOf(MovementId.CLIMB, MovementId.SWIM, MovementId.EXIT_WATER, MovementId.DIVE)
 
 		private val STOPPED_ARRIVALS = STOPPED_DEPARTURES + setOf(MovementId.STEP_UP, MovementId.LADDER_CATCH, MovementId.ENTER_WATER)
+
+		fun departs(edge: CoarseEdge, speed: SpeedClass): Boolean = when (speed) {
+			SpeedClass.MOVING -> edge.movement !in STOPPED_DEPARTURES
+			SpeedClass.STOPPED -> edge.standingStart
+		}
+
+		fun price(edge: CoarseEdge, speed: SpeedClass): Double =
+			if (speed == SpeedClass.MOVING || edge.movement in STOPPED_DEPARTURES) edge.lowerBoundTicks else edge.lowerBoundTicks + MeasuredMotion.startupLossTicks
 
 		fun arrival(edge: CoarseEdge, view: CoarseVoxelView): SpeedClass = when {
 			edge.movement in STOPPED_ARRIVALS -> SpeedClass.STOPPED

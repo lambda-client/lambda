@@ -2,4 +2,4 @@ course-1 partial=false frames=183 expansions=4224 sha256=8eb7d4c917fa85b5ba37634
 course-2 partial=false frames=195 expansions=5928 sha256=f174b258e6784447ebf085ac94bec14d0e8955003737c5f7706d8ee515fdf59c
 course-3 partial=false frames=211 expansions=7540 sha256=9f89ed3d3e75209aaf5d836392618061ed10eca31c46b221ec5346fb121f56d1
 course-4 partial=false frames=206 expansions=5616 sha256=b13ef554401bb904d40be5821a9cda881dc0e70ceab7596524d90a336a7c6b78
-bedrock-traverse partial=false frames=380 expansions=27092 sha256=04a33641ba48a7295fc8dbaa613e7cfbad327b264158b5cee6bf63a5ce204ea5
+bedrock-traverse partial=false frames=382 expansions=26511 sha256=33102422db88430ad89fe186a03b4982ea406fa5838aa7b2e3ccfffe3d8f32fa

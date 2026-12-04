@@ -25,68 +25,50 @@ import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.WaterCells
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.minecraft.util.math.ChunkSectionPos
 
-internal class FrontierIndex(
+internal class FrontierCells(
 	private val view: CoarseVoxelView,
 	private val moves: SimpleMoveLibrary,
-	private val goal: Stance,
 ) {
-	private val costs = Long2DoubleOpenHashMap()
+	private val keys = LongLinkedOpenHashSet()
 	private val bySection = Long2ObjectOpenHashMap<LongOpenHashSet>()
-	private var refused = false
 
-	val size: Int get() = costs.size
+	var revision = 0L
+		private set
 
-	operator fun contains(stance: Stance): Boolean = costs.containsKey(PackedStance.pack(stance, SpeedClass.STOPPED))
+	var built = false
+		private set
 
-	private val unknownTicksPerBlock = maxOf(moves.sustainedTicksPerBlock, moves.catalog.options.frontierTicksPerBlock)
-
-	fun cost(node: Long): Double = costs.getOrDefault(PackedStance.stanceKey(node), Double.NaN)
-
-	inline fun forEach(action: (Stance, Double) -> Unit) {
-		val iterator = entries().fastIterator()
-		while (iterator.hasNext()) {
-			val entry = iterator.next()
-			action(PackedStance.stance(entry.longKey), entry.doubleValue)
-		}
+	fun ensure() {
+		if (!built) rebuild()
 	}
 
-	inline fun forEachKey(action: (Long) -> Unit) {
+	fun borders(x: Int, y: Int, z: Int): Boolean =
+		view.isUnknown(x + 1, y, z) || view.isUnknown(x - 1, y, z) || view.isUnknown(x, y, z + 1) || view.isUnknown(x, y, z - 1)
+
+	inline fun forEach(action: (Long) -> Unit) {
 		val iterator = keys().iterator()
 		while (iterator.hasNext()) action(iterator.nextLong())
 	}
 
 	@PublishedApi
-	internal fun keys() = costs.keys
-
-	fun transitCost(from: Long, to: Long, floor: Double): Double {
-		val realistic = unknownBlocks(
-			(PackedStance.unpackX(to) - PackedStance.unpackX(from)).toDouble(),
-			PackedStance.unpackY(to) - PackedStance.unpackY(from),
-			(PackedStance.unpackZ(to) - PackedStance.unpackZ(from)).toDouble(),
-		) * unknownTicksPerBlock
-		return maxOf(
-			floor, moves.heuristic(
-				PackedStance.unpackX(from), PackedStance.unpackY(from), PackedStance.unpackZ(from),
-				PackedStance.unpackX(to), PackedStance.unpackY(to), PackedStance.unpackZ(to),
-			), realistic
-		)
-	}
-
-	@PublishedApi
-	internal fun entries() = costs.long2DoubleEntrySet()
+	internal fun keys() = keys
 
 	fun rebuild() {
-		for (key in costs.keys.toLongArray()) retire(key)
-		refused = FrontierAnchors.refusesOptimism(view, moves, goal)
-		if (!refused) view.forEachKnownSection { section -> refreshSection(section, EVERYWHERE) }
+		keys.clear()
+		bySection.clear()
+		revision++
+		built = true
+		view.forEachKnownSection { section -> refreshSection(section, EVERYWHERE) }
 	}
 
 	fun refresh(changed: List<CellBox>) {
-		if (FrontierAnchors.refusesOptimism(view, moves, goal) != refused || changed.any(::spansWorld)) return rebuild()
-		if (!refused) changed.forEach(::refreshAround)
+		if (changed.any(::spansWorld)) return rebuild()
+		ensure()
+		changed.forEach(::refreshAround)
 	}
 
 	private fun spansWorld(box: CellBox): Boolean =
@@ -127,16 +109,17 @@ internal class FrontierIndex(
 
 	private fun evaluate(x: Int, y: Int, z: Int) {
 		val key = PackedStance.pack(x, y, z, SpeedClass.STOPPED)
-		val anchored = costs.containsKey(key)
-		val stance = Stance(x, y, z)
-		val anchors = (view.isUnknown(x + 1, y, z) || view.isUnknown(x - 1, y, z) || view.isUnknown(x, y, z + 1) || view.isUnknown(x, y, z - 1)) &&
-				stance != goal && candidate(x, y, z) && !WaterCells.submerged(view, x, y, z) && moves.isStance(view, stance)
+		val anchored = keys.contains(key)
+		val anchors = borders(x, y, z) && candidate(x, y, z) && !WaterCells.submerged(view, x, y, z) && moves.isStance(view, Stance(x, y, z))
 		if (anchors && !anchored) {
-			val cost = optimisticCost(stance)
-			costs.put(key, cost)
+			keys.add(key)
 			bySection.computeIfAbsent(ChunkSectionPos.asLong(x shr 4, y shr 4, z shr 4)) { LongOpenHashSet() }.add(key)
+			revision++
 		} else if (!anchors && anchored) {
-			retire(key)
+			keys.remove(key)
+			val section = ChunkSectionPos.asLong(x shr 4, y shr 4, z shr 4)
+			bySection.get(section)?.let { if (it.remove(key) && it.isEmpty()) bySection.remove(section) }
+			revision++
 		}
 	}
 
@@ -150,10 +133,93 @@ internal class FrontierIndex(
 
 	private fun blocks(cell: CellClass): Boolean = cell == CellClass.SOLID || cell == CellClass.HAZARD || cell == CellClass.WATER
 
-	private fun retire(key: Long) {
-		costs.remove(key)
-		val section = ChunkSectionPos.asLong(PackedStance.unpackX(key) shr 4, PackedStance.unpackY(key) shr 4, PackedStance.unpackZ(key) shr 4)
-		bySection.get(section)?.let { if (it.remove(key) && it.isEmpty()) bySection.remove(section) }
+	private companion object {
+		const val REBUILD_SPAN_BLOCKS = 1024
+
+		val EVERYWHERE = ((Int.MIN_VALUE / 2)..(Int.MAX_VALUE / 2)).let { CellBox(it, it, it) }
+	}
+}
+
+internal class FrontierIndex(
+	private val view: CoarseVoxelView,
+	private val moves: SimpleMoveLibrary,
+	private val goal: Stance,
+	existing: FrontierCells? = null,
+	private val maintains: Boolean = existing == null,
+) {
+	val cells: FrontierCells = existing ?: FrontierCells(view, moves)
+
+	private val goalKey = PackedStance.pack(goal, SpeedClass.STOPPED)
+	private val costs = Long2DoubleOpenHashMap()
+	private var refused = false
+	private var stale = true
+	private var synced = -1L
+
+	val size: Int get() = table().size
+
+	val scanned: Int get() = if (cells.built) table().size else 0
+
+	operator fun contains(stance: Stance): Boolean = table().containsKey(PackedStance.pack(stance, SpeedClass.STOPPED))
+
+	private val unknownTicksPerBlock = maxOf(moves.sustainedTicksPerBlock, moves.catalog.options.frontierTicksPerBlock)
+
+	fun cost(node: Long): Double {
+		if (refused) return Double.NaN
+		if (!cells.built && !cells.borders(PackedStance.unpackX(node), PackedStance.unpackY(node), PackedStance.unpackZ(node))) return Double.NaN
+		return table().getOrDefault(PackedStance.stanceKey(node), Double.NaN)
+	}
+
+	inline fun forEach(action: (Stance, Double) -> Unit) {
+		val iterator = entries().fastIterator()
+		while (iterator.hasNext()) {
+			val entry = iterator.next()
+			action(PackedStance.stance(entry.longKey), entry.doubleValue)
+		}
+	}
+
+	inline fun forEachKey(action: (Long) -> Unit) {
+		val iterator = keys().iterator()
+		while (iterator.hasNext()) action(iterator.nextLong())
+	}
+
+	@PublishedApi
+	internal fun keys() = table().keys
+
+	fun transitCost(from: Long, to: Long, floor: Double): Double {
+		val realistic = unknownBlocks(
+			(PackedStance.unpackX(to) - PackedStance.unpackX(from)).toDouble(),
+			PackedStance.unpackY(to) - PackedStance.unpackY(from),
+			(PackedStance.unpackZ(to) - PackedStance.unpackZ(from)).toDouble(),
+		) * unknownTicksPerBlock
+		return maxOf(
+			floor, moves.heuristic(
+				PackedStance.unpackX(from), PackedStance.unpackY(from), PackedStance.unpackZ(from),
+				PackedStance.unpackX(to), PackedStance.unpackY(to), PackedStance.unpackZ(to),
+			), realistic
+		)
+	}
+
+	@PublishedApi
+	internal fun entries() = table().long2DoubleEntrySet()
+
+	fun reset() {
+		refused = FrontierAnchors.refusesOptimism(view, moves, goal)
+		stale = true
+	}
+
+	fun refresh(changed: List<CellBox>) {
+		if (maintains) cells.refresh(changed)
+		reset()
+	}
+
+	private fun table(): Long2DoubleOpenHashMap {
+		if (!refused) cells.ensure()
+		if (!stale && (refused || synced == cells.revision)) return costs
+		stale = false
+		synced = cells.revision
+		costs.clear()
+		if (!refused) cells.forEach { key -> if (key != goalKey) costs.put(key, optimisticCost(PackedStance.stance(key))) }
+		return costs
 	}
 
 	private fun optimisticCost(anchor: Stance): Double {
@@ -162,12 +228,6 @@ internal class FrontierIndex(
 	}
 
 	private fun unknownBlocks(dx: Double, dy: Int, dz: Double): Double = planarLength(dx, dz) + maxOf(dy, 0)
-
-	private companion object {
-		const val REBUILD_SPAN_BLOCKS = 1024
-
-		val EVERYWHERE = ((Int.MIN_VALUE / 2)..(Int.MAX_VALUE / 2)).let { CellBox(it, it, it) }
-	}
 }
 
 object FrontierAnchors {

@@ -102,6 +102,12 @@ internal class CoarseService(
 	@Volatile
 	var diagnostics: PlanningDiagnostics? = null
 
+	private val startup = StringBuilder()
+
+	private var started = false
+
+	fun startup(): String = synchronized(startup) { startup.toString() }
+
 	@Volatile
 	private var settling: PhaseTimings? = null
 
@@ -225,7 +231,9 @@ internal class CoarseService(
 
 	private fun run() {
 		try {
+			val began = System.nanoTime()
 			build()
+			synchronized(startup) { startup.append("built ").append(legCount).append(" leg(s) in ").append((System.nanoTime() - began) / 1_000_000L).append(" ms") }
 			while (!closed) {
 				val began = System.nanoTime()
 				val worked = advance()
@@ -314,11 +322,13 @@ internal class CoarseService(
 			settling = null
 		}
 		val millis = timings.elapsedMillis
+		if (!started) synchronized(startup) { startup.append("; leg ").append(leg).append(": ").append(timings) }
+		started = started || lock.withLock { frames.any { it != null } }
 		if (millis >= SLOW_SETTLE_MILLIS) {
 			val planner = legs[leg].planner
 			LOG.debug(
 				"Coarse leg {} from {} settled ({} graph nodes, {} anchors, {} exact edge checks, {} predecessor edge checks): {}",
-				leg, starts[leg], planner.graphSize, planner.anchorCount,
+				leg, starts[leg], planner.graphSize, planner.scannedAnchors,
 				maxOf(planner.exactEdgeChecks - exact, 0L), maxOf(planner.arrivalEdgeChecks - arrivals, 0L), timings,
 			)
 		}
@@ -370,7 +380,7 @@ internal class CoarseService(
 				val body = lock.withLock { request }?.takeIf { it.leg == leg }?.stance ?: start
 				planner.labels(listOf(start, body), route.nodes, LABEL_RADIUS_BLOCKS, ROUTE_LABEL_BAND_BLOCKS, LABEL_HEIGHT_BLOCKS)
 			},
-			anchorCount = planner.anchorCount,
+			anchorCount = planner.scannedAnchors,
 			publishedNanos = System.nanoTime(),
 		)
 		lock.withLock {

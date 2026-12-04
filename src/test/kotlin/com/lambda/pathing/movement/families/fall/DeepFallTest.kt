@@ -234,6 +234,50 @@ class DeepFallTest {
 		assertEquals(goal, Stance.of(path.plan.frames.last().state.position, onGround = true))
 	}
 
+	@Test
+	fun `a jump down three blocks across a gap is refused while it costs half a heart`() {
+		val (environment, start, goal) = pillarBeyondGap(hay = false)
+		val refused = CoarsePlanner(environment, moveLibrary(SimpleMoveOptions()), start, goal)
+		refused.repair()
+		assertNull(refused.routePlan(0L), "the jump peaks 1.25 above the ledge, so it falls 4.25 blocks onto stone")
+
+		val limits = FallLimits(acceptedDamage = 1)
+		val planner = CoarsePlanner(environment, moveLibrary(SimpleMoveOptions(fallLimits = limits)), start, goal)
+		assertTrue(planner.repair().converged, "the accepting planner must converge")
+		planner.expandSearchField()
+		val route = assertNotNull(planner.routePlan(0L), "accepting half a heart opens the jump")
+		val outcome = walkHorizon(
+			route, planner, resting(Vec3d(-1.5, 81.0, 0.5), -90.0), ProbeScenarios.PROFILE, environment,
+			MotionConstraints(fallLimits = limits),
+			publish = { _, _ -> },
+			started = System.currentTimeMillis(),
+		)
+		val path = assertNotNull((outcome as? PathPlanResult.Planned)?.path?.takeUnless { it.partial }, "the accepted jump must be certified, got $outcome")
+		assertEquals(goal, Stance.of(path.plan.frames.last().state.position, onGround = true))
+	}
+
+	@Test
+	fun `a jump down three blocks onto hay is harmless`() {
+		val (environment, start, goal) = pillarBeyondGap(hay = true)
+		val planner = CoarsePlanner(environment, moveLibrary(SimpleMoveOptions()), start, goal)
+		assertTrue(planner.repair().converged, "the hay pillar must converge")
+		planner.expandSearchField()
+		val route = assertNotNull(planner.routePlan(0L), "hay takes four fifths off a 4.25 block fall")
+		val outcome = walkFrom(route, planner, resting(Vec3d(-1.5, 81.0, 0.5), -90.0), environment)
+		val path = assertNotNull((outcome as? PathPlanResult.Planned)?.path?.takeUnless { it.partial }, "the jump onto hay must be certified, got $outcome")
+		assertEquals(goal, Stance.of(path.plan.frames.last().state.position, onGround = true))
+	}
+
+	private fun pillarBeyondGap(hay: Boolean): Triple<SnapshotSimulationEnvironment, Stance, Stance> {
+		MinecraftBootstrap.ensure()
+		val states = HashMap<BlockPos, BlockState>()
+		for (x in -8..14) for (z in -6..6) for (y in 60..71) states[BlockPos(x, y, z)] = Blocks.STONE.defaultState
+		for (x in -4..0) for (z in -2..2) for (y in 72..80) states[BlockPos(x, y, z)] = Blocks.STONE.defaultState
+		for (x in 5..7) for (z in -1..1) for (y in 72..76) states[BlockPos(x, y, z)] = Blocks.STONE.defaultState
+		for (x in 5..7) for (z in -1..1) states[BlockPos(x, 77, z)] = (if (hay) Blocks.HAY_BLOCK else Blocks.STONE).defaultState
+		return Triple(environment(states), Stance(-2, 81, 0), Stance(6, 78, 0))
+	}
+
 	private fun hayTower(hayTop: Int): Triple<SnapshotSimulationEnvironment, Stance, Stance> {
 		MinecraftBootstrap.ensure()
 		val states = HashMap<BlockPos, BlockState>()

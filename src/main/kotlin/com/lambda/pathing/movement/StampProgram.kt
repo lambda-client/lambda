@@ -31,6 +31,8 @@ internal class StampProgram(
 	val bendColumns: IntArray,
 	val bendGroups: List<List<Candidate>>,
 ) {
+	val cushioned: Boolean = candidates.orEmpty().any { it.cushionOnly } || bendGroups.any { group -> group.any { it.cushionOnly } }
+
 	class Candidate(
 		val solution: LaunchSolution,
 		val cells: List<VoxelPos>,
@@ -39,6 +41,7 @@ internal class StampProgram(
 		val standingStart: Boolean,
 		val standingStartBehind: Boolean,
 		val bonkCells: List<VoxelPos>,
+		val cushionOnly: Boolean = false,
 	) {
 		fun standingStartOn(behindStands: Boolean): Boolean = if (behindStands) standingStartBehind else standingStart
 	}

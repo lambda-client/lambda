@@ -113,8 +113,13 @@ class SharedEdges internal constructor(private val goals: List<Stance>) {
 	private val members = ArrayList<CoarsePlanner>()
 	private var cache: CoarseEdgeCache? = null
 
+	private var frontier: FrontierCells? = null
+
 	internal fun cache(view: CoarseVoxelView, moves: SimpleMoveLibrary): CoarseEdgeCache =
 		cache ?: CoarseEdgeCache(view.cursor(), moves, goals).also { cache = it }
+
+	internal fun frontier(view: CoarseVoxelView, moves: SimpleMoveLibrary): FrontierCells =
+		frontier ?: FrontierCells(view, moves).also { frontier = it }
 
 	internal fun join(planner: CoarsePlanner) {
 		members += planner
@@ -127,10 +132,12 @@ class SharedEdges internal constructor(private val goals: List<Stance>) {
 	internal fun reset() {
 		members.clear()
 		cache = null
+		frontier = null
 	}
 
 	internal fun terrainChanged(changed: List<CellBox>) {
 		cache?.invalidate(changed)
+		frontier?.refresh(changed)
 		for (member in members) member.worldChanged(changed)
 	}
 

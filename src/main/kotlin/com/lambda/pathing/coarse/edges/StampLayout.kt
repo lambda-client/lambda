@@ -95,6 +95,8 @@ internal class StampLayout(moves: SimpleMoveLibrary) {
 				bends = program.bendGroups.flatten(),
 				planes = 32 - Integer.numberOfLeadingZeros(bendCount),
 				slot = slots,
+				cushioned = program.cushioned,
+				rise = moves.templates[index].dy,
 			).also {
 				slots += it.slotsUsed
 				groups = maxOf(groups, program.bendGroups.size)
@@ -152,6 +154,8 @@ internal class StampLayout(moves: SimpleMoveLibrary) {
 		val bends: List<StampProgram.Candidate>,
 		val planes: Int,
 		val slot: Int,
+		val cushioned: Boolean,
+		val rise: Int,
 	) {
 		val slotsUsed: Int get() = 2 + (candidates?.size ?: 0) + planes
 	}

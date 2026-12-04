@@ -88,6 +88,10 @@ internal class PlanningJob(
 	var publications = 0
 		private set
 
+	@Volatile
+	var improving = false
+		private set
+
 	private val probe = object : SearchProbe {
 		override val candidatesEnabled: Boolean get() = diagnostics()?.candidatesEnabled == true
 
@@ -149,9 +153,9 @@ internal class PlanningJob(
 		enter("searching")
 		diagnostics()?.publishRoute(frame.route)
 		LOG.debug(
-			"Planning startup {} -> {}: coarse route of {} nodes to {} after {} ms, since-request={} ms; terrain: {}",
+			"Planning startup {} -> {}: coarse route of {} nodes to {} after {} ms, since-request={} ms; terrain: {}; coarse: {}",
 			start, goal, frame.route.nodes.size, frame.route.goal, (System.nanoTime() - began) / 1_000_000L,
-			System.currentTimeMillis() - preparation.startedMillis, world.terrainLedger(),
+			System.currentTimeMillis() - preparation.startedMillis, world.terrainLedger(), coarse.startup(),
 		)
 		if (rehearsal != null) return rehearse(frame).also { enter("finished: ${it::class.simpleName}") }
 		return CoarseFollower(coarse, world, snapshot, leg, frame, preparation.initial.air, preparation.profile.canDrown, keepsWalkedFrames = preparation.liveImprover, avoidsMobs = !throughMobs, onRoute = ::routed).use { follower ->
@@ -196,6 +200,7 @@ internal class PlanningJob(
 		val path = (outcome as? PathPlanResult.Planned)?.path?.takeUnless { it.partial } ?: return outcome
 		if (execution.cursorFrame() == null) return outcome
 		val legs = follower.planLegs(leg) ?: return outcome
+		improving = true
 		return improvement.run(path, legs, preparation.startedMillis, live = true)
 	}
 

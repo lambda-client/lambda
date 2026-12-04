@@ -23,6 +23,7 @@ import com.lambda.pathing.movement.CoarseEdge
 import com.lambda.pathing.movement.CoarseMoveCosts
 import com.lambda.pathing.movement.CoarseMoveRates
 import com.lambda.pathing.movement.SimpleMoveOptions
+import com.lambda.pathing.physics.FallLimits
 import com.lambda.pathing.physics.Vanilla
 import com.lambda.pathing.world.CoarseVoxel
 import com.lambda.pathing.world.CoarseVoxelView
@@ -254,9 +255,11 @@ class CoarsePlannerTest {
             this[VoxelPos(0, 0, 0)] = CoarseVoxel.FULL_BLOCK
             this[VoxelPos(7, -3, 2)] = CoarseVoxel.FULL_BLOCK
         }
-        fun jumps(span: Int) = moveLibrary(SimpleMoveOptions(maxJumpSpan = span)).edgesFrom(world, Stance(0, 1, 0))
-            .filter { it.to == Stance(7, -2, 2) && it.movement == MovementId.JUMP }
+        fun jumps(span: Int, limits: FallLimits = FallLimits(acceptedDamage = 1)) =
+            moveLibrary(SimpleMoveOptions(maxJumpSpan = span, fallLimits = limits)).edgesFrom(world, Stance(0, 1, 0))
+                .filter { it.to == Stance(7, -2, 2) && it.movement == MovementId.JUMP }
         assertTrue(jumps(span = 5).isEmpty(), "the tuned reach stops short of a seven-block jump")
+        assertTrue(jumps(span = 8, FallLimits()).isEmpty(), "landing three lower after a jump is a 4.25 block fall, half a heart")
         val long = assertNotNull(jumps(span = 8).singleOrNull(), "a sprint carries seven blocks across when landing three lower")
         assertFalse(long.standingStart, "a jump past the tuned reach needs momentum")
     }
