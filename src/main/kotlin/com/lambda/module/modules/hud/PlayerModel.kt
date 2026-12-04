@@ -36,7 +36,7 @@ object PlayerModel : HudModule(
 	private val WIDTH = 49.dp
 	private val HEIGHT = 70.dp
 
-	private val clip by boolSetting("Clip", true, "Cut the model off at the edges of its box")
+	private val clip by boolSetting("Clip", false, "Cut the model off at the edges of its box")
 
 	override val clipsContent get() = clip
 

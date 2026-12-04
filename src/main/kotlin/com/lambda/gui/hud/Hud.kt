@@ -65,6 +65,7 @@ private val ELEMENT_PADDING = 1.dp
 private const val VANILLA_PACKAGE = "net.minecraft."
 
 object HudConfig : Loadable, Config("HUD", HudCategory) {
+	val enabled by boolSetting("Enabled", true, "Draw HUD elements. Turned off, they are only shown in the HUD editor")
 	val showInScreens by boolSetting("Show In Screens", true, "Keep HUD elements drawn while one of Minecraft's own screens (inventory, chat, pause menu, ...) is open. Screens added by other mods always hide them, and the HUD editor always shows them.")
 	val showInClickGui by boolSetting("Show In Click GUI", false, "Keep HUD elements drawn behind the click GUI while it is open")
 	val textColor by colorSetting("Text Color", java.awt.Color.WHITE, "Colour of HUD text")
@@ -83,7 +84,7 @@ internal object Hud {
 		get() {
 			val screen = mc.currentScreen
 			val covered = screen != null && screen !is GuiScreen && !(HudConfig.showInScreens && screen.isVanilla)
-			return if (mc.world == null || mc.options.hudHidden || covered) emptyList()
+			return if (!HudConfig.enabled || mc.world == null || mc.options.hudHidden || covered) emptyList()
 			else enabled
 		}
 }

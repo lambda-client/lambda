@@ -17,23 +17,42 @@
 
 package com.lambda.module.modules.hud
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.lambda.config.ClientConfig
 import com.lambda.gui.core.observe
+import com.lambda.gui.hud.HudConfig
 import com.lambda.gui.hud.HudText
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleTag
 import com.lambda.task.RootTask
 
 @Suppress("unused")
-object TaskFlowHud : HudModule(
-    name = "TaskFlowHud",
+object TaskFlow : HudModule(
+    name = "TaskFlow",
     tag = ModuleTag.HUD,
 ) {
+	private const val SPACES_PER_LEVEL = 4
+	private val INDENT = 10.dp
+
 	@Composable
 	override fun Content() {
-		val tasks by observe { RootTask.taskTree(ClientConfig.showInvisibleTasks) }
-		HudText(tasks)
-    }
+		val lines by
+			observe {
+				RootTask.taskTree(ClientConfig.showInvisibleTasks).lines().filter { it.isNotBlank() }
+			}
+		val scale by observe { HudConfig.scale }
+		Column(horizontalAlignment = Alignment.Start) {
+			lines.forEach { line ->
+				val text = line.trimStart()
+				val level = (line.length - text.length) / SPACES_PER_LEVEL
+				HudText(text, Modifier.padding(start = INDENT * scale * level))
+			}
+		}
+	}
 }

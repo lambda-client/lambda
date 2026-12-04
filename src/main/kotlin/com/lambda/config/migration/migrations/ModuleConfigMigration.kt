@@ -26,7 +26,7 @@ import tools.jackson.databind.node.ObjectNode
 @Suppress("unused")
 object ModuleConfigMigration : StepConfigMigration() {
 	override val category = ModuleCategory
-	override val latestVersion = 4
+	override val latestVersion = 5
 
 	init {
 		step(1, 2) { root ->
@@ -65,6 +65,12 @@ object ModuleConfigMigration : StepConfigMigration() {
 				count++
 			}
 			LOG.info("Migrated Module config category schema v3 -> v4: $count settings renamed")
+		}
+
+		step(4, 5) { root ->
+			val taskFlow = root.remove("TaskFlowHud") ?: return@step
+			if (!root.has("TaskFlow")) root.set("TaskFlow", taskFlow)
+			LOG.info("Migrated Module config category schema v4 -> v5: TaskFlowHud renamed to TaskFlow")
 		}
 	}
 }
