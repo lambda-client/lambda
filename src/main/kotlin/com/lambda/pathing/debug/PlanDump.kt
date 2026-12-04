@@ -17,6 +17,8 @@
 
 package com.lambda.pathing.debug
 
+import com.lambda.pathing.physics.EntityBodies
+import com.lambda.pathing.physics.EntityBody
 import com.lambda.interaction.manager.managers.rotating.MouseHand
 import com.lambda.interaction.manager.managers.rotating.MouseLook
 import com.lambda.interaction.manager.managers.rotating.Rotation
@@ -108,10 +110,10 @@ internal object PlanDump {
 		val searchConfig: MotionConstraints,
 		val note: String,
 		val execution: ExecutionTrace? = null,
-		val obstacles: LongArray = LongArray(0),
+		val bodies: List<EntityBody> = emptyList(),
 	) {
 		fun environment(): SnapshotSimulationEnvironment =
-			SnapshotSimulationEnvironment(bounds, sections, SnapshotBlockPhysics.AIR).also { it.entityCells(obstacles) }
+			SnapshotSimulationEnvironment(bounds, sections, SnapshotBlockPhysics.AIR).also { it.entityBodies(EntityBodies(bodies.toTypedArray())) }
 	}
 
 	fun write(
@@ -127,7 +129,7 @@ internal object PlanDump {
 		searchConfig: MotionConstraints,
 		note: String,
 		execution: ExecutionTrace? = null,
-		obstacles: LongArray = LongArray(0),
+		bodies: List<EntityBody> = emptyList(),
 	): Path {
 		Files.createDirectories(directory)
 		val at = System.currentTimeMillis()
@@ -155,7 +157,7 @@ internal object PlanDump {
 			line("terrain ${directory.toAbsolutePath().relativize(store.directory.toAbsolutePath())} $at")
 			line("sections ${sections.size}")
 			sections.sorted().forEach { line("s ${ChunkSectionPos.unpackX(it)} ${ChunkSectionPos.unpackY(it)} ${ChunkSectionPos.unpackZ(it)}") }
-			obstacles.forEach { line("e ${BlockPos.unpackLongX(it)} ${BlockPos.unpackLongY(it)} ${BlockPos.unpackLongZ(it)}") }
+			bodies.forEach { line("b ${it.x} ${it.z} ${it.box.minX} ${it.box.minY} ${it.box.minZ} ${it.box.maxX} ${it.box.maxY} ${it.box.maxZ} ${it.ticksFirst}") }
 		}
 		return path
 	}
@@ -189,7 +191,7 @@ internal object PlanDump {
 		val sectionKeys = LongArrayList()
 		val palette = ArrayList<SnapshotBlockPhysics>()
 		val blocks = HashMap<BlockPos, SnapshotBlockPhysics>()
-		val obstacles = LongArrayList()
+		val bodies = ArrayList<EntityBody>()
 
 		for (line in lines) {
 			val parts = line.split(' ')
@@ -223,7 +225,11 @@ internal object PlanDump {
 				"p" -> palette += readPhysics(parts)
 				"c" -> blocks[BlockPos(parts[1].toInt(), parts[2].toInt(), parts[3].toInt())] =
 					palette[parts[4].toInt()]
-				"e" -> obstacles.add(BlockPos.asLong(parts[1].toInt(), parts[2].toInt(), parts[3].toInt()))
+				"b" -> bodies += EntityBody(
+					parts[1].toDouble(), parts[2].toDouble(),
+					Box(parts[3].toDouble(), parts[4].toDouble(), parts[5].toDouble(), parts[6].toDouble(), parts[7].toDouble(), parts[8].toDouble()),
+					parts[9].toBoolean(),
+				)
 			}
 		}
 
@@ -242,7 +248,7 @@ internal object PlanDump {
 			execution = executed?.let { parts ->
 				ExecutionTrace(parts[1].toInt(), parts[2].toBoolean(), checkNotNull(executedState) { "an executed trace needs its start state" }, inputs, predicted, observed)
 			},
-			obstacles = obstacles.toLongArray(),
+			bodies = bodies,
 		)
 	}
 
@@ -306,7 +312,7 @@ internal object PlanDump {
 		allowClimbing, allowSlimeBounces, maxBounceDrop, maxDropSpan,
 		allowDeepDropJumps, allowSwimming, true,
 		fallLimits.acceptedDamage, fallLimits.safeFallDistance, fallLimits.fallDamageMultiplier,
-		hazards == HazardRules.IGNORE_ALL, allowDiving, avoidMobs, allowNeoJumps,
+		hazards == HazardRules.IGNORE_ALL, allowDiving, false, allowNeoJumps,
 		hazards.avoidFire, hazards.avoidCacti, hazards.sneakOnMagma, airReserve, hazards.openDoors,
 	).joinToString(" ")
 
@@ -336,7 +342,6 @@ internal object PlanDump {
 			HazardRules.AVOID_ALL
 		},
 		allowDiving = parts.getOrNull(19)?.toBoolean() ?: true,
-		avoidMobs = parts.getOrNull(20)?.toBoolean() ?: false,
 		allowNeoJumps = parts.getOrNull(21)?.toBoolean() ?: false,
 		airReserve = parts.getOrNull(OPTIONS_HAZARDS + 3)?.toInt() ?: SimpleMoveOptions.DEFAULT_AIR_RESERVE,
 	)

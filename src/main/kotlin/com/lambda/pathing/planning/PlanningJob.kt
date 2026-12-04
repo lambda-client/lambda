@@ -47,13 +47,12 @@ internal class PlanningJob(
 	private val onRehearsal: (RehearsalPoint, PublishedPath) -> Unit = { _, _ -> },
 	private val onRehearsalProgress: (String) -> Unit = {},
 	private val resumed: Boolean = false,
-	val throughMobs: Boolean = false,
 	private val diagnostics: () -> PlanningDiagnostics? = { null },
 ) {
 	private val world = journey.world
 	private val coarse = journey.coarse
 	private val leg = journey.firstLegFor(preparation)
-	private val snapshot = if (throughMobs) world.terrainSnapshot else world.snapshot
+	private val snapshot = world.snapshot.withEntities(world.snapshot.entityBodies)
 	private val start = preparation.start
 	private val goal = coarse.goal(leg)
 	private val dumps = JobDumps(preparation, journey, snapshot, start, goal)
@@ -153,13 +152,13 @@ internal class PlanningJob(
 		enter("searching")
 		diagnostics()?.publishRoute(frame.route)
 		LOG.debug(
-			"Planning startup {} -> {}: coarse route of {} nodes to {} after {} ms, since-request={} ms; terrain: {}; coarse: {}",
+			"Planning startup {} -> {}: coarse route of {} nodes to {} after {} ms, since-request={} ms; terrain: {}; entities: {}; coarse: {}",
 			start, goal, frame.route.nodes.size, frame.route.goal, (System.nanoTime() - began) / 1_000_000L,
-			System.currentTimeMillis() - preparation.startedMillis, world.terrainLedger(), coarse.startup(),
+			System.currentTimeMillis() - preparation.startedMillis, world.terrainLedger(), snapshot.entityBodies.all().size, coarse.startup(),
 		)
 		if (rehearsal != null) return rehearse(frame).also { enter("finished: ${it::class.simpleName}") }
-		return CoarseFollower(coarse, world, snapshot, leg, frame, preparation.initial.air, preparation.profile.canDrown, keepsWalkedFrames = preparation.liveImprover, avoidsMobs = !throughMobs, onRoute = ::routed).use { follower ->
-			walk(follower).let { if (it is PathPlanResult.Failed && !throughMobs && mobsOnRoute(follower)) it.copy(mobs = true) else it }.also {
+		return CoarseFollower(coarse, world, snapshot, leg, frame, preparation.initial.air, preparation.profile.canDrown, keepsWalkedFrames = preparation.liveImprover, onRoute = ::routed).use { follower ->
+			walk(follower).also {
 				enter("finished: ${it::class.simpleName}")
 				dumps.outcome(it, follower)
 			}.let { improveLive(it, follower) }
@@ -205,8 +204,6 @@ internal class PlanningJob(
 	}
 
 	fun dumpEvent(kind: String, note: String, execution: PlanDump.ExecutionTrace?) = dumps.event(kind, note, execution)
-
-	private fun mobsOnRoute(follower: CoarseFollower): Boolean = follower.route.passes(world.obstacleCells)
 
 	private fun noRoute(): PathPlanResult {
 		val reason = coarse.failure(leg, start) ?: "no coarse route to the goal"

@@ -84,6 +84,31 @@ class PushRebaseTest {
     }
 
     @Test
+    fun `a profile change that the remaining frames never feel keeps the tape`() {
+        val path = walk()
+        val from = 20
+        val reached = path.plan.frames[from - 1].state
+        val graced = PROFILE.copy(dolphinsGrace = true)
+        val bridge = assertNotNull(rebased(path, from, reached, environment, 0L, graced), "Dolphin's Grace changes nothing on land")
+        assertEquals(graced, bridge.plan.physicsProfile)
+        bridge.plan.frames.forEachIndexed { index, frame ->
+            assertEquals(path.plan.frames[from + index].state.position, frame.state.position, "frame $index moved under the new profile")
+        }
+    }
+
+    @Test
+    fun `a change that carries the body off the certified line keeps the frames before it leaves`() {
+        val path = walk()
+        val from = 20
+        val reached = path.plan.frames[from - 1].state
+        val bridge = assertNotNull(rebased(path, from, reached, environment, 0L, PROFILE.copy(movementSpeed = PROFILE.movementSpeed * 1.6)), "the first frames still follow the line")
+        val rest = bridge.plan.frames.last().state
+        assertTrue(rest.onGround && rest.velocity.horizontalLength() <= MotionConstraints.STOPPED_SPEED, "the kept frames must coast to rest on the ground: $rest")
+        assertTrue(rest.position.x < path.plan.frames.last().state.position.x - 1.0, "only the start of the remaining tape may be kept")
+        assertTrue(bridge.partial)
+    }
+
+    @Test
     fun `a shove that leaves the certified line is refused`() {
         val path = walk()
         val reached = path.plan.frames[19].state

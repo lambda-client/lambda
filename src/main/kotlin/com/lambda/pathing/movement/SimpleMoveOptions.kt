@@ -39,7 +39,6 @@ data class SimpleMoveOptions(
 	val allowNeoJumps: Boolean = false,
 	val fallLimits: FallLimits = FallLimits(),
 	val hazards: HazardRules = HazardRules.AVOID_ALL,
-	val avoidMobs: Boolean = false,
 	val airReserve: Int = DEFAULT_AIR_RESERVE,
 	val jumpPenaltyTicks: Double = 0.0,
 	val frontierTicksPerBlock: Double = DEFAULT_FRONTIER_TICKS_PER_BLOCK,

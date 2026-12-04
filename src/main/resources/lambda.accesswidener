@@ -15,6 +15,7 @@ transitive-accessible method net/minecraft/registry/SimpleRegistry getOrCreateEn
 
 # World
 transitive-accessible field net/minecraft/client/world/ClientWorld entityManager Lnet/minecraft/world/entity/ClientEntityManager;
+transitive-accessible field net/minecraft/client/world/ClientWorld entityList Lnet/minecraft/world/EntityList;
 transitive-accessible field net/minecraft/world/entity/ClientEntityManager cache Lnet/minecraft/world/entity/SectionedEntityCache;
 transitive-accessible field net/minecraft/world/entity/EntityTrackingSection collection Lnet/minecraft/util/collection/TypeFilterableList;
 transitive-accessible field net/minecraft/client/world/ClientChunkManager chunks Lnet/minecraft/client/world/ClientChunkManager$ClientChunkMap;

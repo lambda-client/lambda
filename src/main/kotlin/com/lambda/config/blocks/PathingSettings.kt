@@ -136,13 +136,6 @@ class PathingSettings(override val c: Config) : PathingConfig, ConfigBlock {
     )
 
     @Group(HAZARDS_GROUP)
-    override val avoidMobs by c.boolSetting(
-        "Avoid Mobs", true,
-        "Plan the trajectory around nearby mobs, animals and other players, and through them when they block the " +
-            "only way. Pushes are absorbed by replaying the tape from the pushed body either way.",
-    )
-
-    @Group(HAZARDS_GROUP)
     override val ignoreFallDamage by c.boolSetting(
         "Ignore Fall Damage", false,
         "Take any fall however much it costs, even one the player would not survive. For servers or modes without fall damage.",

@@ -248,11 +248,18 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 		observed: MovementSimulationState,
 		afterInput: Boolean,
 	) {
-		if (rebase(path, frame, deviation, observed, afterInput)) return
+		val history = walk.replay?.takeIf { it.path === path }?.observedHistory?.toList().orEmpty()
+		val continued = continueFromObserved(path, frame, deviation, observed, afterInput)
+		if (continued == Continued.EXPLAINED) return
 		val journey = walk.journey
 		val report = executionRejectionReport(path, frame, deviation, observed, afterInput, journey?.world?.snapshot, journey?.hazards ?: HazardRules.AVOID_ALL)
-		val history = walk.replay?.takeIf { it.path === path }?.observedHistory?.toList().orEmpty()
-		walk.dumpEvent("divergence", report, PlanDump.ExecutionTrace.of(path.plan, frame, afterInput, observed, history))
+		val trace = PlanDump.ExecutionTrace.of(path.plan, frame, afterInput, observed, history)
+		if (continued == Continued.UNEXPLAINED) {
+			walk.dumpEvent("absorbed", report, trace)
+			LOG.debug("Replaying the remaining tape from an unexplained mismatch: {}", report)
+			return
+		}
+		walk.dumpEvent("divergence", report, trace)
 		val replay = walk.replay
 		if (replay != null && replay.path === path && arrivedBeforeTeleport(replay, frame)) {
 			LOG.debug("The server moved the body away on arrival at {}", path.finalGoal)
@@ -260,33 +267,38 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 		}
 		with(walk) {
 			when (deviation) {
-				is ExecutionDeviation.WorldChanged -> recover(report, reuseCoarseState = true)
-				is ExecutionDeviation.PhysicsProfile -> recover(report, reuseCoarseState = false)
+				is ExecutionDeviation.WorldChanged, is ExecutionDeviation.PhysicsProfile -> recover(report)
 
 				else -> recoverOrFail(report)
 			}
 		}
 	}
 
-	private fun SafeContext.rebase(
+	private enum class Continued { NO, EXPLAINED, UNEXPLAINED }
+
+	private fun SafeContext.continueFromObserved(
 		path: PublishedPath,
 		frame: Int,
 		deviation: ExecutionDeviation,
 		observed: MovementSimulationState,
 		afterInput: Boolean,
-	): Boolean {
-		if (deviation !is ExecutionDeviation.Velocity && deviation !is ExecutionDeviation.Position) return false
-		val replay = walk.replay?.takeIf { it.path === path && it.repairDeadline == null && !it.holding } ?: return false
-		if (replay.bridged && !afterInput && frame == 0) return false
-		val world = walk.journey?.world ?: return false
-		if (!pushedByEntity()) return false
-		val bridge = rebased(path, if (afterInput) frame + 1 else frame, observed, world.terrainSnapshot, world.revision) ?: return false
+	): Continued {
+		if (deviation is ExecutionDeviation.Protocol) return Continued.NO
+		val replay = walk.replay?.takeIf { it.path === path && it.repairDeadline == null && !it.holding } ?: return Continued.NO
+		if (replay.bridged && !afterInput && frame == 0) return Continued.NO
+		val world = walk.journey?.world ?: return Continued.NO
+		val pushed = pushedByEntity()
+		val explained = pushed || deviation is ExecutionDeviation.WorldChanged || deviation is ExecutionDeviation.PhysicsProfile
+		if (!explained && !walk.mayAbsorbUnexplained(player.age)) return Continued.NO
+		val profile = with(walk) { liveProfile() }
+		val bridge = rebased(path, if (afterInput) frame + 1 else frame, observed, world.snapshot, world.revision, profile) ?: return Continued.NO
 		walk.launcher.cancel()
 		walk.replay = Replay(bridge, TrajectoryExecutionCursor(bridge.plan), bridged = true)
 		walk.telemetry.published = bridge
-		walk.telemetry.countPush()
-		LOG.debug("Pushed off frame {} ({}); replaying the remaining {} frames from the pushed state", frame, deviation, bridge.plan.tape.frameCount)
-		return true
+		if (pushed) walk.telemetry.countPush() else walk.telemetry.countAbsorbed()
+		if (!explained) walk.absorbedUnexplained(player.age)
+		LOG.debug("Left the tape at frame {} ({}); replaying the remaining {} frames from the observed state", frame, deviation, bridge.plan.tape.frameCount)
+		return if (explained) Continued.EXPLAINED else Continued.UNEXPLAINED
 	}
 
 	private fun arrivedBeforeTeleport(replay: Replay, frame: Int): Boolean {

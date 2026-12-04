@@ -41,8 +41,8 @@ private val HUMAN_HAND = object : RotationConfig by AutomationConfig.DEFAULT.rot
 private const val NOISE_SIGMAS = 5
 private const val COUNT_SLACK = 1.5
 private const val COW = "minecraft:cow 0.5 100 4.5 {NoAI:1b,Invulnerable:1b}"
+private const val MOB_SETTLE_TICKS = 10
 private const val FAR_COW = "minecraft:cow 0.5 100 25.5 {NoAI:1b,Invulnerable:1b}"
-private const val MOB_LEAVES_TICK = 80
 private const val ARENA_SYNC_TICKS = 10
 private const val REFINE_TICKS = 40
 
@@ -100,8 +100,8 @@ internal val SessionTests = suite("session") {
 		val walk = startWalk(Stance(0, 100, 7))
 		walk.await(200, "execution starting") { state is State.Executing }
 		arena.fill(-8, 100, 4, 8, 101, 4, "stone")
-		walk.await(40, "the wall invalidating the tape") { telemetry.recoveries >= 1 }
-		expect(walk.telemetry.recoveries == 1) { "recovered ${walk.telemetry.recoveries} times for one change" }
+		walk.await(40, "the wall invalidating the tape") { telemetry.recoveries + telemetry.absorbed >= 1 }
+		expect(walk.telemetry.recoveries + walk.telemetry.absorbed == 1) { "reacted ${walk.telemetry.recoveries + walk.telemetry.absorbed} times to one change" }
 		arena.clear(-8, 100, 4, 8, 101, 4)
 		walk.finish(within = 300, recoveries = ANY_RECOVERIES)
 	}
@@ -122,19 +122,20 @@ internal val SessionTests = suite("session") {
 		expect(result.publications.last().plan.tape.frameCount <= checkNotNull(spine)) { "the walked plan is longer than the spine of $spine frames" }
 	}
 
-	scenario("pushes-past-a-mob-met-mid-walk") {
+	scenario("walks-through-a-mob-filling-a-corridor") {
 		arena.fill(-2, 99, 9, 2, 99, 34, "stone")
 		arena.fill(-2, 100, 24, -1, 101, 27, "stone")
 		arena.fill(1, 100, 24, 2, 101, 27, "stone")
 		tick(ARENA_SYNC_TICKS)
 		command("/summon $FAR_COW")
 		standOnDeck()
-		val result = walk(Stance(0, 100, 31), within = 500, recoveries = ANY_RECOVERIES)
-		expect(result.telemetry.pushes >= 1) { "the mob never pushed the body" }
+		val result = walk(Stance(0, 100, 31), within = 500)
+		expect(result.telemetry.pushes == 0) { "the push of a standing mob was not predicted: ${result.telemetry.pushes} surprises" }
 	}
 
 	scenario("walks-around-a-mob") {
 		command("/summon $COW")
+		tick(MOB_SETTLE_TICKS)
 		standOnDeck()
 		walk(Stance(0, 100, 8), within = 140)
 	}
@@ -143,10 +144,9 @@ internal val SessionTests = suite("session") {
 		arena.fill(-8, 100, 2, -1, 101, 6, "stone")
 		arena.fill(1, 100, 2, 8, 101, 6, "stone")
 		command("/summon $COW")
+		tick(MOB_SETTLE_TICKS)
 		standOnDeck()
-		val walk = startWalk(Stance(0, 100, 8))
-		walk.run(MOB_LEAVES_TICK)
-		command("/kill @e[type=minecraft:cow]")
-		walk.finish(within = 300, recoveries = ANY_RECOVERIES)
+		val result = walk(Stance(0, 100, 8), within = 300)
+		expect(result.telemetry.pushes == 0) { "the push of a standing mob was not predicted: ${result.telemetry.pushes} surprises" }
 	}
 }

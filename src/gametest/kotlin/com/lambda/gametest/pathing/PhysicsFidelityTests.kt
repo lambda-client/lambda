@@ -39,6 +39,8 @@ private fun TestBed.replayFromDeck(
 	return replayAgainstVanilla(tape)
 }
 
+private const val MOB_SETTLE_TICKS = 10
+
 private fun TestBed.buildPool() {
 	arena.fill(-3, 96, 2, 3, 99, 9, "stone")
 	arena.fill(-2, 97, 3, 2, 99, 8, "water")
@@ -47,6 +49,18 @@ private fun TestBed.buildPool() {
 internal val PhysicsFidelityTests = suite("physics") {
 	scenario("walk-jump") {
 		replayFromDeck(List(4) { forward() } + forward(jump = true) + List(6) { forward() })
+	}
+
+	scenario("walk-through-a-standing-mob") {
+		command("/summon minecraft:cow 0.5 100 3.5 {NoAI:1b,Invulnerable:1b}")
+		tick(MOB_SETTLE_TICKS)
+		replayFromDeck(List(40) { forward(rotation = SOUTH) })
+	}
+
+	scenario("sprint-past-the-side-of-a-standing-mob") {
+		command("/summon minecraft:cow 0.7 100 3.5 {NoAI:1b,Invulnerable:1b}")
+		tick(MOB_SETTLE_TICKS)
+		replayFromDeck(List(30) { forward(sprint = true, rotation = SOUTH) })
 	}
 
 	scenario("slab-auto-step") {

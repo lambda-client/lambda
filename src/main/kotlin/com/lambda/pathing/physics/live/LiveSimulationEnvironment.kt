@@ -34,11 +34,15 @@ import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Box
 import net.minecraft.util.math.Vec3d
 import net.minecraft.world.World
+import com.lambda.pathing.physics.EntityBodies
+import net.minecraft.client.world.ClientWorld
 
 class LiveSimulationEnvironment(
 	private val world: World,
 	private val player: ClientPlayerEntity,
 ) : SimulationEnvironment {
+	override val entityBodies: EntityBodies = (world as? ClientWorld)?.let { entityBodiesAround(it, player) } ?: EntityBodies.NONE
+
 	override fun slipperiness(pos: BlockPos): Double =
 		world.getBlockState(pos).block.slipperiness.toDouble()
 

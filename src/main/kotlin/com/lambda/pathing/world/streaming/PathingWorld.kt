@@ -77,18 +77,10 @@ class PathingWorld internal constructor(
 
 	fun loadable(chunkX: Int, chunkZ: Int): Boolean = source.isReadable(chunkX, chunkZ) || source.mayLoad(chunkX, chunkZ)
 
-	@Volatile
-	var obstacleCells: LongArray = TerrainSource.NO_CELLS
-		private set
-
 	fun advance() {
 		check(source.isOnClientThread()) { "PathingWorld must advance on the client thread" }
 		source.admissions(::onChunkLoaded)
-		val cells = source.trackObstacles()
-		if (cells !== obstacleCells) {
-			obstacleCells = cells
-			snapshot.entityCells(cells)
-		}
+		snapshot.entityBodies(source.trackBodies())
 		recorder?.flush()
 	}
 

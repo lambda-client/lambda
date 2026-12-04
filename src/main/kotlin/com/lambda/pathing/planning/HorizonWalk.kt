@@ -120,6 +120,6 @@ private fun describeRefusal(result: MotionPlanResult): String = when (result) {
 
 sealed interface PathPlanResult {
 	data class Planned(val path: PublishedPath) : PathPlanResult
-	data class Failed(val reason: String, val mobs: Boolean = false) : PathPlanResult
+	data class Failed(val reason: String) : PathPlanResult
 	data object Cancelled : PathPlanResult
 }

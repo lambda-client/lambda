@@ -111,7 +111,7 @@ internal class SearchLoop(
 	}
 
 	private val tree = SearchTree(frontier, incumbent, escalation, visits, finisher, budget, publisher, recovery, publications, route, legs, finalGoal, keepsIncumbent = spine != null)
-	private val repair = WorldRepair(world, tree, route, frontier, incumbent, publications, publisher, finisher, certifier, field, environment, profile, legs)
+	private val repair = WorldRepair(world, tree, route, frontier, incumbent, publications, publisher, finisher, certifier, field, legs)
 	private val stalls = StallPolicy(frontier, incumbent, escalation, budget, publisher, recovery, tree, repair, execution, world, clock, searchConfig)
 	private val horizon = HorizonControl(frontier, incumbent, escalation, budget, publications, publisher, recovery, tree, searchConfig)
 	private val expansion = Expansion(

@@ -128,7 +128,6 @@ internal fun preparePlanning(
 				(hand == null || hand.acceleration >= NeoMovement.MIN_TURN_DEGREES_PER_FRAME),
 		fallLimits = fallLimits,
 		hazards = config.hazards,
-		avoidMobs = config.avoidMobs,
 		airReserve = airReserve,
 		jumpPenaltyTicks = if (config.saveFood) SAVE_FOOD_JUMP_TICKS else 0.0,
 		frontierTicksPerBlock = config.frontierTicksPerBlock,

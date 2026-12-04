@@ -119,7 +119,16 @@ class MovementSimulator(
 		)
 	}
 
+	private fun pushedByEntities(first: Boolean) {
+		val bodies = environment.entityBodies
+		if (bodies.isEmpty) return
+		val push = bodies.push(boundingBox, position.x, position.z, first) ?: return
+		if (environment.isClimbable(BlockPos.ofFloored(position))) return
+		velocity = velocity.add(push[0], 0.0, push[1])
+	}
+
 	fun tickMovement(input: MovementSimulationInput): MovementSimulationState {
+		pushedByEntities(first = true)
 		submergedInWater = eyeInWater
 		updateWaterState()
 		eyeInWater = isEyeInWater()
@@ -236,6 +245,7 @@ class MovementSimulator(
 
 		tickBlockCollision()
 		updatePose()
+		pushedByEntities(first = false)
 		return state
 	}
 

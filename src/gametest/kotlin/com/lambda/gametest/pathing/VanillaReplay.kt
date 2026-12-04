@@ -17,6 +17,8 @@
 
 package com.lambda.gametest.pathing
 
+import com.lambda.pathing.physics.live.entityBodiesAround
+import net.minecraft.client.world.ClientWorld
 import com.lambda.gametest.framework.TestBed
 import com.lambda.gametest.framework.expect
 import com.lambda.pathing.physics.MovementSimulationInput
@@ -116,7 +118,7 @@ private fun captureAround(player: ClientPlayerEntity): SnapshotSimulationEnviron
 			put(pos, BlockPhysicsCapture.capture(world.getBlockState(pos), world, pos, shapes))
 		}
 	}
-	return SnapshotSimulationEnvironment.synthetic(bounds, blocks)
+	return SnapshotSimulationEnvironment.synthetic(bounds, blocks).also { it.entityBodies(entityBodiesAround(world as ClientWorld, player)) }
 }
 
 private fun near(expected: Double, actual: Double, what: String) =

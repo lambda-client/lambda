@@ -32,7 +32,6 @@ internal object PathingWorlds {
 		private val level: ClientWorld,
 		private val player: ClientPlayerEntity,
 		private val hazards: HazardRules,
-		private val avoidMobs: Boolean,
 		private val searchDistance: Int,
 		val world: PathingWorld,
 		val recorder: TerrainRecorder?,
@@ -41,7 +40,7 @@ internal object PathingWorlds {
 
 		internal fun serves(player: ClientPlayerEntity, preparation: PlanningPreparation): Boolean =
 			level === player.entityWorld && this.player === player && hazards == preparation.moveOptions.hazards &&
-					avoidMobs == preparation.moveOptions.avoidMobs && searchDistance == preparation.searchDistance &&
+					searchDistance == preparation.searchDistance &&
 					(recorder != null) == (preparation.dumpDirectory != null)
 	}
 
@@ -83,8 +82,8 @@ internal object PathingWorlds {
 	private fun build(player: ClientPlayerEntity, preparation: PlanningPreparation): Terrain {
 		val level = player.entityWorld as ClientWorld
 		val recorder = preparation.dumpDirectory?.let { TerrainRecorder(level, TerrainStores.of(level)) }
-		val source = MinecraftTerrainSource(level, player, preparation.moveOptions.avoidMobs, searchDistance = preparation.searchDistance)
+		val source = MinecraftTerrainSource(level, player, searchDistance = preparation.searchDistance)
 		val world = PathingWorld(preparation.bounds, source, preparation.moveOptions.hazards, recorder)
-		return Terrain(level, player, preparation.moveOptions.hazards, preparation.moveOptions.avoidMobs, preparation.searchDistance, world, recorder)
+		return Terrain(level, player, preparation.moveOptions.hazards, preparation.searchDistance, world, recorder)
 	}
 }

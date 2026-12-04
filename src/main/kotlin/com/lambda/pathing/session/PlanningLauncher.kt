@@ -51,8 +51,6 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 	var resumeRoute = false
 
 	private var deadEnd: String? = null
-	private var deadEndMobs = false
-	private var throughMobsUntil = 0L
 	private var successor: Successor? = null
 
 	fun cancel() {
@@ -107,7 +105,6 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 	fun reset() {
 		cancel()
 		deadEnd = null
-		deadEndMobs = false
 	}
 
 	fun progressed() {
@@ -186,21 +183,14 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		when (val completed = checkNotNull(result)) {
 			is PathPlanResult.Planned -> if (walk.replay?.path !== completed.path) with(walk.admission) { adopt(completed.path) }
 			is PathPlanResult.Failed -> {
-				if (completed.mobs) throughMobsUntil = System.currentTimeMillis() + THROUGH_MOBS_MILLIS
 				if (walk.replay != null) {
 					deadEnd = completed.reason
-					deadEndMobs = completed.mobs
 					walk.heartbeat.soon()
 					LOG.debug(
 						"Planning session dead-ended mid-walk ({}); planning the successor now",
 						completed.reason,
 					)
 					planSuccessor()
-				} else if (completed.mobs) {
-					current = null
-					resumeRoute = true
-					LOG.debug("Planning dead-ended before motion with mobs on the route ({}); planning through them", completed.reason)
-					with(walk) { planTrajectory() }
 				} else if (restarts < MAX_SESSION_RESTARTS &&
 					walk.journey?.world?.revision != session.launchRevision
 				) {
@@ -254,13 +244,11 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 	fun SafeContext.resumeAfterHold() {
 		if (successor?.joins == true) dropSuccessor()
 		val reason = deadEnd
-		val mobs = deadEndMobs
 		deadEnd = null
-		deadEndMobs = false
-		if (reason != null && !mobs && restarts >= MAX_SESSION_RESTARTS) {
+		if (reason != null && restarts >= MAX_SESSION_RESTARTS) {
 			return with(walk) { fail("planning kept dead-ending: $reason") }
 		}
-		if (reason != null && !mobs) restarts++
+		if (reason != null) restarts++
 		walk.replay?.takeIf { it.holding }?.let { held ->
 			LOG.debug(
 				"Held {} ms at the tape terminal; the session refused {} offered tape(s){}",
@@ -338,6 +326,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 	}
 
 	private fun SafeContext.launch(session: PlanningSession, preparation: PlanningPreparation, journey: PlanningJourney, resumed: Boolean) {
+		journey.world.advance()
 		session.launchRevision = journey.world.revision
 		val job = PlanningJob(
 			preparation = preparation,
@@ -349,7 +338,6 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 			onRehearsal = { point, path -> mc.execute { rehearsed(session, point, path) } },
 			onRehearsalProgress = { progress -> rehearsalProgress(session, progress) },
 			resumed = resumed,
-			throughMobs = System.currentTimeMillis() < throughMobsUntil,
 			diagnostics = { walk.diagnostics.takeIf { session.reports } },
 		)
 		session.job = job
@@ -378,7 +366,6 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 
 		const val MAX_SESSION_RESTARTS = 3
 
-		const val THROUGH_MOBS_MILLIS = 5_000L
 
 		const val JOIN_LEAD_FRAMES = 10
 

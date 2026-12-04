@@ -42,19 +42,11 @@ interface ValueField : SteeringField {
 	fun replanned(edge: CoarseEdge, view: CoarseVoxelView, touched: Set<VoxelPos>): CoarseEdge? = edge
 
 	fun sweep(edge: CoarseEdge): List<VoxelPos> = emptyList()
-
-	fun obstruct(cells: LongArray) {}
 }
 
 class SwitchableValueField(initial: CoarseValueField) : ValueField {
-	private var obstacles: LongArray? = null
-
 	@Volatile
 	var current: CoarseValueField = initial
-		set(value) {
-			field = value
-			obstacles?.let(value::obstruct)
-		}
 
 	override val view: CoarseVoxelView get() = current.view
 
@@ -77,9 +69,4 @@ class SwitchableValueField(initial: CoarseValueField) : ValueField {
 	override fun replanned(edge: CoarseEdge, view: CoarseVoxelView, touched: Set<VoxelPos>): CoarseEdge? = current.replanned(edge, view, touched)
 
 	override fun sweep(edge: CoarseEdge): List<VoxelPos> = current.sweep(edge)
-
-	override fun obstruct(cells: LongArray) {
-		obstacles = cells
-		current.obstruct(cells)
-	}
 }

@@ -161,6 +161,8 @@ class PathingSession internal constructor(
 	internal var afloatStart: AfloatStart? = null
 
 	private var recoveryStreak = 0
+	private var unexplained = 0
+	private var unexplainedAt = 0
 	private var recoveredAt: Vec3d? = null
 
 	internal val alignment = AlignmentController(this)
@@ -370,22 +372,28 @@ class PathingSession internal constructor(
 		if (recoveryStreak >= MAX_RECOVERY_STREAK) return fail(reason)
 		recoveryStreak++
 		recoveredAt = player.pos
-		recover(reason, reuseCoarseState = true, resumeRoute = true)
+		recover(reason, resumeRoute = true)
 	}
 
-	internal fun SafeContext.recover(reason: String, reuseCoarseState: Boolean, resumeRoute: Boolean = false) {
+	internal fun mayAbsorbUnexplained(tick: Int): Boolean {
+		if (tick - unexplainedAt !in 0 until UNEXPLAINED_CLEAR_TICKS) unexplained = 0
+		return unexplained < MAX_UNEXPLAINED_STREAK
+	}
+
+	internal fun absorbedUnexplained(tick: Int) {
+		unexplained++
+		unexplainedAt = tick
+	}
+
+	internal fun SafeContext.recover(reason: String, resumeRoute: Boolean = false) {
 		if (!active) return fail(reason)
 		rehearsal = rehearsal?.takeIf { it.performing && (replay?.cursor?.nextFrame ?: 0) == 0 && it.restarts < MAX_REHEARSAL_RESTARTS }?.also {
 			it.restarts++
 			it.performing = false
 			it.performRequested = true
 		}
-		if (!reuseCoarseState) {
-			journey?.cancel()
-			journey = null
-		}
 		launcher.reset()
-		launcher.resumeRoute = resumeRoute && reuseCoarseState
+		launcher.resumeRoute = resumeRoute
 		replay = null
 		alignment.reset()
 		stand()
@@ -433,6 +441,8 @@ class PathingSession internal constructor(
 
 	internal companion object {
 		const val MAX_RECOVERY_STREAK = 8
+		const val MAX_UNEXPLAINED_STREAK = 3
+		const val UNEXPLAINED_CLEAR_TICKS = 40
 
 		const val EVENT_DUMP_INTERVAL_MILLIS = 2_000L
 

@@ -30,6 +30,7 @@ import net.minecraft.util.math.MathHelper
 import net.minecraft.util.math.Vec3d
 import net.minecraft.util.shape.VoxelShapes
 import kotlin.math.abs
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -377,6 +378,55 @@ class MovementSimulatorTest {
         assertClose(expected.x, actual.x, "$message x")
         assertClose(expected.y, actual.y, "$message y")
         assertClose(expected.z, actual.z, "$message z")
+    }
+
+    private fun body(x: Double, z: Double, ticksFirst: Boolean) =
+        EntityBodies(arrayOf(EntityBody(x, z, Box(x - 0.45, FLOOR_Y, z - 0.45, x + 0.45, FLOOR_Y + 1.4, z + 0.45), ticksFirst)))
+
+    private class Crowded(private val bodies: EntityBodies) : SimulationEnvironment by FlatGroundEnvironment {
+        override val entityBodies: EntityBodies get() = bodies
+    }
+
+    @Test
+    fun `an overlapping entity that ticks after the player pushes with vanilla's impulse once the move is done`() {
+        val initial = groundedState()
+        val at = initial.position
+        val pushed = MovementSimulator(PROFILE, Crowded(body(at.x + 0.5, at.z, ticksFirst = false)), initial).tickMovement(MovementSimulationInput())
+        assertClose(at.x, pushed.position.x, "the push must not move the body in the tick it arrives")
+        assertClose(-(0.5 / sqrt(0.5)) * 0.05F, pushed.velocity.x, "impulse away from the entity")
+        assertClose(0.0, pushed.velocity.z, "no impulse across")
+    }
+
+    @Test
+    fun `an overlapping entity that ticks before the player pushes before the move`() {
+        val initial = groundedState()
+        val at = initial.position
+        val pushed = MovementSimulator(PROFILE, Crowded(body(at.x + 0.5, at.z, ticksFirst = true)), initial).tickMovement(MovementSimulationInput())
+        val impulse = -(0.5 / sqrt(0.5)) * 0.05F
+        assertClose(at.x + impulse, pushed.position.x, "the body moves by the impulse in the same tick")
+    }
+
+    @Test
+    fun `an entity beside the body leaves it alone`() {
+        val initial = groundedState()
+        val at = initial.position
+        val still = MovementSimulator(PROFILE, Crowded(body(at.x + 2.0, at.z, ticksFirst = false)), initial).tickMovement(MovementSimulationInput())
+        assertStateEquals(simulator(initial).tickMovement(MovementSimulationInput()), still, "no contact")
+    }
+
+    @Test
+    fun `a walk goes through a standing entity and only loses time`() {
+        val initial = groundedState()
+        val at = initial.position
+        val input = MovementSimulationInput(forward = 1.0, rotation = Rotation(0.0, 0.0))
+        fun reach(environment: SimulationEnvironment): Int {
+            val simulator = MovementSimulator(PROFILE, environment, initial)
+            for (tick in 1..200) if (simulator.tickMovement(input).position.z >= at.z + 4.0) return tick
+            return Int.MAX_VALUE
+        }
+        val free = reach(FlatGroundEnvironment)
+        val through = reach(Crowded(body(at.x, at.z + 2.0, ticksFirst = false)))
+        assertTrue(through in (free + 1)..(free + 10), "a mob in the way costs a few ticks, not the way: $free free, $through through")
     }
 
     private fun assertClose(expected: Double, actual: Double, message: String) {

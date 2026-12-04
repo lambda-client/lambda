@@ -66,7 +66,7 @@ internal class SessionHeartbeat {
 		append(" | adopted +").append(telemetry.adopted - adopted)
 		append(", rejected +").append(telemetry.rejectedImprovements - rejected)
 		append(", recoveries ").append(telemetry.recoveries).append(", pushes ").append(telemetry.pushes).append(", holds ").append(telemetry.holds)
-		append(", verified world changes ").append(walk.telemetry.verifiedChanges)
+		append(", verified world changes ").append(walk.telemetry.verifiedChanges).append(", absorbed ").append(walk.telemetry.absorbed)
 		adopted = telemetry.adopted
 		rejected = telemetry.rejectedImprovements
 		describeJob(walk.launcher.current?.job ?: walk.launcher.lastJob, now)

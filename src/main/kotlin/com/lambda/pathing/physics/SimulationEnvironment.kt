@@ -64,6 +64,8 @@ interface SimulationEnvironment {
 	fun containsFluid(box: Box): Boolean = false
 
 	fun lavaWithin(box: Box): Boolean = false
+
+	val entityBodies: EntityBodies get() = EntityBodies.NONE
 }
 
 internal inline fun <T> collisionCandidateRange(box: Box, within: (minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) -> T): T = within(

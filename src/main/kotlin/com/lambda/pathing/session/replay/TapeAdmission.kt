@@ -119,7 +119,7 @@ internal class TapeAdmission(private val walk: PathingSession) {
 	}
 
 	private fun SafeContext.staleBeforeExecution(deviation: ExecutionDeviation) = with(walk) {
-		recover("certified plan became stale before execution: $deviation", reuseCoarseState = deviation !is ExecutionDeviation.PhysicsProfile)
+		recover("certified plan became stale before execution: $deviation")
 	}
 
 	private fun keepRunning(rejected: PublishedPath, reason: String) {

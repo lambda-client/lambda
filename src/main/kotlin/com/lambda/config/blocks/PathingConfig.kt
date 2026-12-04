@@ -38,7 +38,6 @@ interface PathingConfig {
     val avoidCacti: Boolean
     val sneakOnMagma: Boolean
     val avoidLavaEdges: Boolean
-    val avoidMobs: Boolean
     val ignoreFallDamage: Boolean
     val fallDamageLimit: Double
 

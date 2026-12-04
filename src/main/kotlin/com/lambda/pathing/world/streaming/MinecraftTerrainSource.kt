@@ -17,6 +17,8 @@
 
 package com.lambda.pathing.world.streaming
 
+import com.lambda.pathing.physics.EntityBodies
+import com.lambda.pathing.physics.live.pushingEntities
 import com.lambda.pathing.core.PathingChunk
 import com.lambda.pathing.physics.Vanilla
 import com.lambda.pathing.world.block.BlockPhysicsTable
@@ -26,18 +28,15 @@ import com.lambda.pathing.world.snapshot.SectionDerivation
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongArrayList
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.minecraft.block.BlockState
 import net.minecraft.block.Blocks
 import net.minecraft.block.entity.BlockEntity
 import net.minecraft.client.MinecraftClient
 import net.minecraft.client.network.ClientPlayerEntity
 import net.minecraft.client.world.ClientWorld
-import net.minecraft.entity.Entity
 import net.minecraft.fluid.FluidState
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.ChunkSectionPos
-import net.minecraft.util.math.MathHelper
 import net.minecraft.world.BlockView
 import net.minecraft.world.chunk.ChunkSection
 import net.minecraft.world.chunk.ChunkStatus
@@ -47,15 +46,13 @@ import kotlin.math.abs
 internal class MinecraftTerrainSource(
 	private val world: ClientWorld,
 	private val player: ClientPlayerEntity,
-	private val avoidMobs: Boolean = false,
 	private val detachedCapacity: Int = DETACHED_CHUNKS,
 	private val searchDistance: Int = Int.MAX_VALUE,
 ) : TerrainSource {
 	private val chunkManager = world.chunkManager
 	private val bottomSection = world.bottomSectionCoord
 	private val view = LiveBlockView()
-	private val obstacles = EntityObstacles()
-	private val occupied = LongOpenHashSet()
+	private var bodies = EntityBodies.NONE
 
 	@Volatile
 	private var detached = Long2ObjectOpenHashMap<Array<ChunkSection>>()
@@ -178,32 +175,10 @@ internal class MinecraftTerrainSource(
 
 	override fun isOnClientThread(): Boolean = MinecraftClient.getInstance().isOnThread
 
-	override fun trackObstacles(): LongArray {
-		if (!avoidMobs) return obstacles.cells
-		occupied.clear()
-		val clearance = player.boundingBox.expand(PLAYER_CLEARANCE)
-		for (entity in world.getOtherEntities(player, player.boundingBox.expand(TRACKING_RADIUS), ::pushes)) {
-			val box = entity.boundingBox
-			for (x in MathHelper.floor(box.minX) until MathHelper.ceil(box.maxX)) {
-				for (y in MathHelper.floor(box.minY) until MathHelper.ceil(box.maxY)) {
-					for (z in MathHelper.floor(box.minZ) until MathHelper.ceil(box.maxZ)) {
-						if (clearance.intersects(x.toDouble(), y.toDouble(), z.toDouble(), x + 1.0, y + 1.0, z + 1.0)) continue
-						occupied.add(BlockPos.asLong(x, y, z))
-					}
-				}
-			}
-		}
-		obstacles.update(occupied)
-		return obstacles.cells
-	}
-
-	private fun pushes(entity: Entity): Boolean =
-		entity.isAlive && entity.isPushable && !entity.isTouchingWater && !entity.isSpectator && supported(entity) &&
-				!entity.isConnectedThroughVehicle(player)
-
-	private fun supported(entity: Entity): Boolean {
-		val below = BlockPos.ofFloored(entity.x, entity.y - SUPPORT_PROBE, entity.z)
-		return !world.getBlockState(below).getCollisionShape(world, below).isEmpty
+	override fun trackBodies(): EntityBodies {
+		val seen = pushingEntities(world, player)
+		if (!bodies.holds(seen)) bodies = if (seen.isEmpty()) EntityBodies.NONE else EntityBodies(seen)
+		return bodies
 	}
 
 	private inner class LiveBlockView : BlockView {
@@ -229,26 +204,7 @@ internal class MinecraftTerrainSource(
 	companion object {
 		const val DETACHED_CHUNKS = 1024
 		private const val PALETTE_SCAN_LIMIT = 256
-		private const val TRACKING_RADIUS = 24.0
-		private const val PLAYER_CLEARANCE = 0.3
-		private const val SUPPORT_PROBE = 0.2
 		private val VOID = ImmutableSnapshotSection.uniform(SnapshotBlockPhysics.AIR)
 	}
 }
 
-internal class EntityObstacles {
-	private val current = LongOpenHashSet()
-
-	@Volatile
-	var cells: LongArray = LongArray(0)
-		private set
-
-	operator fun contains(cell: Long): Boolean = current.contains(cell)
-
-	fun update(occupied: LongOpenHashSet) {
-		if (occupied == current) return
-		current.clear()
-		current.addAll(occupied)
-		cells = current.toLongArray()
-	}
-}

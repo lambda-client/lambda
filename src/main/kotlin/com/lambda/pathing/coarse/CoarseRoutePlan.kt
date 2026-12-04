@@ -20,7 +20,6 @@ package com.lambda.pathing.coarse
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.core.VoxelPos
 import com.lambda.pathing.movement.CoarseEdge
-import net.minecraft.util.math.BlockPos
 
 data class CoarseRoutePlan(
 	val snapshotRevision: Long,
@@ -38,21 +37,4 @@ data class CoarseRoutePlan(
 	}
 
 	val goal: Stance get() = nodes.last()
-
-	fun passes(cells: LongArray): Boolean {
-		for (index in nodes.indices) {
-			val from = nodes[index]
-			val to = nodes.getOrElse(index + 1) { from }
-			val xs = minOf(from.x, to.x) - BODY_REACH..maxOf(from.x, to.x) + BODY_REACH
-			val ys = minOf(from.y, to.y)..maxOf(from.y, to.y) + ARC_REACH
-			val zs = minOf(from.z, to.z) - BODY_REACH..maxOf(from.z, to.z) + BODY_REACH
-			if (cells.any { BlockPos.unpackLongX(it) in xs && BlockPos.unpackLongY(it) in ys && BlockPos.unpackLongZ(it) in zs }) return true
-		}
-		return false
-	}
-
-	private companion object {
-		const val BODY_REACH = 1
-		const val ARC_REACH = 2
-	}
 }

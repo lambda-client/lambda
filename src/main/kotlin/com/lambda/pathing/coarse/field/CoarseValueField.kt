@@ -52,23 +52,10 @@ class CoarseValueField(
 	private val replans = HashMap<ReplanKey, Replanned>()
 	private var replansRevision = labelRevision()
 
-	@Volatile
-	private var detours: Detours? = null
-	private val detourEdges = HashMap<Stance, List<CoarseEdge>>()
-
 	override fun invalidate() {
 		chains.clear()
 		options.clear()
 		replans.clear()
-		detourEdges.clear()
-	}
-
-	override fun obstruct(cells: LongArray) {
-		detours = Detours.of(cells, { minOf(labelAt(it, SpeedClass.MOVING), labelAt(it, SpeedClass.STOPPED)) }) { stance ->
-			detourEdges.getOrPut(stance) { edgesFrom(stance) }
-		}
-		chains.clear()
-		options.clear()
 	}
 
 	override fun lowerBound(stance: Stance): Double = moves.heuristic(stance, goal)
@@ -79,13 +66,12 @@ class CoarseValueField(
 	override fun guide(stance: Stance, speed: SpeedClass): Double = guideVia(stance) { labelAt(it, speed) }
 
 	private inline fun guideVia(stance: Stance, labelOf: (Stance) -> Double): Double {
-		val detours = detours
 		val direct = labelOf(stance)
-		if (direct.isFinite()) return if (detours == null) direct else direct + detours.penalty(stance)
+		if (direct.isFinite()) return direct
 		var best = Double.POSITIVE_INFINITY
 		for ((_, _, to, _, lowerBoundTicks) in edgesFrom(stance)) {
 			val neighbour = labelOf(to)
-			if (neighbour.isFinite()) best = minOf(best, lowerBoundTicks + neighbour + (detours?.penalty(to) ?: 0.0))
+			if (neighbour.isFinite()) best = minOf(best, lowerBoundTicks + neighbour)
 		}
 		return best
 	}
@@ -105,7 +91,6 @@ class CoarseValueField(
 		for (index in options.edges.indices) {
 			val edge = options.edges[index]
 			val to = edge.to
-			if (view.entityAt(to.x, to.y, to.z) || view.entityAt(to.x, to.y + 1, to.z)) continue
 			val cost = options.costs[index]
 			ranked += RankedStep(edge, cost, floor(cost / TIE_TICKS), alignment(stance, to, reference))
 		}

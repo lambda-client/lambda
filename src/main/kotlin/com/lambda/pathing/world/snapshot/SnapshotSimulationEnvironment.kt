@@ -18,6 +18,7 @@
 package com.lambda.pathing.world.snapshot
 
 import com.lambda.pathing.core.VoxelPos
+import com.lambda.pathing.physics.EntityBodies
 import com.lambda.pathing.physics.FallRule
 import com.lambda.pathing.physics.SimulationSnapshotOutOfBoundsException
 import com.lambda.pathing.physics.SnapshotSectionUnavailableException
@@ -35,7 +36,6 @@ import com.lambda.pathing.world.block.SnapshotBlockPhysics
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongArrayList
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.minecraft.util.function.BooleanBiFunction
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Box
@@ -52,7 +52,7 @@ class SnapshotSimulationEnvironment internal constructor(
 	defaultBlock: SnapshotBlockPhysics?,
 	private val onExactMiss: ((Long) -> Unit)? = null,
 	private val onRead: ((BlockPos) -> Unit)? = null,
-	private val entityRef: EntityCellsRef = EntityCellsRef(),
+	private val entityRef: EntityRef = EntityRef(),
 ) : SectionVoxelView(bounds, storeRef, defaultBlock), EditableEnvironment {
 	internal constructor(
 		bounds: SimulationSnapshotBounds,
@@ -60,13 +60,19 @@ class SnapshotSimulationEnvironment internal constructor(
 		defaultBlock: SnapshotBlockPhysics?,
 	) : this(bounds, StoreRef(SectionStore.of(sections)), defaultBlock)
 
-	internal class EntityCellsRef(@Volatile var cells: LongOpenHashSet = LongOpenHashSet())
-
-	internal fun entityCells(cells: LongArray) {
-		entityRef.cells = LongOpenHashSet(cells)
+	internal class EntityRef {
+		@Volatile
+		var bodies: EntityBodies = EntityBodies.NONE
 	}
 
-	override fun entityAt(x: Int, y: Int, z: Int): Boolean = entityRef.cells.contains(BlockPos.asLong(x, y, z))
+	fun entityBodies(bodies: EntityBodies) {
+		entityRef.bodies = bodies
+	}
+
+	override val entityBodies: EntityBodies get() = entityRef.bodies
+
+	internal fun withEntities(bodies: EntityBodies): SnapshotSimulationEnvironment =
+		SnapshotSimulationEnvironment(bounds, storeRef, defaultBlock, onExactMiss, onRead, EntityRef().also { it.bodies = bodies })
 
 	internal fun ignoringEntities(): SnapshotSimulationEnvironment =
 		SnapshotSimulationEnvironment(bounds, storeRef, defaultBlock, onExactMiss, onRead)
@@ -281,16 +287,13 @@ class SnapshotSimulationEnvironment internal constructor(
 	private fun rejectUnsupportedContact(start: Box, moved: Vec3d) {
 		val box = start.stretch(moved)
 		val pinned = store
-		val entities = entityRef.cells
-		if (onRead == null && clearOfUnsupported(box, pinned) && (entities.isEmpty() || clearOfEntities(box, entities))) return
+		if (onRead == null && clearOfUnsupported(box, pinned)) return
 		val sections = PinnedSections(pinned)
 		val end = start.offset(moved)
 		forEachCollisionCandidate(box) { pos ->
 			if (!box.intersectsUnitBlock(pos.x, pos.y, pos.z)) return@forEachCollisionCandidate
 			onRead?.invoke(pos)
-			val unsupported = exactBlock(pos, sections::at).unsupportedPhysics
-				?: ENTITY.takeIf { entities.contains(BlockPos.asLong(pos.x, pos.y, pos.z)) }
-				?: return@forEachCollisionCandidate
+			val unsupported = exactBlock(pos, sections::at).unsupportedPhysics ?: return@forEachCollisionCandidate
 			if (unsupported.kind == UnsupportedPhysicsKind.POWDER_SNOW && start.intersectsUnitBlock(pos.x, pos.y, pos.z) && !standsIn(start, pos) && !standsIn(end, pos)) {
 				return@forEachCollisionCandidate
 			}
@@ -323,16 +326,6 @@ class SnapshotSimulationEnvironment internal constructor(
 	private fun standsIn(box: Box, pos: BlockPos): Boolean =
 		MathHelper.floor((box.minX + box.maxX) * 0.5) == pos.x && MathHelper.floor(box.minY) == pos.y && MathHelper.floor((box.minZ + box.maxZ) * 0.5) == pos.z
 
-	private fun clearOfEntities(box: Box, entities: LongOpenHashSet): Boolean {
-		for (x in MathHelper.floor(box.minX)..MathHelper.floor(box.maxX)) {
-			for (y in MathHelper.floor(box.minY)..MathHelper.floor(box.maxY)) {
-				for (z in MathHelper.floor(box.minZ)..MathHelper.floor(box.maxZ)) {
-					if (entities.contains(BlockPos.asLong(x, y, z)) && box.intersectsUnitBlock(x, y, z)) return false
-				}
-			}
-		}
-		return true
-	}
 
 	private fun clearOfUnsupported(box: Box, pinned: SectionSource): Boolean = collisionCandidateRange(box) { minX, minY, minZ, maxX, maxY, maxZ ->
 		if (!bounds.contains(minX, minY, minZ) || !bounds.contains(maxX, maxY, maxZ)) return false
@@ -386,8 +379,6 @@ class SnapshotSimulationEnvironment internal constructor(
 	}
 
 	companion object {
-		private val ENTITY = UnsupportedPhysics(UnsupportedPhysicsKind.ENTITY, "entity")
-
 		private const val LAVA_ID = "minecraft:lava"
 
 		internal fun live(

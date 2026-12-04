@@ -65,7 +65,6 @@ interface WorldLink {
 
 	fun loadable(chunkX: Int, chunkZ: Int): Boolean
 
-	fun obstacles(): LongArray? = null
 }
 
 sealed interface WorldSyncResult {

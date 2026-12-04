@@ -84,6 +84,8 @@ object Vanilla {
 	const val MIN_JUMP_VELOCITY = 1.0E-5F
 	const val SPRINT_JUMP_BOOST = 0.2
 	const val JUMP_COOLDOWN_TICKS = 10
+	const val PUSH_SPEED = 0.05F.toDouble()
+	const val PUSH_MIN_DISTANCE = 0.01F.toDouble()
 
 	const val MIN_PLAYER_HORIZONTAL_SPEED_SQUARED = 9.0E-6
 	const val MIN_VERTICAL_SPEED = 0.003

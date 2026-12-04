@@ -31,7 +31,6 @@ import kotlin.math.floor
 interface CoarseVoxelView {
 	fun voxel(x: Int, y: Int, z: Int): CoarseVoxel
 
-	fun entityAt(x: Int, y: Int, z: Int): Boolean = false
 
 	fun collisionShape(x: Int, y: Int, z: Int): VoxelShape? = null
 

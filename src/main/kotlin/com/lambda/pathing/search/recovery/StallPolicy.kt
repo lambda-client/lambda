@@ -120,7 +120,7 @@ internal class StallPolicy(
 	}
 
 	private fun widen(): Boolean {
-		if (incumbent.best != null || !escalation.widen(detouring = !tree.routeObstructed(world))) return false
+		if (incumbent.best != null || !escalation.widen(detouring = true)) return false
 		recovery.rearm()
 		return true
 	}

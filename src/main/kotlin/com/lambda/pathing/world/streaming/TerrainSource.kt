@@ -17,6 +17,7 @@
 
 package com.lambda.pathing.world.streaming
 
+import com.lambda.pathing.physics.EntityBodies
 import com.lambda.pathing.world.block.BlockPhysicsTable
 import com.lambda.pathing.world.block.SnapshotBlockPhysics
 import com.lambda.pathing.world.snapshot.ImmutableSnapshotSection
@@ -47,7 +48,7 @@ internal interface TerrainSource {
 
 	fun isOnClientThread(): Boolean
 
-	fun trackObstacles(): LongArray = NO_CELLS
+	fun trackBodies(): EntityBodies = EntityBodies.NONE
 
 	fun admits(chunkX: Int, chunkZ: Int): Boolean = true
 

@@ -114,6 +114,12 @@ internal class WalkTelemetry {
 
 	fun countVerifiedChange() = update { verifiedChanges++ }
 
+	@Volatile
+	var absorbed: Int = 0
+		private set
+
+	fun countAbsorbed() = update { absorbed++ }
+
 	fun countRepair() = update { repairs++ }
 
 	fun countRecovery() = update { recoveries++ }
