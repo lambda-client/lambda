@@ -79,7 +79,6 @@ internal class SceneHost(
 
 	val input = SceneInput(scene)
 
-	private var skia: DirectContext? = null
 	private var target: SkiaTarget? = null
 	private var underlayTarget: SkiaTarget? = null
 
@@ -111,7 +110,7 @@ internal class SceneHost(
 			else underlayTarget?.takeIf { it !in outgrown } ?: SkiaTarget(size)
 		this.underlayTarget = underlayTarget
 		GlState.borrow {
-			val skia = skia ?: DirectContext.makeGL().also { skia = it }
+			val skia = SkiaContext.get()
 			outgrown.forEach { it.detach() }
 			val surface = target.attach(skia)
 			val underlaySurface = underlayTarget?.attach(skia)
@@ -146,12 +145,20 @@ internal class SceneHost(
 		val freed = listOfNotNull(target, underlayTarget)
 		target = null
 		underlayTarget = null
-		GlState.borrow {
-			freed.forEach { it.detach() }
-			skia?.close()
-		}
-		skia = null
+		GlState.borrow { freed.forEach { it.detach() } }
 		freed.forEach { it.close() }
+	}
+}
+
+internal object SkiaContext {
+	private var context: DirectContext? = null
+
+	fun get() = context ?: DirectContext.makeGL().also { context = it }
+
+	fun close() {
+		val closed = context ?: return
+		context = null
+		GlState.borrow { closed.close() }
 	}
 }
 

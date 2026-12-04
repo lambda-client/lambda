@@ -28,6 +28,7 @@ import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.gui.GuiConfig
 import com.lambda.gui.Notifications
 import com.lambda.gui.core.RenderThread
+import com.lambda.gui.render.ComposeLayer
 import com.lambda.gui.theme.NotificationLimit
 import java.awt.Color
 
@@ -38,8 +39,8 @@ object NotificationHandler : Loadable {
 	val notifications: List<Notification> get() = kept
 
 	init {
-		listenUnsafe<ComposeEvent.Hud.Post> { event ->
-			if (kept.isNotEmpty()) event.content { Notifications() }
+		listenUnsafe<ComposeEvent> { event ->
+			if (event.layer == ComposeLayer.HUD_ABOVE && kept.isNotEmpty()) event.content { Notifications() }
 		}
 	}
 

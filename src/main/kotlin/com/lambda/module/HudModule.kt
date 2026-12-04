@@ -68,6 +68,8 @@ abstract class HudModule(
 	val anchor by enumSetting("Anchor", HudAnchor.TopLeft, "The corner or side of this element that stays exactly where it is on the screen. When the element grows or shrinks it does so away from that point. Changing it does not move the element")
 		.onValueChangeUnsafe { from, to -> reanchor(from, to) }
 
+	open val clipsContent get() = true
+
 	var shownSize = IntSize.Zero
 	var shownScreen = IntSize.Zero
 

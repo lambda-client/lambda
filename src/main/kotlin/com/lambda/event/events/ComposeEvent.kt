@@ -19,22 +19,13 @@ package com.lambda.event.events
 
 import androidx.compose.runtime.Composable
 import com.lambda.event.Event
+import com.lambda.gui.render.ComposeLayer
 
-sealed class ComposeEvent : Event {
+class ComposeEvent(val layer: ComposeLayer) : Event {
 	private val added = mutableListOf<@Composable () -> Unit>()
 	val contents: List<@Composable () -> Unit> get() = added
 
 	fun content(content: @Composable () -> Unit) {
 		added += content
-	}
-
-	sealed class Hud : ComposeEvent() {
-		class Pre : Hud()
-		class Post : Hud()
-	}
-
-	sealed class Gui : ComposeEvent() {
-		class Pre : Gui()
-		class Post : Gui()
 	}
 }

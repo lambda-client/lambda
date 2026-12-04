@@ -25,48 +25,32 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.skiaCanvas
 import com.lambda.Lambda.mc
-import com.mojang.blaze3d.systems.RenderSystem
-import net.minecraft.client.gl.Framebuffer
-import net.minecraft.client.gl.GlBackend
-import net.minecraft.client.gl.SimpleFramebuffer
 import net.minecraft.client.gui.DrawContext
 import net.minecraft.client.gui.render.GuiRenderer
 import net.minecraft.client.gui.render.state.GuiRenderState
-import net.minecraft.client.render.fog.FogRenderer
-import net.minecraft.client.texture.GlTexture
 import net.minecraft.item.ItemStack
-import org.jetbrains.skia.BackendRenderTarget
-import org.jetbrains.skia.ColorSpace
-import org.jetbrains.skia.ContentChangeMode
 import org.jetbrains.skia.DirectContext
-import org.jetbrains.skia.FramebufferFormat
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.SamplingMode
-import org.jetbrains.skia.Surface
-import org.jetbrains.skia.SurfaceColorFormat
-import org.jetbrains.skia.SurfaceOrigin
 import kotlin.math.ceil
 
 object ItemAtlas {
 	class Slot {
 		var stack: ItemStack = ItemStack.EMPTY
-
 		var size = 0
+		var damageBar = true
 
 		internal var rendered: ItemStack = ItemStack.EMPTY
+		internal var renderedDamageBar = true
+		internal var renderedIndex = -1
 	}
 
-	@JvmStatic
-	var target: Framebuffer? = null
-		private set
-
-	@JvmStatic
 	var scale = 1
 		private set
 
 	private val slots = ArrayList<Slot>()
-	private var strip: Strip? = null
+	private var strip: GameFramebuffer? = null
 	private var pendingImport = false
 	private var rearranged = false
 
@@ -99,7 +83,7 @@ object ItemAtlas {
 
 	fun DrawScope.drawItem(slot: Slot) {
 		val strip = image ?: return
-		val index = slots.indexOf(slot)
+		val index = slot.renderedIndex
 		val cell = CELL * scale
 		if (index < 0 || slot.rendered.isEmpty || (index + 1) * cell > strip.width) return
 		drawIntoCanvas { canvas ->
@@ -127,7 +111,7 @@ object ItemAtlas {
 
 		slots.forEachIndexed { index, slot ->
 			context.drawItem(slot.stack, index * CELL, 0)
-			context.drawStackOverlay(mc.textRenderer, slot.stack, index * CELL, 0)
+			if (slot.damageBar || !slot.stack.isDamaged) context.drawStackOverlay(mc.textRenderer, slot.stack, index * CELL, 0)
 		}
 		val models = ArrayList<Any>()
 		var moving =
@@ -140,7 +124,7 @@ object ItemAtlas {
 		}
 		val changed =
 			rearranged || scale != this.scale || models != renderedModels ||
-					slots.any { !ItemStack.areEqual(it.stack, it.rendered) }
+					slots.any { !ItemStack.areEqual(it.stack, it.rendered) || it.damageBar != it.renderedDamageBar }
 		val now = System.nanoTime()
 		if (!changed && !(moving && now - renderedAt >= ANIMATION_INTERVAL)) {
 			state.clear()
@@ -153,13 +137,17 @@ object ItemAtlas {
 		val strip = strip?.takeIf { it.width == width && it.height == height }
 			?: run {
 				strip?.close()
-				Strip(width, height).also { strip = it }
+				GameFramebuffer("Lambda GUI items", width, height).also { strip = it }
 			}
 		this.scale = scale
 		rearranged = false
 		renderedModels = models
-		slots.forEach { it.rendered = it.stack.copy() }
-		draw(strip.framebuffer)
+		slots.forEachIndexed { index, slot ->
+			slot.rendered = slot.stack.copy()
+			slot.renderedDamageBar = slot.damageBar
+			slot.renderedIndex = index
+		}
+		GameTarget.draw(renderer, strip.framebuffer, scale)
 		pendingImport = true
 		return true
 	}
@@ -173,74 +161,12 @@ object ItemAtlas {
 		pendingImport = false
 		renderedModels = emptyList()
 	}
-
 	fun import(skia: DirectContext) {
 		if (!pendingImport) return
 		pendingImport = false
 		val previous = image
 		image = strip?.snapshot(skia)
 		previous?.close()
-	}
-
-	private fun draw(framebuffer: Framebuffer) {
-		RenderSystem.getDevice().createCommandEncoder()
-			.clearColorAndDepthTextures(
-				framebuffer.colorAttachment,
-				0,
-				framebuffer.depthAttachment,
-				1.0
-			)
-
-		val projection = RenderSystem.getProjectionMatrixBuffer()
-		val projectionType = RenderSystem.getProjectionType()
-		target = framebuffer
-		try {
-			renderer.incrementFrame()
-			renderer.render(mc.gameRenderer.fogRenderer.getFogBuffer(FogRenderer.FogType.NONE))
-		} finally {
-			target = null
-			if (projection != null) RenderSystem.setProjectionMatrix(projection, projectionType)
-		}
-	}
-
-	private class Strip(val width: Int, val height: Int) : AutoCloseable {
-		val framebuffer = SimpleFramebuffer("Lambda GUI items", width, height, true)
-
-		private val glFramebuffer =
-			(framebuffer.colorAttachment as GlTexture)
-				.getOrCreateFramebuffer((RenderSystem.getDevice() as GlBackend).bufferManager, null)
-		private var renderTarget: BackendRenderTarget? = null
-		private var surface: Surface? = null
-
-		fun snapshot(skia: DirectContext): Image? {
-			val surface = surface
-				?: run {
-					val renderTarget =
-						BackendRenderTarget.makeGL(
-							width,
-							height,
-							0,
-							0,
-							glFramebuffer,
-							FramebufferFormat.GR_GL_RGBA8
-						).also { renderTarget = it }
-					Surface.makeFromBackendRenderTarget(
-						skia,
-						renderTarget,
-						SurfaceOrigin.BOTTOM_LEFT,
-						SurfaceColorFormat.RGBA_8888,
-						ColorSpace.sRGB
-					).also { surface = it }
-				} ?: return null
-			surface.notifyContentWillChange(ContentChangeMode.DISCARD)
-			return surface.makeImageSnapshot()
-		}
-
-		override fun close() {
-			surface?.close()
-			renderTarget?.close()
-			framebuffer.delete()
-		}
 	}
 
 	private const val ANIMATION_INTERVAL = 1_000_000_000L / 75

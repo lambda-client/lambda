@@ -24,6 +24,7 @@ import com.lambda.graphics.outline.OutlineHandler
 import com.lambda.graphics.outline.OutlineIdBuffer
 import com.lambda.graphics.outline.OutlineRenderer
 import com.lambda.graphics.outline.VertexCapture
+import com.lambda.gui.render.ComposeLayer
 import org.joml.Matrix4f
 
 object RenderMain {
@@ -57,5 +58,7 @@ object RenderMain {
         OutlineRenderer.renderAllIDPasses()
         
         RenderEvent.RenderScreen.post()
+
+		ComposeLayer.WORLD.render()
     }
 }

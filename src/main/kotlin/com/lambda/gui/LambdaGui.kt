@@ -42,12 +42,10 @@ import com.lambda.config.ClientConfig
 import com.lambda.config.settings.complex.KeybindSetting
 import com.lambda.core.Loadable
 import com.lambda.event.events.ClientEvent
-import com.lambda.event.events.ComposeEvent
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.gui.clickgui.ClickGui
 import com.lambda.gui.component.KeyboardFocus
 import com.lambda.gui.component.TextFocus
-import com.lambda.gui.core.ComposeSlot
 import com.lambda.gui.core.GameClipboard
 import com.lambda.gui.core.LocalObservations
 import com.lambda.gui.core.LocalPresence
@@ -55,13 +53,15 @@ import com.lambda.gui.core.LocalShown
 import com.lambda.gui.core.Observations
 import com.lambda.gui.core.SceneHost
 import com.lambda.gui.core.SceneInput
+import com.lambda.gui.core.SkiaContext
 import com.lambda.gui.core.observe
 import com.lambda.gui.hud.Hud
 import com.lambda.gui.hud.HudConfig
 import com.lambda.gui.hud.HudEditor
 import com.lambda.gui.hud.HudLayer
+import com.lambda.gui.render.ComposeLayer
+import com.lambda.gui.render.GameTarget
 import com.lambda.gui.render.GuiCompositor
-import com.lambda.gui.render.ItemAtlas
 import com.lambda.gui.settings.PickerWarmUp
 import com.lambda.gui.settings.SettingsList
 import com.lambda.gui.theme.GuiInterrupt
@@ -98,10 +98,10 @@ object LambdaGui : Loadable {
 	private var failedAt = 0L
 	private var broken = false
 
-	private val beneathHud = ComposeSlot { ComposeEvent.Hud.Pre() }
-	private val aboveHud = ComposeSlot { ComposeEvent.Hud.Post() }
-	private val beneathGui = ComposeSlot { ComposeEvent.Gui.Pre() }
-	private val aboveGui = ComposeSlot { ComposeEvent.Gui.Post() }
+	private val beneathHud = ComposeLayer.HUD_BENEATH.slot
+	private val aboveHud = ComposeLayer.HUD_ABOVE.slot
+	private val beneathGui = ComposeLayer.GUI_BENEATH.slot
+	private val aboveGui = ComposeLayer.GUI_ABOVE.slot
 	private var underlay: GraphicsLayer? = null
 	private var layered by mutableStateOf(false)
 
@@ -216,11 +216,13 @@ object LambdaGui : Loadable {
 		host?.platform?.cursor = null
 	}
 
+	internal fun density(size: IntSize) = size.height / REFERENCE_HEIGHT * GuiConfig.scale
+
 	fun render() {
 		if (broken) return
 		val size = IntSize(mc.window.framebufferWidth, mc.window.framebufferHeight)
 		if (size.width <= 0 || size.height <= 0) return
-		val density = size.height / REFERENCE_HEIGHT * GuiConfig.scale
+		val density = density(size)
 
 		if (!warmedUp) {
 			warmedUp = true
@@ -232,7 +234,10 @@ object LambdaGui : Loadable {
 		beneathGui.collect(showsGui)
 		aboveGui.collect(showsGui)
 		val showsHud = !beneathHud.isEmpty || !aboveHud.isEmpty || (showsHudLayer && Hud.shown.isNotEmpty())
-		if (!showsGui && !showsHud && settled) return
+		if (!showsGui && !showsHud && settled) {
+			runCatching { renderItems() }.onFailure(::fail)
+			return
+		}
 		layered = showsGui && showsHud
 
 		try {
@@ -243,9 +248,9 @@ object LambdaGui : Loadable {
 			Look.refresh()
 			if (screen == Screen.ClickGui) clickGuiObservations.refresh()
 			val sceneChanged = host.advance(size, density)
-			val itemsChanged = ItemAtlas.render()
+			val itemsChanged = renderItems()
 			val redraw = sceneChanged || itemsChanged
-			if (redraw) host.draw(underlay.takeIf { layered }, ItemAtlas::import)
+			if (redraw) host.draw(underlay.takeIf { layered }, GameTarget::import)
 
 			if (layered) host.underlayTexture?.let(GuiCompositor::blit)
 			GuiCompositor.composite(
@@ -261,6 +266,11 @@ object LambdaGui : Loadable {
 		}
 	}
 
+	private fun renderItems() =
+		GameTarget.render().also { changed ->
+			if (changed) ComposeLayer.invalidateItems()
+		}
+
 	private fun fail(error: Throwable) {
 		val now = System.nanoTime()
 		if (now - failedAt > FAILURE_WINDOW_NANOS) failures = 0
@@ -275,10 +285,12 @@ object LambdaGui : Loadable {
 		val failed = host
 		host = null
 		underlay = null
-		ItemAtlas.release()
+		GameTarget.release()
+		ComposeLayer.releaseAll()
 		runCatching { failed?.closeAndFree() }.onFailure {
 			LOG.warn("Could not free the failed interface", it)
 		}
+		runCatching { SkiaContext.close() }
 		observations.active.clear()
 		clickGuiObservations.active.clear()
 		if (screen != null) GuiScreen.close()
@@ -294,8 +306,8 @@ object LambdaGui : Loadable {
 			val host = createHost()
 			warmingUp = true
 			host.advance(size, density)
-			ItemAtlas.render()
-			host.draw(beforeScene = ItemAtlas::import)
+			GameTarget.render()
+			host.draw(beforeScene = GameTarget::import)
 			warmingUp = false
 			host.advance(size, density)
 			LOG.info("Prepared the GUI in ${(System.nanoTime() - start) / 1_000_000} ms")
@@ -304,8 +316,10 @@ object LambdaGui : Loadable {
 			warmingUp = false
 			val failed = host
 			host = null
-			ItemAtlas.release()
+			GameTarget.release()
+			ComposeLayer.releaseAll()
 			runCatching { failed?.closeAndFree() }
+			runCatching { SkiaContext.close() }
 		}
 	}
 
