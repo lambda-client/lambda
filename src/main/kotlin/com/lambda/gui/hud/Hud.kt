@@ -84,7 +84,8 @@ internal object Hud {
 		get() {
 			val screen = mc.currentScreen
 			val covered = screen != null && screen !is GuiScreen && !(HudConfig.showInScreens && screen.isVanilla)
-			return if (!HudConfig.enabled || mc.world == null || mc.options.hudHidden || covered) emptyList()
+			val hidden = mc.options.hudHidden || mc.debugHudEntryList.isF3Enabled
+			return if (!HudConfig.enabled || mc.world == null || hidden || covered) emptyList()
 			else enabled
 		}
 }
