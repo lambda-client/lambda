@@ -23,7 +23,6 @@ import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.graphics.mc.ItemLighting
 import com.lambda.graphics.mc.ItemOverlay
 import com.lambda.graphics.mc.LineDashStyle.Companion.marchingAnts
-import com.lambda.graphics.mc.LineDashStyle.Companion.screenMarchingAnts
 import com.lambda.graphics.mc.RenderBuilder.SDFGlow
 import com.lambda.graphics.mc.RenderBuilder.SDFOutline
 import com.lambda.graphics.mc.RenderBuilder.SDFShadow
@@ -82,49 +81,6 @@ object ChunkedRendererTest : Module(
 						glow = SDFGlow(),
 						shadow = SDFShadow()
 					)
-				)
-
-				screenRectGradient(
-					0.02f, 0.1f, 0.15f, 0.05f,
-					Color.RED, Color.BLUE, Color.GREEN, Color.YELLOW
-				)
-
-				screenRect(0.02f, 0.17f, 0.1f, 0.03f, Color(50, 50, 200, 180))
-
-				screenLine(0.02f, 0.22f, 0.17f, 0.25f, Color.CYAN, 0.003f, dashStyle = screenMarchingAnts())
-
-				screenLineGradient(0.02f, 0.27f, Color.MAGENTA, 0.17f, 0.27f, Color.ORANGE, 0.004f)
-
-				screenText(
-					"Screen Space Text!",
-					0.02f,
-					0.30f,
-					size = 0.025f,
-					style = SDFStyle(
-						color = Color.WHITE,
-						outline = SDFOutline(),
-						shadow = SDFShadow()
-					)
-				)
-
-				screenText(
-					"Centered Screen Text",
-					0.5f,
-					0.05f,
-					size = 0.03f,
-					style = SDFStyle(
-						color = Color.YELLOW,
-						glow = SDFGlow(Color(255, 200, 0, 150)),
-						shadow = SDFShadow()
-					),
-					centered = true
-				)
-
-				screenImage(
-					texture = Identifier.ofVanilla("textures/item/netherite_sword.png"),
-					x = 0.08f, y = 0.48f,
-					width = 0.1f, height = 0.1f * mc.window.width / mc.window.height.toFloat(),
-					hasOverlay = true
 				)
 
 				val worldImagePos = startPos.offset(Direction.NORTH, 3.0).add(0.0, 1.5, 0.0)
@@ -195,49 +151,6 @@ object TickedRendererTest : Module(
 					)
 				)
 
-				screenRectGradient(
-					0.02f, 0.1f, 0.15f, 0.05f,
-					Color.RED, Color.BLUE, Color.GREEN, Color.YELLOW
-				)
-
-				screenRect(0.02f, 0.17f, 0.1f, 0.03f, Color(50, 50, 200, 180))
-
-				screenLine(0.02f, 0.22f, 0.17f, 0.25f, Color.CYAN, 0.003f, dashStyle = screenMarchingAnts())
-
-				screenLineGradient(0.02f, 0.27f, Color.MAGENTA, 0.17f, 0.27f, Color.ORANGE, 0.004f)
-
-				screenText(
-					"Screen Space Text!",
-					0.02f,
-					0.30f,
-					size = 0.025f,
-					style = SDFStyle(
-						color = Color.WHITE,
-						outline = SDFOutline(),
-						shadow = SDFShadow()
-					)
-				)
-
-				screenText(
-					"Centered Screen Text",
-					0.5f,
-					0.05f,
-					size = 0.03f,
-					style = SDFStyle(
-						color = Color.YELLOW,
-						glow = SDFGlow(Color(255, 200, 0, 150)),
-						shadow = SDFShadow()
-					),
-					centered = true
-				)
-
-				screenImage(
-					texture = Identifier.ofVanilla("textures/item/netherite_sword.png"),
-					x = 0.08f, y = 0.48f,
-					width = 0.1f, height = 0.1f * mc.window.width / mc.window.height.toFloat(),
-					hasOverlay = true
-				)
-
 				val worldImagePos = startPos.offset(Direction.NORTH, 3.0).add(0.0, 1.5, 0.0)
 				worldImage(
 					texture = Identifier.ofVanilla("textures/item/diamond.png"),
@@ -302,49 +215,6 @@ object ImmediateRendererTest : Module(
 					)
 				)
 
-				screenRectGradient(
-					0.02f, 0.1f, 0.15f, 0.05f,
-					Color.RED, Color.BLUE, Color.GREEN, Color.YELLOW
-				)
-
-				screenRect(0.02f, 0.17f, 0.1f, 0.03f, Color(50, 50, 200, 180))
-
-				screenLine(0.02f, 0.22f, 0.17f, 0.25f, Color.CYAN, 0.003f, dashStyle = screenMarchingAnts())
-
-				screenLineGradient(0.02f, 0.27f, Color.MAGENTA, 0.17f, 0.27f, Color.ORANGE, 0.004f)
-
-				screenText(
-					"Screen Space Text!",
-					0.02f,
-					0.30f,
-					size = 0.025f,  // 2.5% of screen
-					style = SDFStyle(
-						color = Color.WHITE,
-						outline = SDFOutline(),
-						shadow = SDFShadow()
-					)
-				)
-
-				screenText(
-					"Centered Screen Text",
-					0.5f,
-					0.05f,
-					size = 0.03f,
-					style = SDFStyle(
-						color = Color.YELLOW,
-						glow = SDFGlow(Color(255, 200, 0, 150)),
-						shadow = SDFShadow()
-					),
-					centered = true
-				)
-
-				screenImage(
-					texture = Identifier.ofVanilla("textures/item/netherite_sword.png"),
-					x = 0.08f, y = 0.48f,
-					width = 0.1f, height = 0.1f * mc.window.width / mc.window.height.toFloat(),
-					hasOverlay = true              // With glint
-				)
-
 				val worldImagePos = startPos.offset(Direction.NORTH, 3.0).add(0.0, 1.5, 0.0)
 				worldImage(
 					texture = Identifier.ofVanilla("textures/item/diamond.png"),
@@ -393,12 +263,6 @@ object ImmediateRendererTest : Module(
 					overlay = ItemOverlay.ENCHANT_GLINT,
 				)
 
-				screenGuiItem(
-					stack = ItemStack(Items.DIAMOND_PICKAXE),
-					x = 0.5f, y = 0.4f,
-					size = 0.08f,
-				)
-
 				val lightTime = (System.currentTimeMillis() % 4000L / 4000f) * 360f
 
 				worldGuiItem(
@@ -413,14 +277,6 @@ object ImmediateRendererTest : Module(
 					stack = ItemStack(Items.GOLDEN_APPLE),
 					pos = startPos.offset(Direction.NORTH, 3.0).offset(Direction.EAST, 1.0),
 					scale = 0.5f,
-				)
-
-				screenGuiItem(
-					stack = ItemStack(Items.GRASS_BLOCK),
-					x = 0.6f, y = 0.4f,
-					size = 0.08f,
-					rotation = Vec3d(0.0, 0.0, lightTime.toDouble()), // Spinning on screen
-					lighting = ItemLighting.NONE
 				)
 
 				withOutline(OutlineStyle(Color.CYAN)) {

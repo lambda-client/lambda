@@ -57,8 +57,6 @@ object RenderMain {
 
         OutlineRenderer.renderAllIDPasses()
         
-        RenderEvent.RenderScreen.post()
-
 		ComposeLayer.WORLD.render()
     }
 }

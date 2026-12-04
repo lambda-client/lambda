@@ -73,10 +73,6 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 	var fontAtlas: SDFFontAtlas? = null
 		private set
 
-	private var currentLayer = -800f
-
-	private val layerIncrement = 1f
-
 	private val DEFAULT_LIGHT_DIR = Vector3f(0.2f, 1.0f, -0.7f).normalize()
 	private val DEFAULT_LIGHT_1_DIR = Vector3f(-0.2f, 1.0f, 0.7f).normalize()
 
@@ -86,12 +82,6 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 			Math.toRadians(rot.x).toFloat(),
 			Math.toRadians(rot.z).toFloat()
 		)
-	}
-
-	private fun nextLayer(): Float {
-		val layer = currentLayer
-		currentLayer += layerIncrement
-		return layer
 	}
 
 	private var activeOutlineId: Int? = null
@@ -363,140 +353,6 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 			anchorX, anchorY, anchorZ, size, rotationMatrix, style, font, activeOutlineId)
 	}
 
-	private val screenWidth get() = mc.window?.scaledWidth?.toFloat() ?: 1920f
-	private val screenHeight get() = mc.window?.scaledHeight?.toFloat() ?: 1080f
-
-	private fun toPixelX(normalizedX: Float): Float = normalizedX * screenWidth
-
-	private fun toPixelY(normalizedY: Float): Float = normalizedY * screenHeight
-
-	private fun toPixelSize(normalizedSize: Float): Float =
-		normalizedSize * screenHeight
-
-	fun screenQuadGradient(
-		x1: Float, y1: Float, c1: Color,
-		x2: Float, y2: Float, c2: Color,
-		x3: Float, y3: Float, c3: Color,
-		x4: Float, y4: Float, c4: Color
-	) {
-		val layer = nextLayer()
-		collector.addScreenFaceVertex(toPixelX(x1), toPixelY(y1), c1, layer)
-		collector.addScreenFaceVertex(toPixelX(x2), toPixelY(y2), c2, layer)
-		collector.addScreenFaceVertex(toPixelX(x3), toPixelY(y3), c3, layer)
-		collector.addScreenFaceVertex(toPixelX(x4), toPixelY(y4), c4, layer)
-	}
-
-	fun screenQuad(
-		x1: Float, y1: Float,
-		x2: Float, y2: Float,
-		x3: Float, y3: Float,
-		x4: Float, y4: Float,
-		color: Color
-	) = screenQuadGradient(x1, y1, color, x2, y2, color, x3, y3, color, x4, y4, color)
-
-	fun screenRect(x: Float, y: Float, width: Float, height: Float, color: Color) {
-		val x2 = x + width
-		val y2 = y + height
-		screenQuad(x, y, x2, y, x2, y2, x, y2, color)
-	}
-
-	fun screenRectGradient(
-		x: Float, y: Float, width: Float, height: Float,
-		topLeft: Color, topRight: Color, bottomRight: Color, bottomLeft: Color
-	) {
-		val x2 = x + width
-		val y2 = y + height
-		screenQuadGradient(x, y, topLeft, x2, y, topRight, x2, y2, bottomRight, x, y2, bottomLeft)
-	}
-
-	fun screenLineGradient(
-		x1: Float, y1: Float, startColor: Color,
-		x2: Float, y2: Float, endColor: Color,
-		width: Float,
-		dashStyle: LineDashStyle? = null
-	) {
-		val px1 = toPixelX(x1)
-		val py1 = toPixelY(y1)
-		val px2 = toPixelX(x2)
-		val py2 = toPixelY(y2)
-		val pixelWidth = toPixelSize(width)
-
-		val dx = px2 - px1
-		val dy = py2 - py1
-
-		val pixelDashStyle = dashStyle?.let {
-			LineDashStyle(
-				dashLength = toPixelSize(it.dashLength),
-				gapLength = toPixelSize(it.gapLength),
-				offset = it.offset,
-				animated = it.animated,
-				animationSpeed = it.animationSpeed
-			)
-		}
-
-		val layer = nextLayer()
-
-		collector.addScreenEdgeVertex(px1, py1, startColor, dx, dy, pixelWidth, pixelDashStyle, layer)
-		collector.addScreenEdgeVertex(px1, py1, startColor, dx, dy, pixelWidth, pixelDashStyle, layer)
-		collector.addScreenEdgeVertex(px2, py2, endColor, dx, dy, pixelWidth, pixelDashStyle, layer)
-		collector.addScreenEdgeVertex(px2, py2, endColor, dx, dy, pixelWidth, pixelDashStyle, layer)
-	}
-
-	fun screenLine(
-		x1: Float, y1: Float,
-		x2: Float, y2: Float,
-		color: Color,
-		width: Float,
-		dashStyle: LineDashStyle? = null
-	) = screenLineGradient(x1, y1, color, x2, y2, color, width, dashStyle)
-
-	fun screenImage(
-		image: LambdaImageAtlas.ImageEntry,
-		x: Float, y: Float,
-		width: Float, height: Float,
-		tint: Color = Color.WHITE,
-		hasOverlay: Boolean = false,
-		pixelPerfect: Boolean = false
-	) {
-		val layer = nextLayer()
-		val x0 = toPixelX(x)
-		val y0 = toPixelY(y)
-		val x1 = toPixelX(x + width)
-		val y1 = toPixelY(y + height)
-
-		val overlayFlag = if (hasOverlay) 1f else 0f
-		val u0 = image.u0
-		val v0 = image.v0
-		val u1 = image.u1
-		val v1 = image.v1
-
-		val glintTime = if (hasOverlay) {
-			(net.minecraft.util.Util.getMeasuringTimeMs() / 1000.0f) % 1000f
-		} else 0f
-
-		val aspectRatio = if (hasOverlay && height != 0f) width / height else 1f
-
-		val vertices = listOf(
-			RegionVertexCollector.ScreenImageVertex(
-				x0, y0, u0, v1, tint.red, tint.green, tint.blue, tint.alpha,
-				glintTime, aspectRatio, overlayFlag, 0f, layer
-			),
-			RegionVertexCollector.ScreenImageVertex(
-				x1, y0, u1, v1, tint.red, tint.green, tint.blue, tint.alpha,
-				glintTime, aspectRatio, overlayFlag, 0f, layer
-			),
-			RegionVertexCollector.ScreenImageVertex(
-				x1, y1, u1, v0, tint.red, tint.green, tint.blue, tint.alpha,
-				glintTime, aspectRatio, overlayFlag, 0f, layer
-			),
-			RegionVertexCollector.ScreenImageVertex(
-				x0, y1, u0, v0, tint.red, tint.green, tint.blue, tint.alpha,
-				glintTime, aspectRatio, overlayFlag, 0f, layer
-			)
-		)
-		collector.addScreenImageVertices(image.textureView, vertices, pixelPerfect)
-	}
-
 	fun model(
 		model: BlockModelPart,
 		pos: Vec3d,
@@ -636,30 +492,7 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		mc.itemModelManager.updateForNonLivingEntity(renderState, stack, ItemDisplayContext.GUI, mc.player ?: return)
 
 		val rot = rotation?.let { eulerToQuaternion(it) }
-		renderItemState(renderState, pos, scale, rot, centered, isScreen = false, flat = flat, lighting = lighting, overlay = overlay)
-	}
-
-	fun screenGuiItem(
-		stack: ItemStack,
-		x: Float, y: Float,
-		size: Float = 0.05f,
-		rotation: Vec3d? = null,
-		centered: Boolean = true,
-		lighting: ItemLighting = ItemLighting.VANILLA,
-		overlay: ItemOverlay? = null
-	) {
-		if (stack.isEmpty) return
-
-		val renderState = ItemRenderState()
-		mc.itemModelManager.updateForNonLivingEntity(renderState, stack, ItemDisplayContext.GUI, mc.player ?: return)
-
-		val pixelX = toPixelX(x)
-		val pixelY = toPixelY(y)
-		val pixelSize = toPixelSize(size)
-
-		val rot = rotation?.let { eulerToQuaternion(it) }
-
-		renderItemState(renderState, Vec3d(pixelX.toDouble(), pixelY.toDouble(), nextLayer().toDouble()), pixelSize, rot, centered, isScreen = true, flat = true, lighting = lighting, overlay = overlay)
+		renderItemState(renderState, pos, scale, rot, centered, flat = flat, lighting = lighting, overlay = overlay)
 	}
 
 	private fun renderItemState(
@@ -668,27 +501,18 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		scale: Float,
 		rotation: Quaternionf?,
 		centered: Boolean,
-		isScreen: Boolean,
 		flat: Boolean = false,
 		lighting: ItemLighting = ItemLighting.VANILLA,
 		overlay: ItemOverlay? = null
 	) {
-		val posVec = if (isScreen) {
-			Vector3f(pos.x.toFloat(), pos.y.toFloat(), pos.z.toFloat())
-		} else {
-			Vector3f((pos.x - cameraPos.x).toFloat(), (pos.y - cameraPos.y).toFloat(), (pos.z - cameraPos.z).toFloat())
-		}
+		val posVec = Vector3f((pos.x - cameraPos.x).toFloat(), (pos.y - cameraPos.y).toFloat(), (pos.z - cameraPos.z).toFloat())
 
 		val lightDirs = Pair(Vector3f(lighting.light0), Vector3f(lighting.light1))
 
 		val queue = CapturingQueue(
 			posVec, Vector3f(scale), rotation, centered, flat, lighting, lightDirs, state.isSideLit
 		) { vertices, textureView ->
-			if (isScreen) {
-				collector.addScreenModelVertices(textureView, vertices, true)
-			} else {
-				collector.addModelVertices(textureView, vertices, true, activeOutlineId)
-			}
+			collector.addModelVertices(textureView, vertices, true, activeOutlineId)
 		}
 
 		val matrixStack = MatrixStack()
@@ -1131,18 +955,6 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		collector.addWorldImageVertices(image.textureView, vertices, pixelPerfect, activeOutlineId)
 	}
 
-	fun screenImage(
-		texture: Identifier,
-		x: Float, y: Float,
-		width: Float, height: Float,
-		tint: Color = Color.WHITE,
-		hasOverlay: Boolean = false,
-		pixelPerfect: Boolean = true
-	) {
-		val imageEntry = LambdaImageAtlas.loadMCTexture(texture) ?: return
-		screenImage(imageEntry, x, y, width, height, tint, hasOverlay, pixelPerfect)
-	}
-
 	fun worldImage(
 		texture: Identifier,
 		pos: Vec3d,
@@ -1156,105 +968,6 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		val imageEntry = LambdaImageAtlas.loadMCTexture(texture) ?: return
 		val ratio = aspectRatio ?: imageEntry.aspectRatio
 		worldImage(imageEntry, pos, size, tint, hasOverlay, ratio, rotation, pixelPerfect)
-	}
-
-	fun screenText(
-		text: String,
-		x: Float,
-		y: Float,
-		size: Float = 0.02f,
-		font: SDFFontAtlas = FontHandler.activeFont,
-		style: SDFStyle = SDFStyle(),
-		centered: Boolean = false
-	) {
-		val pixelX = toPixelX(x)
-		val pixelY = toPixelY(y)
-
-		val targetPixelHeight = toPixelSize(size)
-
-		val pixelSize = targetPixelHeight * font.baseSize / font.ascent
-
-		val normalizedTextWidth = if (centered) font.getStringWidthNormalized(text, size) else 0f
-		val textWidth = normalizedTextWidth * screenWidth
-		val startX = -textWidth / 2f
-
-		if (style.shadow != null) {
-			val shadowColor = style.shadow.color
-			val offsetX = style.shadow.offsetX * pixelSize
-			val offsetY = -style.shadow.offsetY * pixelSize
-			val layer = nextLayer()
-			buildScreenTextQuads(font, text, startX + offsetX, offsetY,
-				shadowColor.red, shadowColor.green, shadowColor.blue, shadowColor.alpha,
-				pixelX, pixelY, pixelSize, style, layer, 0)
-		}
-
-		if (style.glow != null) {
-			val glowColor = style.glow.color
-			val layer = nextLayer()
-			buildScreenTextQuads(font, text, startX, 0f,
-				glowColor.red, glowColor.green, glowColor.blue, glowColor.alpha,
-				pixelX, pixelY, pixelSize, style, layer, 1)
-		}
-
-		if (style.outline != null) {
-			val outlineColor = style.outline.color
-			val layer = nextLayer()
-			buildScreenTextQuads(font, text, startX, 0f,
-				outlineColor.red, outlineColor.green, outlineColor.blue, outlineColor.alpha,
-				pixelX, pixelY, pixelSize, style, layer, 2)
-		}
-
-		val mainColor = style.color
-		val mainLayer = nextLayer()
-		buildScreenTextQuads(font, text, startX, 0f,
-			mainColor.red, mainColor.green, mainColor.blue, mainColor.alpha,
-			pixelX, pixelY, pixelSize, style, mainLayer, 3)
-	}
-
-	private fun buildScreenTextQuads(
-		atlas: SDFFontAtlas,
-		text: String,
-		startX: Float,
-		startY: Float,
-		r: Int, g: Int, b: Int, a: Int,
-		anchorX: Float, anchorY: Float,
-		pixelSize: Float,
-		style: SDFStyle,
-		layer: Float,
-		layerType: Int = 3
-	) {
-		val outlineWidth = style.outline?.width ?: 0f
-		val glowRadius = style.glow?.radius ?: 0f
-		val shadowSoftness = style.shadow?.softness ?: 0f
-		val threshold = 0.5f
-
-		var penX = 0f
-
-		for (char in text) {
-			val glyph = atlas.getGlyph(char.code) ?: continue
-
-			val localX0 = penX + glyph.bearingX
-			val localY1 = glyph.bearingY
-
-			val localX1 = localX0 + glyph.width / atlas.baseSize
-			val localY0 = localY1 - glyph.height / atlas.baseSize
-
-			val x0 = anchorX + startX + localX0 * pixelSize
-			val y0 = anchorY + startY + localY0 * pixelSize
-			val x1 = anchorX + startX + localX1 * pixelSize
-			val y1 = anchorY + startY + localY1 * pixelSize
-
-			collector.screenTextVertices.add(RegionVertexCollector.ScreenTextVertex(
-				x0, y0, layerType, glyph.u0, glyph.v1, r, g, b, a, outlineWidth, glowRadius, shadowSoftness, threshold, layer))
-			collector.screenTextVertices.add(RegionVertexCollector.ScreenTextVertex(
-				x1, y0, layerType, glyph.u1, glyph.v1, r, g, b, a, outlineWidth, glowRadius, shadowSoftness, threshold, layer))
-			collector.screenTextVertices.add(RegionVertexCollector.ScreenTextVertex(
-				x1, y1, layerType, glyph.u1, glyph.v0, r, g, b, a, outlineWidth, glowRadius, shadowSoftness, threshold, layer))
-			collector.screenTextVertices.add(RegionVertexCollector.ScreenTextVertex(
-				x0, y1, layerType, glyph.u0, glyph.v0, r, g, b, a, outlineWidth, glowRadius, shadowSoftness, threshold, layer))
-
-			penX += glyph.advance
-		}
 	}
 
 	private fun buildTextQuads(

@@ -17,34 +17,23 @@
 
 package com.lambda.config.blocks
 
+import androidx.compose.ui.unit.dp
 import com.lambda.config.Config
 import com.lambda.config.ConfigBlock
 import com.lambda.config.Group
-import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.complex.colorSetting
 import com.lambda.config.settings.numeric.intSetting
 import java.awt.Color
 
-class ScreenLineSettings(override val c: Config) : LineConfig, ConfigBlock {
+class ScreenLineSettings(override val c: Config) : ConfigBlock {
 	companion object {
 		private const val COLOR_GROUP = "Color"
-		private const val DASH_GROUP = "Dash"
+		private const val WIDTH_STEP = 0.025f
 	}
 
 	val widthSetting by c.intSetting("Width", 20, 1..100, 1, "The width of the line")
-	override val width get() = widthSetting * 0.00005f
+	val width get() = (widthSetting * WIDTH_STEP).dp
 
-	@Group(COLOR_GROUP) override val startColor by c.colorSetting("Start Color", Color.WHITE, "The color at the start of the line")
-	@Group(COLOR_GROUP) override val endColor by c.colorSetting("End Color", Color.WHITE, "The color at the end of the line")
-
-	@Group(DASH_GROUP) override val dashEnabled by c.boolSetting("Dashed", false, "Enable dashed line pattern")
-	@Group(DASH_GROUP) val dashLengthSetting by c.intSetting("Dash Length", 30, 1..50, 1, "Length of each dash") { dashEnabled }
-	override val dashLength get() = dashLengthSetting * 0.001f
-	@Group(DASH_GROUP) val gapLengthSetting by c.intSetting("Gap Length", 15, 1..50, 1, "Length of gaps between dashes") { dashEnabled }
-	override val gapLength get() = gapLengthSetting * 0.001f
-	@Group(DASH_GROUP) override val animated by c.boolSetting("Animated", true, "Animate the dash pattern") { dashEnabled }
-	@Group(DASH_GROUP) val dashOffsetSetting by c.intSetting("Dash Offset", 0, 0..100, 1, "Offset of the dash pattern") { dashEnabled && !animated }
-	override val dashOffset get() = dashOffsetSetting * 0.01f
-	@Group(DASH_GROUP) val animationSpeedSetting by c.intSetting("Animation Speed", 30, -100..100, 1, "Speed of dash animation (negative = reverse)") { dashEnabled && animated }
-	override val animationSpeed get() = animationSpeedSetting * 0.1f
+	@Group(COLOR_GROUP) val startColor by c.colorSetting("Start Color", Color.WHITE, "The color at the start of the line")
+	@Group(COLOR_GROUP) val endColor by c.colorSetting("End Color", Color.WHITE, "The color at the end of the line")
 }

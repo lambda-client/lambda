@@ -29,8 +29,6 @@ import com.mojang.blaze3d.textures.FilterMode
 abstract class AbstractRenderer(val name: String, var depthTest: () -> Boolean) {
 	protected abstract fun getRendererTransforms(): List<Pair<RegionRenderer, GpuBufferSlice>>
 
-	protected abstract fun getScreenRenderers(): List<RegionRenderer>
-
 	fun render() {
 		val depth = depthTest()
 		val chunks = getRendererTransforms()
@@ -249,84 +247,4 @@ abstract class AbstractRenderer(val name: String, var depthTest: () -> Boolean) 
 		}
 	}
 
-	fun renderScreen() {
-		val renderers = getScreenRenderers()
-
-		RendererUtils.withScreenContext {
-			val dynamicTransform = RendererUtils.createScreenDynamicTransform()
-
-			RendererUtils.clearScreenDepthBuffer()
-
-			fun getScreenPass(label: String): RenderPass? =
-				RegionRenderer.createScreenRenderPassWithDepth(label, clearDepth = false)
-
-			val modelRenderers = renderers.filter { it.hasScreenModelData() }
-			if (modelRenderers.isNotEmpty()) {
-				RendererUtils.ensureGlintTextureLoaded()
-
-				val glintUniform = RendererUtils.createGlintUniform(8.0f)
-
-				getScreenPass("$name Screen Models")?.use { pass ->
-					pass.setPipeline(RendererUtils.worldModelPipeline)
-					RenderSystem.bindDefaultUniforms(pass)
-
-					pass.setUniform("DynamicTransforms", dynamicTransform)
-					pass.setUniform("GlintTransforms", glintUniform)
-
-					RendererUtils.bindOverlayTexture(pass, "Sampler1")
-					RendererUtils.bindLightmapTexture(pass, "Sampler2")
-					RendererUtils.bindGlintTexture(pass, "Sampler3")
-
-					modelRenderers.forEach { it.renderScreenModels(pass) }
-				}
-			}
-
-			val imageRenderers = renderers.filter { it.hasScreenImageData() }
-			if (imageRenderers.isNotEmpty()) {
-				RendererUtils.ensureGlintTextureLoaded()
-
-				val glintTransform = RendererUtils.createScreenDynamicTransformWithGlint()
-
-				getScreenPass("$name Screen Images")?.use { pass ->
-					pass.setPipeline(RendererUtils.screenImagePipeline)
-					RenderSystem.bindDefaultUniforms(pass)
-					pass.setUniform("DynamicTransforms", glintTransform)
-
-					RendererUtils.bindGlintTexture(pass, "Sampler1")
-
-					imageRenderers.forEach { it.renderScreenImages(pass) }
-				}
-			}
-
-			val textRenderers = renderers.filter { it.hasScreenTextData() }
-			val font = FontHandler.activeFont
-			if (textRenderers.isNotEmpty()) {
-				val textureView = font.textureView
-				val sampler = font.sampler
-				if (textureView != null && sampler != null) {
-					getScreenPass("$name Screen Text")?.use { pass ->
-						pass.setPipeline(RendererUtils.screenTextPipeline)
-						RenderSystem.bindDefaultUniforms(pass)
-						pass.setUniform("DynamicTransforms", dynamicTransform)
-						pass.bindTexture("Sampler0", textureView, sampler)
-						textRenderers.forEach { it.renderScreenText(pass) }
-					}
-				}
-			}
-
-			getScreenPass("$name Screen Faces")?.use { pass ->
-				pass.setPipeline(RendererUtils.screenFacesPipeline)
-				RenderSystem.bindDefaultUniforms(pass)
-				pass.setUniform("DynamicTransforms", dynamicTransform)
-				renderers.forEach { it.renderScreenFaces(pass) }
-			}
-
-			getScreenPass("$name Screen Edges")?.use { pass ->
-				pass.setPipeline(RendererUtils.screenLinesPipeline)
-				RenderSystem.bindDefaultUniforms(pass)
-				pass.setUniform("DynamicTransforms", dynamicTransform)
-				renderers.forEach { it.renderScreenEdges(pass) }
-			}
-		}
-	}
 }
