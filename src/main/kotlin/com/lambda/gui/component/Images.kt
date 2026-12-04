@@ -114,12 +114,19 @@ fun GameCanvas(
 }
 
 @Composable
-fun EntityModel(entity: LivingEntity, width: Dp, height: Dp, modifier: Modifier = Modifier, clipped: Boolean = true) {
+fun EntityModel(
+	entity: LivingEntity,
+	width: Dp,
+	height: Dp,
+	modifier: Modifier = Modifier,
+	clipped: Boolean = true,
+	headRotation: Boolean = false
+) {
 	val bleed =
 		if (clipped) 0.dp
 		else height * ENTITY_MODEL_BLEED
 	GameCanvas(width, height, modifier, animated = true, bleed = bleed) { unitsWide, unitsHigh ->
-		val state = entityState(entity)
+		val state = entityState(entity, headRotation)
 		val size = (unitsHigh - (bleed.value * 2)) * ENTITY_MODEL_SIZE
 		addEntity(
 			state,
@@ -136,7 +143,10 @@ fun EntityModel(entity: LivingEntity, width: Dp, height: Dp, modifier: Modifier 
 }
 
 @Suppress("UNCHECKED_CAST")
-private fun entityState(entity: LivingEntity): EntityRenderState {
+private fun entityState(
+	entity: LivingEntity,
+	headRotation: Boolean
+): EntityRenderState {
 	val renderer = mc.entityRenderDispatcher.getRenderer(entity) as EntityRenderer<LivingEntity, EntityRenderState>
 	val state = renderer.getAndUpdateRenderState(entity, mc.gameRenderer.camera.lastTickProgress)
 	state.light = ENTITY_MODEL_LIGHT
@@ -144,8 +154,10 @@ private fun entityState(entity: LivingEntity): EntityRenderState {
 	state.outlineColor = 0
 	if (state is LivingEntityRenderState) {
 		state.bodyYaw = 180f
-		state.relativeHeadYaw = 0f
-		state.pitch = 0f
+		if (!headRotation) {
+			state.relativeHeadYaw = 0f
+			state.pitch = 0f
+		}
 		state.width /= state.baseScale
 		state.height /= state.baseScale
 		state.baseScale = 1f

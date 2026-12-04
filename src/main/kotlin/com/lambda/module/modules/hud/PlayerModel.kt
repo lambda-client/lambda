@@ -41,16 +41,19 @@ object PlayerModel : HudModule(
 
 	private val clip by boolSetting("Clip", false, "Cut the model off at the edges of its box")
 
+	private val headRotation by boolSetting("Head Rotation", true, "Turn the model's head the way you are looking")
+
 	override val clipsContent get() = clip
 
 	@Composable
 	override fun Content() {
 		val shown by observeSafe { player }
 		val clipped by observe { clip }
+		val turnsHead by observe { headRotation }
 		val nametag by observe { Nametags.showsOnHudModel }
 		val entity = shown ?: return
 		Box {
-			EntityModel(entity, WIDTH, HEIGHT, clipped = clipped)
+			EntityModel(entity, WIDTH, HEIGHT, clipped = clipped, headRotation = turnsHead)
 			if (nametag) {
 				Box(Modifier.matchParentSize()) { Nametags.ModelNametag(entity, WIDTH, HEIGHT) }
 			}
