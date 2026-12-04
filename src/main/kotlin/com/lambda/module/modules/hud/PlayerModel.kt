@@ -19,21 +19,31 @@ package com.lambda.module.modules.hud
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import com.lambda.config.ClientConfig
+import androidx.compose.ui.unit.dp
+import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.gui.component.EntityModel
 import com.lambda.gui.core.observe
-import com.lambda.gui.hud.HudText
+import com.lambda.gui.core.observeSafe
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleTag
-import com.lambda.task.RootTask
 
 @Suppress("unused")
-object TaskFlowHud : HudModule(
-    name = "TaskFlowHud",
-    tag = ModuleTag.HUD,
+object PlayerModel : HudModule(
+	name = "PlayerModel",
+	description = "Shows your player as it looks in your inventory",
+	tag = ModuleTag.HUD,
 ) {
+	private val WIDTH = 49.dp
+	private val HEIGHT = 70.dp
+
+	private val clip by boolSetting("Clip", false, "Cut the model off at the edges of its box")
+
+	override val clipsContent get() = clip
+
 	@Composable
 	override fun Content() {
-		val tasks by observe { RootTask.taskTree(ClientConfig.showInvisibleTasks) }
-		HudText(tasks)
-    }
+		val shown by observeSafe { player }
+		val clipped by observe { clip }
+		EntityModel(shown ?: return, WIDTH, HEIGHT, clipped = clipped)
+	}
 }

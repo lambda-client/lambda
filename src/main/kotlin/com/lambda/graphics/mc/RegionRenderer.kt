@@ -35,32 +35,20 @@ class RegionRenderer {
 	private var edgeVertexBuffer: GpuBuffer? = null
 	private var textVertexBuffer: GpuBuffer? = null
 
-	private var screenFaceVertexBuffer: GpuBuffer? = null
-	private var screenEdgeVertexBuffer: GpuBuffer? = null
-	private var screenTextVertexBuffer: GpuBuffer? = null
-
-	private var screenImageBatches: List<TextureBatchResult> = emptyList()
 	private var worldImageBatches: List<TextureBatchResult> = emptyList()
 	private var modelBatches: List<TextureBatchResult> = emptyList()
-	private var screenModelBatches: List<TextureBatchResult> = emptyList()
 
 	private var faceIndexCount = 0
 	private var edgeIndexCount = 0
 	private var textIndexCount = 0
 
-	private var screenFaceIndexCount = 0
-	private var screenEdgeIndexCount = 0
-	private var screenTextIndexCount = 0
-
 	private var outlinedBatches: Map<Int, OutlinedBatchResult> = emptyMap()
 	private var customOutlineStyles: Map<Int, OutlineStyle> = emptyMap()
 
 	private var hasWorldData = false
-	private var hasScreenData = false
 
 	fun upload(collector: RegionVertexCollector) {
 		val result = collector.buildWorld()
-		val screenResult = collector.buildScreen()
 
 		fun uploadBatch(batch: BuiltBatch?, label: String, oldBuffer: GpuBuffer?): BufferResult {
 			oldBuffer?.close()
@@ -95,22 +83,8 @@ class RegionRenderer {
 		textVertexBuffer = textRes.buffer
 		textIndexCount = textRes.indexCount
 
-		val sFaceRes = uploadBatch(screenResult.faces, "Lambda Screen Face Buffer", screenFaceVertexBuffer)
-		screenFaceVertexBuffer = sFaceRes.buffer
-		screenFaceIndexCount = sFaceRes.indexCount
-
-		val sEdgeRes = uploadBatch(screenResult.edges, "Lambda Screen Edge Buffer", screenEdgeVertexBuffer)
-		screenEdgeVertexBuffer = sEdgeRes.buffer
-		screenEdgeIndexCount = sEdgeRes.indexCount
-
-		val sTextRes = uploadBatch(screenResult.text, "Lambda Screen Text Buffer", screenTextVertexBuffer)
-		screenTextVertexBuffer = sTextRes.buffer
-		screenTextIndexCount = sTextRes.indexCount
-
 		worldImageBatches = uploadTextureBatches(result.images, "Lambda World Image Buffer", worldImageBatches)
-		screenImageBatches = uploadTextureBatches(screenResult.images, "Lambda Screen Image Buffer", screenImageBatches)
 		modelBatches = uploadTextureBatches(result.models, "Lambda World Model Buffer", modelBatches)
-		screenModelBatches = uploadTextureBatches(screenResult.models, "Lambda Screen Model Buffer", screenModelBatches)
 
 		val oldOutlined = outlinedBatches
 		outlinedBatches = result.outlined.mapValues { (id, out) ->
@@ -137,7 +111,6 @@ class RegionRenderer {
 		customOutlineStyles = result.customOutlineStyles
 
 		hasWorldData = faceVertexBuffer != null || edgeVertexBuffer != null || textVertexBuffer != null || worldImageBatches.isNotEmpty() || modelBatches.isNotEmpty() || outlinedBatches.isNotEmpty()
-		hasScreenData = screenFaceVertexBuffer != null || screenEdgeVertexBuffer != null || screenTextVertexBuffer != null || screenImageBatches.isNotEmpty() || screenModelBatches.isNotEmpty()
 	}
 
 	fun getOutlineIds(): Set<Int> = outlinedBatches.keys
@@ -247,92 +220,6 @@ class RegionRenderer {
 
 	fun hasTextData(): Boolean = textVertexBuffer != null && textIndexCount > 0
 
-	fun renderScreenFaces(renderPass: RenderPass) {
-		val vb = screenFaceVertexBuffer ?: return
-		if (screenFaceIndexCount == 0) return
-
-		renderPass.setVertexBuffer(0, vb)
-		val shapeIndexBuffer = RenderSystem.getSequentialBuffer(VertexFormat.DrawMode.QUADS)
-		val indexBuffer = shapeIndexBuffer.getIndexBuffer(screenFaceIndexCount)
-
-		renderPass.setIndexBuffer(indexBuffer, shapeIndexBuffer.indexType)
-		renderPass.drawIndexed(0, 0, screenFaceIndexCount, 1)
-	}
-
-	fun renderScreenEdges(renderPass: RenderPass) {
-		val vb = screenEdgeVertexBuffer ?: return
-		if (screenEdgeIndexCount == 0) return
-
-		renderPass.setVertexBuffer(0, vb)
-		val shapeIndexBuffer = RenderSystem.getSequentialBuffer(VertexFormat.DrawMode.QUADS)
-		val indexBuffer = shapeIndexBuffer.getIndexBuffer(screenEdgeIndexCount)
-
-		renderPass.setIndexBuffer(indexBuffer, shapeIndexBuffer.indexType)
-		renderPass.drawIndexed(0, 0, screenEdgeIndexCount, 1)
-	}
-
-	fun renderScreenText(renderPass: RenderPass) {
-		val vb = screenTextVertexBuffer ?: return
-		if (screenTextIndexCount == 0) return
-
-		renderPass.setVertexBuffer(0, vb)
-		val shapeIndexBuffer = RenderSystem.getSequentialBuffer(VertexFormat.DrawMode.QUADS)
-		val indexBuffer = shapeIndexBuffer.getIndexBuffer(screenTextIndexCount)
-
-		renderPass.setIndexBuffer(indexBuffer, shapeIndexBuffer.indexType)
-		renderPass.drawIndexed(0, 0, screenTextIndexCount, 1)
-	}
-
-	fun hasScreenTextData(): Boolean = screenTextVertexBuffer != null && screenTextIndexCount > 0
-
-	fun renderScreenImages(renderPass: RenderPass) {
-		if (screenImageBatches.isEmpty()) return
-		
-		val shapeIndexBuffer = RenderSystem.getSequentialBuffer(VertexFormat.DrawMode.QUADS)
-		val linearSampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR)
-		val nearestSampler = RenderSystem.getSamplerCache().get(FilterMode.NEAREST)
-		
-		for (batch in screenImageBatches) {
-			val sampler = if (batch.useNearestFilter) nearestSampler else linearSampler
-			renderPass.bindTexture("Sampler0", batch.textureView, sampler)
-			
-			renderPass.setVertexBuffer(0, batch.buffer)
-			val indexBuffer = shapeIndexBuffer.getIndexBuffer(batch.indexCount)
-			renderPass.setIndexBuffer(indexBuffer, shapeIndexBuffer.indexType)
-			
-			renderPass.drawIndexed(0, 0, batch.indexCount, 1)
-		}
-	}
-
-	fun renderScreenModels(renderPass: RenderPass) {
-		if (screenModelBatches.isEmpty()) return
-		
-		val shapeIndexBuffer = RenderSystem.getSequentialBuffer(VertexFormat.DrawMode.QUADS)
-		val linearSampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR)
-		val nearestSampler = RenderSystem.getSamplerCache().get(FilterMode.NEAREST)
-
-		val glintTexture = mc.textureManager.getTexture(ItemRenderer.ITEM_ENCHANTMENT_GLINT)?.glTextureView
-		
-		for (batch in screenModelBatches) {
-			val sampler = if (batch.useNearestFilter) nearestSampler else linearSampler
-			renderPass.bindTexture("Sampler0", batch.textureView, sampler)
-
-			if (glintTexture != null) {
-				renderPass.bindTexture("Sampler3", glintTexture, linearSampler)
-			}
-			
-			renderPass.setVertexBuffer(0, batch.buffer)
-			val indexBuffer = shapeIndexBuffer.getIndexBuffer(batch.indexCount)
-			renderPass.setIndexBuffer(indexBuffer, shapeIndexBuffer.indexType)
-			
-			renderPass.drawIndexed(0, 0, batch.indexCount, 1)
-		}
-	}
-
-	fun hasScreenImageData(): Boolean = screenImageBatches.isNotEmpty()
-
-	fun hasScreenModelData(): Boolean = screenModelBatches.isNotEmpty()
-
 	fun renderWorldImages(renderPass: RenderPass) {
 		if (worldImageBatches.isEmpty()) return
 		
@@ -378,8 +265,6 @@ class RegionRenderer {
 
 	fun hasModelData(): Boolean = modelBatches.isNotEmpty()
 
-	fun hasScreenData(): Boolean = hasScreenData
-
 	fun clearData() {
 		faceVertexBuffer?.close(); faceVertexBuffer = null
 		edgeVertexBuffer?.close(); edgeVertexBuffer = null
@@ -389,21 +274,10 @@ class RegionRenderer {
 		textIndexCount = 0
 		hasWorldData = false
 
-		screenFaceVertexBuffer?.close(); screenFaceVertexBuffer = null
-		screenEdgeVertexBuffer?.close(); screenEdgeVertexBuffer = null
-		screenTextVertexBuffer?.close(); screenTextVertexBuffer = null
-		screenFaceIndexCount = 0
-		screenEdgeIndexCount = 0
-		screenTextIndexCount = 0
-
 		outlinedBatches = emptyMap()
 		customOutlineStyles = emptyMap()
-		screenImageBatches = emptyList()
 		worldImageBatches = emptyList()
 		modelBatches = emptyList()
-		screenModelBatches = emptyList()
-
-		hasScreenData = false
 	}
 
 	fun hasData(): Boolean = hasWorldData
@@ -426,21 +300,6 @@ class RegionRenderer {
 					OptionalInt.empty(),
 					depthView,
 					OptionalDouble.empty()
-				)
-		}
-
-		fun createScreenRenderPassWithDepth(label: String, clearDepth: Boolean = false): RenderPass? {
-			val framebuffer = mc.framebuffer ?: return null
-			val depthView = RendererUtils.getScreenDepthView()
-
-			return RenderSystem.getDevice()
-				.createCommandEncoder()
-				.createRenderPass(
-					{ label },
-					framebuffer.colorAttachmentView,
-					OptionalInt.empty(),
-					depthView,
-					if (clearDepth) OptionalDouble.of(1.0) else OptionalDouble.empty()
 				)
 		}
 

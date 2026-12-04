@@ -17,6 +17,7 @@
 
 package com.lambda.graphics.mc.renderer
 
+import androidx.compose.ui.geometry.Offset
 import com.lambda.Lambda.mc
 import com.lambda.graphics.RenderMain.projModel
 import com.lambda.graphics.mc.LambdaRenderPipelines
@@ -24,14 +25,12 @@ import com.lambda.graphics.texture.LambdaImageAtlas
 import com.mojang.blaze3d.buffers.GpuBuffer
 import com.mojang.blaze3d.buffers.GpuBufferSlice
 import com.mojang.blaze3d.pipeline.RenderPipeline
-import com.mojang.blaze3d.systems.ProjectionType
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.FilterMode
 import com.mojang.blaze3d.textures.GpuTexture
 import com.mojang.blaze3d.textures.GpuTextureView
 import com.mojang.blaze3d.textures.TextureFormat
 import net.minecraft.client.gl.GpuSampler
-import net.minecraft.client.render.ProjectionMatrix2
 import net.minecraft.util.Identifier
 import net.minecraft.util.Util.getMeasuringTimeMs
 import net.minecraft.util.math.Vec3d
@@ -45,8 +44,6 @@ import kotlin.math.sqrt
 
 @Suppress("unused")
 object RendererUtils {
-	private val screenProjectionMatrix = ProjectionMatrix2("lambda_screen", -1000f, 1000f, false)
-
 	val worldFacesPipeline: RenderPipeline get() = LambdaRenderPipelines.WORLD_QUADS
 	val worldLinesPipeline: RenderPipeline get() = LambdaRenderPipelines.WORLD_LINES
 	val worldTextPipeline: RenderPipeline get() = LambdaRenderPipelines.WORLD_SDF_TEXT
@@ -59,11 +56,6 @@ object RendererUtils {
 	val outlineImagePipeline: RenderPipeline get() = LambdaRenderPipelines.OUTLINE_IMAGES
 	val outlineModelPipeline: RenderPipeline get() = LambdaRenderPipelines.WORLD_MODELS
 
-	val screenFacesPipeline: RenderPipeline get() = LambdaRenderPipelines.SCREEN_QUADS
-	val screenLinesPipeline: RenderPipeline get() = LambdaRenderPipelines.SCREEN_LINES
-	val screenTextPipeline: RenderPipeline get() = LambdaRenderPipelines.SCREEN_TEXT
-	val screenImagePipeline: RenderPipeline get() = LambdaRenderPipelines.SCREEN_IMAGES
-
 	private var glintTextureView: GpuTextureView? = null
 	private var glintSampler: GpuSampler? = null
 	private var glintTextureLoaded = false
@@ -72,33 +64,6 @@ object RendererUtils {
 	private var xrayDepthView: GpuTextureView? = null
 	private var xrayDepthWidth = 0
 	private var xrayDepthHeight = 0
-
-	private var screenDepthTexture: GpuTexture? = null
-	private var screenDepthView: GpuTextureView? = null
-	private var screenDepthWidth = 0
-	private var screenDepthHeight = 0
-
-	fun createScreenDynamicTransform(): GpuBufferSlice {
-		val identityMatrix = Matrix4f()
-		return RenderSystem.getDynamicUniforms()
-			.write(
-				identityMatrix,
-				Vector4f(1f, 1f, 1f, 1f),
-				Vector3f(0f, 0f, 0f),
-				identityMatrix
-			)
-	}
-
-	fun createScreenDynamicTransformWithGlint(): GpuBufferSlice {
-		val identityMatrix = Matrix4f()
-		return RenderSystem.getDynamicUniforms()
-			.write(
-				identityMatrix,
-				Vector4f(1f, 1f, 1f, 1f),
-				Vector3f(0f, 0f, 0f),
-				createGlintTransform(0.125f)
-			)
-	}
 
 	fun createGlintTransform(scale: Float): Matrix4f {
 		val glintSpeed = mc.options?.glintSpeed?.value ?: 0.5
@@ -132,27 +97,6 @@ object RendererUtils {
 				Vector3f(0f, 0f, 0f),
 				mat1
 			)
-	}
-
-	fun withScreenContext(block: () -> Unit) {
-		val window = mc.window ?: return
-		val width = window.scaledWidth.toFloat()
-		val height = window.scaledHeight.toFloat()
-
-		RenderSystem.backupProjectionMatrix()
-
-		screenProjectionMatrix.set(width, height).let { slice ->
-			RenderSystem.setProjectionMatrix(slice, ProjectionType.ORTHOGRAPHIC)
-		}
-
-		RenderSystem.getModelViewStack().pushMatrix().identity()
-
-		try {
-			block()
-		} finally {
-			RenderSystem.getModelViewStack().popMatrix()
-			RenderSystem.restoreProjectionMatrix()
-		}
 	}
 
 	fun ensureGlintTextureLoaded() {
@@ -241,48 +185,6 @@ object RendererUtils {
 			)?.close()
 	}
 
-	fun getScreenDepthView(): GpuTextureView? {
-		val framebuffer = mc.framebuffer ?: return null
-		val width = framebuffer.textureWidth
-		val height = framebuffer.textureHeight
-
-		if (screenDepthTexture == null || screenDepthWidth != width || screenDepthHeight != height) {
-			screenDepthView?.close()
-			screenDepthTexture?.close()
-
-			val gpuDevice = RenderSystem.getDevice()
-			screenDepthTexture = gpuDevice.createTexture(
-				{ "Lambda Screen Depth Buffer" },
-				15,
-				TextureFormat.DEPTH32,
-				width,
-				height,
-				1,
-				1
-			)
-			screenDepthView = gpuDevice.createTextureView(screenDepthTexture)
-			screenDepthWidth = width
-			screenDepthHeight = height
-		}
-
-		return screenDepthView
-	}
-
-	fun clearScreenDepthBuffer() {
-		val depthView = getScreenDepthView() ?: return
-		val framebuffer = mc.framebuffer ?: return
-
-		RenderSystem.getDevice()
-			.createCommandEncoder()
-			.createRenderPass(
-				{ "Lambda Clear Screen Depth" },
-				framebuffer.colorAttachmentView,
-				java.util.OptionalInt.empty(),
-				depthView,
-				java.util.OptionalDouble.of(1.0)
-			)?.close()
-	}
-
 	fun worldToScreenNormalized(worldPos: Vec3d): Vector2f? {
 		val camera = mc.gameRenderer?.camera ?: return null
 		val cameraPos = camera.pos
@@ -313,6 +215,13 @@ object RendererUtils {
 
 		return Vector2f(normalizedX, normalizedY)
 	}
+
+	fun worldToScreen(worldPos: Vec3d): Offset? {
+		val normalized = worldToScreenNormalized(worldPos) ?: return null
+		return Offset(normalized.x * mc.window.framebufferWidth, (1f - normalized.y) * mc.window.framebufferHeight)
+	}
+
+	val screenCenter get() = Offset(mc.window.framebufferWidth * 0.5f, mc.window.framebufferHeight * 0.5f)
 
 	fun isOnScreen(worldPos: Vec3d): Boolean {
 		val camera = mc.gameRenderer?.camera ?: return false

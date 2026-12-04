@@ -43,6 +43,7 @@ import com.lambda.config.settings.numeric.intSetting
 import com.lambda.core.Loadable
 import com.lambda.event.events.ComposeEvent
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
+import com.lambda.gui.render.ComposeLayer
 import com.lambda.gui.theme.GuiFont
 import com.lambda.gui.theme.GuiInterrupt
 import com.lambda.gui.theme.GuiTransition
@@ -262,7 +263,8 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 		private set
 
 	init {
-		listenUnsafe<ComposeEvent.Gui.Post> { event ->
+		listenUnsafe<ComposeEvent> { event ->
+			if (event.layer != ComposeLayer.GUI_ABOVE) return@listenUnsafe
 			val previewing = notificationHeld || notificationOption != null || System.currentTimeMillis() < notificationPreviewEnd
 			if (previewing && !LambdaGui.leaving) event.content { NotificationPreview() }
 		}

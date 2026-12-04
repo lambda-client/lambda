@@ -17,6 +17,27 @@
 
 package com.lambda.module.modules.render
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.lambda.Lambda.mc
 import com.lambda.config.Group
 import com.lambda.config.Tab
@@ -31,31 +52,34 @@ import com.lambda.config.settings.numeric.doubleSetting
 import com.lambda.config.settings.numeric.floatSetting
 import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
+import com.lambda.event.events.ComposeEvent
+import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.graphics.mc.RenderBuilder
-import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
 import com.lambda.graphics.mc.renderer.RendererUtils.worldToScreenNormalized
-import com.lambda.graphics.text.FontHandler
 import com.lambda.graphics.util.DynamicAABB.Companion.interpolatedBox
+import com.lambda.gui.component.ItemIcon
+import com.lambda.gui.component.Text
+import com.lambda.gui.core.observe
+import com.lambda.gui.core.observeSafe
+import com.lambda.gui.render.ComposeLayer
+import com.lambda.gui.theme.Type
 import com.lambda.interaction.handler.handlers.FriendHandler.isFriend
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
-import com.lambda.threading.runSafe
 import com.lambda.util.FormattingUtils.format
 import com.lambda.util.extension.fullHealth
 import com.lambda.util.extension.maxFullHealth
-import com.lambda.util.math.MathUtils.roundToStep
 import com.lambda.util.math.distSq
 import com.lambda.util.math.lerp
+import com.lambda.util.math.toCompose
 import net.minecraft.entity.Entity
 import net.minecraft.entity.EquipmentSlot
 import net.minecraft.entity.LivingEntity
 import net.minecraft.entity.player.PlayerEntity
 import net.minecraft.item.ItemStack
+import net.minecraft.registry.tag.EnchantmentTags
 import net.minecraft.util.math.Vec3d
-import org.joml.component1
-import org.joml.component2
 import java.awt.Color
-import kotlin.math.max
 
 object Nametags : Module(
 	name = "Nametags",
@@ -66,191 +90,257 @@ object Nametags : Module(
 	private const val ENTITY_TAB = "Entities"
 	private const val BACKGROUND_TAB = "Background"
 	private const val TEXT_TAB = "Text"
+	private const val LINE_HEIGHT = 1.25f
+	private const val DURABILITY_SCALE = 0.6f
+	private const val ENCHANTMENT_SCALE = 0.5f
+	private const val SHORT_NAME_LENGTH = 4
+	private val SKIPPED_WORDS = setOf("of", "the")
+	private const val MAX_PING = 500.0
+	private const val SHADOW_REACH = 1.6f
+	private val VISIBLE = -0.25f..1.25f
+	private val ARMOR_SLOTS = listOf(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)
 
-	@Tab(GENERAL_TAB) private val textSize by intSetting("Text Size", 18, 1..50, 1)
-	@Tab(GENERAL_TAB) private val itemScale by floatSetting("Item Scale", 3f, 0.4f..5f, 0.01f)
+	@Tab(GENERAL_TAB) private val textSize by floatSetting("Text Size", 10f, 3f..24f, 0.5f)
+	@Tab(GENERAL_TAB) private val itemSize by floatSetting("Item Size", 16f, 4f..32f, 0.5f)
 	@Tab(GENERAL_TAB) private val yOffset by doubleSetting("Y Offset", 0.2, 0.0..1.0, 0.01)
-	@Tab(GENERAL_TAB) private val spacing by intSetting("Spacing", 0, 0..10, 1)
+	@Tab(GENERAL_TAB) private val textSpacing by intSetting("Text Spacing", 3, 0..10, 1)
 	@Tab(GENERAL_TAB) private val health by boolSetting("Health", true)
 	@Tab(GENERAL_TAB) private val healthDecimals by intSetting("Health Decimals", 1, 0..3, 1) { health }
 	@Tab(GENERAL_TAB) private val ping by boolSetting("Ping", true)
 	@Tab(GENERAL_TAB) private val gear by boolSetting("Gear", true)
 	@Tab(GENERAL_TAB) private val mainItem by boolSetting("Main Item", true) { gear }
 	@Tab(GENERAL_TAB) private val offhandItem by boolSetting("Offhand Item", true) { gear }
-//ToDo: Implement 	private val enchantments by setting("Enchantments", false) { gear }
+	@Tab(GENERAL_TAB) private val enchantments by boolSetting("Enchantments", true) { gear }
 	@Tab(GENERAL_TAB) private val itemName by boolSetting("Item Name", true)
 	@Tab(GENERAL_TAB) private val itemNameScale by floatSetting("Item Name Scale", 0.7f, 0.1f..1.0f, 0.01f) { itemName }
-	@Tab(GENERAL_TAB) private val itemCount by boolSetting("Item Count", true)
-	@Tab(GENERAL_TAB) private val durabilityMode by enumSetting("Durability Mode", DurabilityMode.Text) { gear }
+	@Tab(GENERAL_TAB) private val armorOffset by floatSetting("Armor Offset", 0f, -4f..8f, 0.5f) { gear }
+	@Tab(GENERAL_TAB) private val armorSpacing by floatSetting("Armor Spacing", 0f, 0f..8f, 0.5f) { gear }
+	@Tab(GENERAL_TAB) private val durabilityMode by enumSetting("Durability Mode", DurabilityMode.Bar) { gear }
 
 	@Tab(ENTITY_TAB) private val entitySelectionSettings by configBlock(EntitySelectionSettings(this))
-		.withEdits { hide(::blockEntities) }
+		.withEdits { hide(::blockEntities, ::enableBlockEntities) }
 
 	private const val FRIEND_GROUP = "Friends"
 	private const val OTHER_GROUP = "Others"
 
 	@Tab(TEXT_TAB) @Group(FRIEND_GROUP) private val friendTextConfig by configBlock(ScreenTextSettings(this))
 		.withEdits {
-			hide(::sizeSetting)
+			hide(::sizeSetting, ::outlineEnabled, ::outlineColor, ::outlineWidth, ::glowEnabled, ::glowColor, ::glowRadius)
 			::textColor.editSetting { defaultValue(Color(0, 255, 255, 255)) }
 		}
 	@Tab(TEXT_TAB) @Group(OTHER_GROUP) private val otherTextConfig by configBlock(ScreenTextSettings(this))
-		.withEdits { hide(::sizeSetting) }
+		.withEdits { hide(::sizeSetting, ::outlineEnabled, ::outlineColor, ::outlineWidth, ::glowEnabled, ::glowColor, ::glowRadius) }
 
 	@Tab(BACKGROUND_TAB) private val background by boolSetting("Background", true)
 	@Tab(BACKGROUND_TAB) private val backgroundColor by colorSetting("Background Color", Color(0, 0, 0, 60)) { background }
-	@Tab(BACKGROUND_TAB) private val backgroundSize by floatSetting("Background Size", 1.0f, 1.0f..2.0f, 0.01f) { background }
+	@Tab(BACKGROUND_TAB) private val backgroundPadding by floatSetting("Background Padding", 1f, 0f..8f, 0.5f) { background }
 
-	var heightWidthRatio = 0f
-	var trueItemScaleX = 0f
-	var trueItemScaleY = 0f
-	var trueSpacingX = 0f
-	var trueSpacingY = 0f
-	var trueBGSizeX = 0f
-	var trueBGSizeY = 0f
+	private val layer: @Composable () -> Unit = { Layer() }
 
 	init {
-		immediateRenderer("Nametags Immediate Renderer") {
-			runSafe {
-				heightWidthRatio = mc.window.height / mc.window.width.toFloat()
-				trueItemScaleY = itemScale * 0.01f
-				trueItemScaleX = trueItemScaleY * heightWidthRatio
-				trueSpacingY = spacing * 0.0005f
-				trueSpacingX = trueSpacingY * heightWidthRatio
-				trueBGSizeY = (backgroundSize * 0.005f) * 0.5f
-				trueBGSizeX = trueBGSizeY * heightWidthRatio
+		listenUnsafe<ComposeEvent> {
+			if (it.layer == ComposeLayer.WORLD) it.content(layer)
+		}
+	}
 
+	@Composable
+	private fun Layer() {
+		val entities by
+			observeSafe {
 				world.entities
+					.filter(::shouldRenderNametag)
 					.sortedByDescending { it distSq mc.gameRenderer.camera.pos }
-					.forEach { entity ->
-						if (!shouldRenderNametag(entity)) return@forEach
-						val textConfig =
-							if (entity is PlayerEntity && entity.isFriend) friendTextConfig
-							else otherTextConfig
-						val textStyle = textConfig.getSDFStyle()
-						val size = textSize * 0.001f
-						val nameText = entity.displayName?.string ?: return@forEach
-						val nameWidth = FontHandler.getStringWidthNormalized(nameText, size)
-						val box = entity.interpolatedBox
-						val boxCenter = box.center
-						var (anchorX, anchorY) =
-							worldToScreenNormalized(Vec3d(boxCenter.x, box.maxY + yOffset, boxCenter.z))
-								?: return@forEach
-
-						val halfNameWidth = nameWidth / 2
-
-						if (entity !is LivingEntity) {
-							if (background) {
-								screenRect(anchorX - halfNameWidth - trueBGSizeX, anchorY - trueBGSizeY, nameWidth + (trueBGSizeX * 2), size + (trueBGSizeY * 2), backgroundColor)
-							}
-							screenText(nameText, anchorX, anchorY, size, style = textStyle, centered = true)
-							return@forEach
-						}
-
-						val healthCount = if (health) entity.fullHealth else -1.0
-						val healthText = if (health) " ${healthCount.format(precision = healthDecimals)}" else ""
-						val healthWidth =
-							FontHandler.getStringWidthNormalized(healthText, size)
-								.let { if (healthCount > 0) it + trueSpacingX else it }
-
-						val pingCount = if (ping && entity is PlayerEntity) connection.getPlayerListEntry(entity.uuid)?.latency ?: -1 else -1
-						val pingText = if (pingCount >= 0) " [$pingCount]" else ""
-						val pingWidth =
-							FontHandler.getStringWidthNormalized(pingText, size)
-								.let { if (pingCount >= 0) it + trueSpacingX else it }
-
-						var combinedWidth = nameWidth + healthWidth + pingWidth
-						val nameX = anchorX - (combinedWidth * 0.5f)
-
-						val itemName = itemName && !entity.mainHandStack.isEmpty
-						val itemNameText = if (itemName) entity.mainHandStack.name.string else ""
-						val itemNameSize = if (itemName) size * itemNameScale else 0f
-
-						if (background) {
-							anchorY += trueBGSizeY
-							val itemNameWidth = FontHandler.getStringWidthNormalized(itemNameText, itemNameSize)
-							val maxWidth =
-								if (itemName) max(itemNameWidth, combinedWidth)
-								else combinedWidth
-							screenRect((anchorX - (maxWidth * 0.5f)) - trueBGSizeX, anchorY - trueBGSizeY, maxWidth + (trueBGSizeX * 2), size + itemNameSize + trueSpacingY + (trueBGSizeY * 2), backgroundColor)
-						}
-
-						if (itemName) {
-							screenText(itemNameText, anchorX, anchorY, itemNameSize, centered = true)
-							anchorY += (itemNameSize * 1.1f) + trueSpacingY
-						}
-						screenText(nameText, nameX, anchorY, size, style = textStyle)
-						if (healthCount >= 0) {
-							val healthColor = lerp(entity.fullHealth / entity.maxFullHealth, Color.RED, Color.GREEN).brighter()
-							screenText(healthText, nameX + nameWidth + trueSpacingX, anchorY, size, style = textStyle.apply { color = healthColor })
-						}
-						if (pingCount >= 0) {
-							val pingColor = lerp(pingCount / 500.0, Color.GREEN, Color.RED).brighter()
-							screenText(pingText, nameX + nameWidth + healthWidth + trueSpacingX, anchorY, size, style = textStyle.apply { color = pingColor })
-						}
-
-						if (!gear) return@forEach
-
-						if (background) anchorY += trueBGSizeY
-
-						if (EquipmentSlot.entries.none { it.index in 1..4 && !entity.getEquippedStack(it).isEmpty }) {
-							anchorY -= size * 0.5f
-							if (mainItem && !entity.mainHandStack.isEmpty)
-								renderItem(entity.mainHandStack, nameX - trueItemScaleX - trueSpacingX, anchorY)
-							if (offhandItem && !entity.offHandStack.isEmpty)
-								renderItem(entity.offHandStack, anchorX + (combinedWidth * 0.5f) + trueSpacingX, anchorY)
-						} else drawArmorAndItems(entity, anchorX, anchorY + size + trueSpacingY)
-					}
+			}
+		val look by observe { look() }
+		Box(Modifier.fillMaxSize()) {
+			entities.orEmpty().forEach { entity ->
+				key(entity.id) { Nametag(entity, look) }
 			}
 		}
 	}
 
-	private fun RenderBuilder.drawArmorAndItems(entity: LivingEntity, x: Float, y: Float) {
-		val stepAmount = trueItemScaleX + trueSpacingX
-		var iteratorX = x - (stepAmount * 3) + (trueSpacingX * 0.5f)
-		if (mainItem && !entity.mainHandStack.isEmpty) renderItem(entity.mainHandStack, iteratorX, y)
-		iteratorX += stepAmount
-		val headStack = entity.getEquippedStack(EquipmentSlot.HEAD)
-		val chestStack = entity.getEquippedStack(EquipmentSlot.CHEST)
-		val legsStack = entity.getEquippedStack(EquipmentSlot.LEGS)
-		val feetStack = entity.getEquippedStack(EquipmentSlot.FEET)
-		if (!headStack.isEmpty) renderItem(headStack, iteratorX, y)
-		iteratorX += stepAmount
-		if (!chestStack.isEmpty) renderItem(chestStack, iteratorX, y)
-		iteratorX += stepAmount
-		if (!legsStack.isEmpty) renderItem(legsStack, iteratorX, y)
-		iteratorX += stepAmount
-		if (!feetStack.isEmpty) renderItem(feetStack, iteratorX, y)
-		iteratorX += stepAmount
-		if (offhandItem && !entity.offHandStack.isEmpty) renderItem(entity.offHandStack, iteratorX, y)
+	@Composable
+	private fun Nametag(entity: Entity, look: Look) {
+		val anchor = observe { anchor(entity) }
+		val name by observe { entity.displayName?.string.orEmpty() }
+		val textLook by observe {
+			val config =
+				if (entity is PlayerEntity && entity.isFriend) friendTextConfig
+				else otherTextConfig
+			config.getSDFStyle()
+		}
+		val size = look.textSize.sp
+		val gap = Arrangement.spacedBy(look.textSpacing.dp)
+
+		Column(
+			modifier = Modifier
+				.wrapContentSize(Alignment.TopStart, unbounded = true)
+				.graphicsLayer {
+					val at = anchor.value
+					alpha =
+						if (at == null) 0f
+						else 1f
+					translationX = (at?.x ?: 0f) - (this.size.width * 0.5f)
+					translationY = (at?.y ?: 0f) - this.size.height
+				},
+			horizontalAlignment = Alignment.CenterHorizontally
+		) {
+			if (entity is LivingEntity && look.gear) Gear(entity, look, textLook)
+			Column(
+				modifier = Modifier
+					.background(
+						if (look.background) look.backgroundColor.toCompose()
+						else androidx.compose.ui.graphics.Color.Transparent
+					)
+					.padding(look.backgroundPadding.dp),
+				horizontalAlignment = Alignment.CenterHorizontally
+			) {
+				Row(horizontalArrangement = gap) {
+					TagText(name, textLook, size)
+					if (entity is LivingEntity && look.health) Health(entity, look, textLook)
+					if (entity is PlayerEntity && look.ping) Ping(entity, textLook, size)
+				}
+				if (entity is LivingEntity && look.itemName) HeldName(entity, look, textLook)
+			}
+		}
 	}
 
-	private fun RenderBuilder.renderItem(stack: ItemStack, x: Float, y: Float) {
-		screenGuiItem(stack, x, y, trueItemScaleY, centered = false)
-		var iteratorY = y
-		iteratorY += trueItemScaleY
-		if (durabilityMode != DurabilityMode.None && stack.isDamageable) {
-			val dura = (1 - (stack.damage / stack.maxDamage.toDouble()))
-			if (durabilityMode.bar) {
-				val yOffset = trueItemScaleY / 16
-				val xOffset = trueItemScaleX / 16
-				val maxWidth = xOffset * 14
-				screenRect(x + xOffset, y + yOffset, maxWidth, yOffset * 2, Color.BLACK)
-				screenRect(x + xOffset, y + (yOffset * 2), maxWidth * dura.toFloat(), yOffset, lerp(dura, Color.RED, Color.GREEN).brighter())
-			}
-			if (durabilityMode.text) {
-				val duraText = "${(dura * 100).toInt()}%"
-				val textSize = FontHandler.getSizeForWidthNormalized(duraText, trueItemScaleX) * 0.9f
-				screenText(duraText, x + (trueItemScaleX * 0.5f), iteratorY, textSize.coerceAtMost(trueItemScaleY * 0.33f), centered = true, style = RenderBuilder.SDFStyle(color = lerp(dura, Color.RED, Color.GREEN).brighter()))
-			}
+	@Composable
+	private fun Health(entity: LivingEntity, look: Look, textLook: RenderBuilder.SDFStyle) {
+		val text by observe { entity.fullHealth.format(precision = look.healthDecimals) }
+		val color by observe { lerp(entity.fullHealth / entity.maxFullHealth, Color.RED, Color.GREEN).brighter() }
+		TagText(text, textLook, look.textSize.sp, color)
+	}
+
+	@Composable
+	private fun Ping(entity: PlayerEntity, textLook: RenderBuilder.SDFStyle, size: TextUnit) {
+		val latency by observeSafe { connection.getPlayerListEntry(entity.uuid)?.latency }
+		val shown = latency ?: return
+		TagText("[$shown]", textLook, size, lerp(shown / MAX_PING, Color.GREEN, Color.RED).brighter())
+	}
+
+	@Composable
+	private fun HeldName(entity: LivingEntity, look: Look, textLook: RenderBuilder.SDFStyle) {
+		val held by observe {
+			entity.mainHandStack.takeUnless { it.isEmpty }?.name?.string
 		}
-		if (itemCount && stack.isStackable && stack.count > 1) {
-			val countText = "${stack.count}"
-			val textSize = trueItemScaleY * 0.5f
-			val textWidth = FontHandler.getStringWidthNormalized(countText, textSize)
-			screenText(countText, x - (textWidth - trueItemScaleX), y, textSize)
+		TagText(held ?: return, textLook, look.textSize.sp * look.itemNameScale)
+	}
+
+	@Composable
+	private fun Gear(entity: LivingEntity, look: Look, textLook: RenderBuilder.SDFStyle) {
+		val stacks by observe {
+			buildList {
+				if (look.mainItem) add(entity.mainHandStack)
+				ARMOR_SLOTS.forEach { add(entity.getEquippedStack(it)) }
+				if (look.offhandItem) add(entity.offHandStack)
+			}.filterNot { it.isEmpty }
+		}
+		if (stacks.isEmpty()) return
+		Row(
+			modifier = Modifier.offset(y = -look.armorOffset.dp),
+			horizontalArrangement = Arrangement.spacedBy(look.armorSpacing.dp),
+			verticalAlignment = Alignment.Bottom
+		) {
+			stacks.forEach { GearItem(it, look, textLook) }
 		}
 	}
+
+	@Composable
+	private fun GearItem(stack: ItemStack, look: Look, textLook: RenderBuilder.SDFStyle) {
+		val remaining by
+			observe {
+				if (look.durabilityMode.text && stack.isDamageable) 1 - (stack.damage / stack.maxDamage.toDouble())
+				else null
+			}
+		val enchants by
+			observe {
+				if (look.enchantments) enchantLabels(stack)
+				else emptyList()
+			}
+		Column(horizontalAlignment = Alignment.CenterHorizontally) {
+			enchants.forEach { enchant ->
+				TagText(
+					enchant.text,
+					textLook,
+					look.textSize.sp * ENCHANTMENT_SCALE,
+					if (enchant.curse) Color.RED
+					else textLook.color
+				)
+			}
+			if (look.durabilityMode.text) {
+				val shown = remaining
+				TagText(
+					shown?.let { "${(it * 100).toInt()}%" }.orEmpty(),
+					textLook,
+					look.textSize.sp * DURABILITY_SCALE,
+					shown?.let { lerp(it, Color.RED, Color.GREEN).brighter() } ?: textLook.color
+				)
+			}
+			ItemIcon(stack, look.itemSize.dp, snapped = false, damageBar = look.durabilityMode.bar)
+		}
+	}
+
+	@Composable
+	private fun TagText(text: String, look: RenderBuilder.SDFStyle, size: TextUnit, color: Color = look.color) {
+		val em = with(LocalDensity.current) { size.toPx() }
+		val style = Type.body.copy(fontSize = size, lineHeight = size * LINE_HEIGHT)
+		val reach = em * SHADOW_REACH
+		Text(
+			text,
+			color = color.toCompose(),
+			style = style.copy(
+				shadow = look.shadow?.let {
+					Shadow(it.color.toCompose(), Offset(it.offsetX * reach, it.offsetY * reach), it.softness * em)
+				}
+			)
+		)
+	}
+
+	private fun enchantLabels(stack: ItemStack) =
+		stack.enchantments.enchantmentEntries.map { entry ->
+			val enchantment = entry.key.value()
+			val level =
+				if (enchantment.maxLevel > 1) entry.intValue.toString()
+				else ""
+			EnchantLabel(shortName(enchantment.description().string) + level, entry.key.isIn(EnchantmentTags.CURSE))
+		}
+
+	private fun shortName(name: String): String {
+		val words = name.split(' ').filter { it.isNotEmpty() && it.lowercase() !in SKIPPED_WORDS }
+		if (words.size < 2) return name.take(SHORT_NAME_LENGTH)
+		return words.take(2).joinToString("") { it.take(SHORT_NAME_LENGTH / 2) }
+	}
+
+	private fun anchor(entity: Entity): Offset? {
+		val box = entity.interpolatedBox
+		val center = box.center
+		val normalized = worldToScreenNormalized(Vec3d(center.x, box.maxY + yOffset, center.z)) ?: return null
+		if (normalized.x !in VISIBLE || normalized.y !in VISIBLE) return null
+		return Offset(normalized.x * mc.window.framebufferWidth, (1f - normalized.y) * mc.window.framebufferHeight)
+	}
+
+	private fun look() =
+		Look(
+			textSize,
+			itemSize,
+			textSpacing,
+			health,
+			healthDecimals,
+			ping,
+			gear,
+			mainItem,
+			offhandItem,
+			itemName,
+			itemNameScale,
+			enchantments,
+			armorSpacing,
+			armorOffset,
+			durabilityMode,
+			background,
+			backgroundColor,
+			backgroundPadding
+		)
 
 	@JvmStatic
 	fun shouldRenderNametag(entity: Entity) =
@@ -264,4 +354,27 @@ object Nametags : Module(
 		Bar(false, true),
 		Both(true, true)
 	}
+
+	private data class EnchantLabel(val text: String, val curse: Boolean)
+
+	private data class Look(
+		val textSize: Float,
+		val itemSize: Float,
+		val textSpacing: Int,
+		val health: Boolean,
+		val healthDecimals: Int,
+		val ping: Boolean,
+		val gear: Boolean,
+		val mainItem: Boolean,
+		val offhandItem: Boolean,
+		val itemName: Boolean,
+		val itemNameScale: Float,
+		val enchantments: Boolean,
+		val armorSpacing: Float,
+		val armorOffset: Float,
+		val durabilityMode: DurabilityMode,
+		val background: Boolean,
+		val backgroundColor: Color,
+		val backgroundPadding: Float
+	)
 }

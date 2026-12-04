@@ -93,21 +93,6 @@ object LambdaVertexFormats {
         1
     )
 
-    val SCREEN_FACE_FORMAT: VertexFormat = VertexFormat.builder()
-        .add("Position", VertexFormatElement.POSITION)
-        .add("Color", VertexFormatElement.COLOR)
-        .add("Layer", LAYER_ELEMENT)
-        .build()
-
-    val SCREEN_LINE_FORMAT: VertexFormat = VertexFormat.builder()
-        .add("Position", VertexFormatElement.POSITION)
-        .add("Color", VertexFormatElement.COLOR)
-        .add("Direction", DIRECTION_2D_ELEMENT)
-        .add("LineWidth", LINE_WIDTH_FLOAT)
-        .add("Dash", DASH_ELEMENT)
-        .add("Layer", LAYER_ELEMENT)
-        .build()
-
     val SDF_STYLE_ELEMENT: VertexFormatElement = VertexFormatElement.register(
         23,
         0,
@@ -125,14 +110,6 @@ object LambdaVertexFormats {
         .add("SDFStyle", SDF_STYLE_ELEMENT)
         .build()
 
-    val SCREEN_TEXT_SDF_FORMAT: VertexFormat = VertexFormat.builder()
-        .add("Position", VertexFormatElement.POSITION)
-        .add("UV0", VertexFormatElement.UV0)
-        .add("Color", VertexFormatElement.COLOR)
-        .add("SDFStyle", SDF_STYLE_ELEMENT)
-        .add("Layer", LAYER_ELEMENT)
-        .build()
-
     val OVERLAY_UV_ELEMENT: VertexFormatElement = VertexFormatElement.register(
         25,
         0,
@@ -140,14 +117,6 @@ object LambdaVertexFormats {
         VertexFormatElement.Usage.GENERIC,
         4
     )
-
-    val SCREEN_IMAGE_FORMAT: VertexFormat = VertexFormat.builder()
-        .add("Position", VertexFormatElement.POSITION)
-        .add("UV0", VertexFormatElement.UV0)
-        .add("Color", VertexFormatElement.COLOR)
-        .add("OverlayUV", OVERLAY_UV_ELEMENT)
-        .add("Layer", LAYER_ELEMENT)
-        .build()
 
     val WORLD_IMAGE_FORMAT: VertexFormat = VertexFormat.builder()
         .add("Position", VertexFormatElement.POSITION)

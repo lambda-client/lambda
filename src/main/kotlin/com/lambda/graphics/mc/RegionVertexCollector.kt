@@ -43,10 +43,6 @@ class RegionVertexCollector {
 	val modelVerticesOutlined = ConcurrentHashMap<Int, ConcurrentHashMap<ImageBatchKey, ConcurrentLinkedDeque<ModelVertex>>>()
 	val worldImageVerticesOutlined = ConcurrentHashMap<Int, ConcurrentHashMap<ImageBatchKey, ConcurrentLinkedDeque<WorldImageVertex>>>()
 
-	val screenFaceVertices = ConcurrentLinkedDeque<ScreenFaceVertex>()
-	val screenEdgeVertices = ConcurrentLinkedDeque<ScreenEdgeVertex>()
-	val screenTextVertices = ConcurrentLinkedDeque<ScreenTextVertex>()
-
 	val depthTestedCustomOutlines = mutableMapOf<Int, OutlineStyle>()
 	val xrayCustomOutlines = mutableMapOf<Int, OutlineStyle>()
 
@@ -90,45 +86,6 @@ class RegionVertexCollector {
 		val animationSpeed: Float = 0f
 	)
 
-	data class ScreenFaceVertex(
-		val x: Float, val y: Float,
-		val r: Int, val g: Int, val b: Int, val a: Int,
-		val layer: Float
-	)
-
-	data class ScreenEdgeVertex(
-		val x: Float, val y: Float,
-		val r: Int, val g: Int, val b: Int, val a: Int,
-		val dx: Float, val dy: Float,
-		val lineWidth: Float,
-		val dashLength: Float = 0f,
-		val gapLength: Float = 0f,
-		val dashOffset: Float = 0f,
-		val animationSpeed: Float = 0f,
-		val layer: Float = 0f
-	)
-
-	data class ScreenTextVertex(
-		val x: Float, val y: Float, val layerType: Int,
-		val u: Float, val v: Float,
-		val r: Int, val g: Int, val b: Int, val a: Int,
-		val outlineWidth: Float = 0f,
-		val glowRadius: Float = 0f,
-		val shadowSoftness: Float = 0f,
-		val threshold: Float = 0.5f,
-		val layer: Float = 0f
-	)
-
-	data class ScreenImageVertex(
-		val x: Float, val y: Float,
-		val u: Float, val v: Float,
-		val r: Int, val g: Int, val b: Int, val a: Int,
-		val overlayU: Float, val overlayV: Float,
-		val hasOverlay: Float,
-		val diffuseAmount: Float,
-		val layer: Float
-	)
-
 	data class WorldImageVertex(
 		val localX: Float, val localY: Float,
 		val u: Float, val v: Float,
@@ -160,14 +117,7 @@ class RegionVertexCollector {
 	)
 
 	private val worldImageBatches = ConcurrentHashMap<ImageBatchKey, ConcurrentLinkedDeque<WorldImageVertex>>()
-	private val screenImageBatches = ConcurrentHashMap<ImageBatchKey, ConcurrentLinkedDeque<ScreenImageVertex>>()
 	private val worldModelBatches = ConcurrentHashMap<ImageBatchKey, ConcurrentLinkedDeque<ModelVertex>>()
-	private val screenModelBatches = ConcurrentHashMap<ImageBatchKey, ConcurrentLinkedDeque<ModelVertex>>()
-
-	fun addScreenImageVertices(texture: GpuTextureView, vertices: List<ScreenImageVertex>, useNearestFilter: Boolean = false) {
-		val key = ImageBatchKey(texture, useNearestFilter)
-		screenImageBatches.getOrPut(key) { ConcurrentLinkedDeque() }.addAll(vertices)
-	}
 
 	fun addWorldImageVertices(
 		texture: GpuTextureView, 
@@ -195,11 +145,6 @@ class RegionVertexCollector {
 			val idMap = modelVerticesOutlined.getOrPut(outlineId) { ConcurrentHashMap() }
 			idMap.getOrPut(key) { ConcurrentLinkedDeque() }.addAll(vertices)
 		}
-	}
-
-	fun addScreenModelVertices(texture: GpuTextureView, vertices: List<ModelVertex>, useNearestFilter: Boolean = false) {
-		val key = ImageBatchKey(texture, useNearestFilter)
-		screenModelBatches.getOrPut(key) { ConcurrentLinkedDeque() }.addAll(vertices)
 	}
 
 	fun addFaceVertex(x: Float, y: Float, z: Float, color: Color, outlineId: Int? = null) {
@@ -272,40 +217,6 @@ class RegionVertexCollector {
 		)
 		if (outlineId == null) textVertices.add(vertex)
 		else textVerticesOutlined.getOrPut(outlineId) { ConcurrentLinkedDeque() }.add(vertex)
-	}
-
-	fun addScreenFaceVertex(x: Float, y: Float, color: Color, layer: Float) {
-		screenFaceVertices.add(ScreenFaceVertex(x, y, color.red, color.green, color.blue, color.alpha, layer))
-	}
-
-	fun addScreenEdgeVertex(x: Float, y: Float, color: Color, dx: Float, dy: Float, lineWidth: Float, layer: Float) {
-		screenEdgeVertices.add(ScreenEdgeVertex(x, y, color.red, color.green, color.blue, color.alpha, dx, dy, lineWidth, layer = layer))
-	}
-
-	fun addScreenEdgeVertex(
-		x: Float, y: Float,
-		color: Color,
-		dx: Float, dy: Float,
-		lineWidth: Float,
-		dashStyle: LineDashStyle?,
-		layer: Float
-	) {
-		if (dashStyle == null) addScreenEdgeVertex(x, y, color, dx, dy, lineWidth, layer)
-		else {
-			screenEdgeVertices.add(
-				ScreenEdgeVertex(
-					x, y,
-					color.red, color.green, color.blue, color.alpha,
-					dx, dy,
-					lineWidth,
-					dashStyle.dashLength,
-					dashStyle.gapLength,
-					dashStyle.offset,
-					if (dashStyle.animated) dashStyle.animationSpeed else 0f,
-					layer
-				)
-			)
-		}
 	}
 
 	fun buildWorld(): BuiltWorldResult {
@@ -422,155 +333,6 @@ class RegionVertexCollector {
 		return result
 	}
 
-	private fun buildScreenFaces(): BuiltBatch? {
-		if (screenFaceVertices.isEmpty()) return null
-		val vertices = screenFaceVertices.toList()
-		screenFaceVertices.clear()
-
-		var result: BuiltBatch? = null
-		BufferAllocator(vertices.size * 24).use { allocator ->
-			val builder = BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, LambdaVertexFormats.SCREEN_FACE_FORMAT)
-			vertices.forEach { v -> 
-				builder.vertex(v.x, v.y, 0f).color(v.r, v.g, v.b, v.a)
-				builder.beginElement(LambdaVertexFormats.LAYER_ELEMENT).let { p ->
-					if (p != -1L) MemoryUtil.memPutFloat(p, v.layer)
-				}
-			}
-			builder.endNullable()?.let { built ->
-				val copy = MemoryUtil.memAlloc(built.buffer.remaining())
-				copy.put(built.buffer)
-				copy.flip()
-				result = BuiltBatch(copy, built.drawParameters.indexCount())
-				built.close()
-			}
-		}
-		return result
-	}
-
-	private fun buildScreenEdges(): BuiltBatch? {
-		if (screenEdgeVertices.isEmpty()) return null
-		val vertices = screenEdgeVertices.toList()
-		screenEdgeVertices.clear()
-
-		var result: BuiltBatch? = null
-		BufferAllocator(vertices.size * 52).use { allocator ->
-			val builder = BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, LambdaVertexFormats.SCREEN_LINE_FORMAT)
-			vertices.forEach { v ->
-				builder.vertex(v.x, v.y, 0f).color(v.r, v.g, v.b, v.a)
-				builder.beginElement(LambdaVertexFormats.DIRECTION_2D_ELEMENT).let { p ->
-					if (p != -1L) { MemoryUtil.memPutFloat(p, v.dx); MemoryUtil.memPutFloat(p + 4, v.dy) }
-				}
-				builder.beginElement(LambdaVertexFormats.LINE_WIDTH_FLOAT).let { p ->
-					if (p != -1L) MemoryUtil.memPutFloat(p, v.lineWidth)
-				}
-				builder.beginElement(LambdaVertexFormats.DASH_ELEMENT).let { p ->
-					if (p != -1L) {
-						MemoryUtil.memPutFloat(p, v.dashLength); MemoryUtil.memPutFloat(p + 4, v.gapLength); MemoryUtil.memPutFloat(p + 8, v.dashOffset); MemoryUtil.memPutFloat(p + 12, v.animationSpeed)
-					}
-				}
-				builder.beginElement(LambdaVertexFormats.LAYER_ELEMENT).let { p ->
-					if (p != -1L) MemoryUtil.memPutFloat(p, v.layer)
-				}
-			}
-			builder.endNullable()?.let { built ->
-				val copy = MemoryUtil.memAlloc(built.buffer.remaining())
-				copy.put(built.buffer)
-				copy.flip()
-				result = BuiltBatch(copy, built.drawParameters.indexCount())
-				built.close()
-			}
-		}
-		return result
-	}
-
-	private fun buildScreenText(): BuiltBatch? {
-		if (screenTextVertices.isEmpty()) return null
-		val vertices = screenTextVertices.toList()
-		screenTextVertices.clear()
-
-		var result: BuiltBatch? = null
-		BufferAllocator(vertices.size * 48).use { allocator ->
-			val builder = BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, LambdaVertexFormats.SCREEN_TEXT_SDF_FORMAT)
-			vertices.forEach { v ->
-				builder.vertex(v.x, v.y, v.layerType.toFloat()).texture(v.u, v.v).color(v.r, v.g, v.b, v.a)
-				builder.beginElement(LambdaVertexFormats.SDF_STYLE_ELEMENT).let { p ->
-					if (p != -1L) {
-						MemoryUtil.memPutFloat(p, v.outlineWidth); MemoryUtil.memPutFloat(p + 4, v.glowRadius); MemoryUtil.memPutFloat(p + 8, v.shadowSoftness); MemoryUtil.memPutFloat(p + 12, v.threshold)
-					}
-				}
-				builder.beginElement(LambdaVertexFormats.LAYER_ELEMENT).let { p ->
-					if (p != -1L) MemoryUtil.memPutFloat(p, v.layer)
-				}
-			}
-			builder.endNullable()?.let { built ->
-				val copy = MemoryUtil.memAlloc(built.buffer.remaining())
-				copy.put(built.buffer)
-				copy.flip()
-				result = BuiltBatch(copy, built.drawParameters.indexCount())
-				built.close()
-			}
-		}
-		return result
-	}
-
-	fun buildScreen(): BuiltScreenResult {
-		val faces = buildScreenFaces()
-		val edges = buildScreenEdges()
-		val text = buildScreenText()
-		val images = buildScreenImageBatches()
-		val models = buildScreenModelBatches()
-		return BuiltScreenResult(faces, edges, text, images, models)
-	}
-
-	private fun buildScreenImageBatches(): List<BuiltTextureBatch> {
-		if (screenImageBatches.isEmpty()) return emptyList()
-
-		val results = mutableListOf<BuiltTextureBatch>()
-		
-		screenImageBatches.forEach { (batchKey, vertexDeque) ->
-			val vertices = vertexDeque.toList()
-			vertexDeque.clear()
-			if (vertices.isEmpty()) return@forEach
-
-			BufferAllocator(vertices.size * 44).use { allocator ->
-				val builder = BufferBuilder(
-					allocator,
-					VertexFormat.DrawMode.QUADS,
-					LambdaVertexFormats.SCREEN_IMAGE_FORMAT
-				)
-
-				vertices.forEach { v ->
-					builder.vertex(v.x, v.y, 0f)
-						.texture(v.u, v.v)
-						.color(v.r, v.g, v.b, v.a)
-
-					val overlayPointer = builder.beginElement(LambdaVertexFormats.OVERLAY_UV_ELEMENT)
-					if (overlayPointer != -1L) {
-						MemoryUtil.memPutFloat(overlayPointer, v.overlayU)
-						MemoryUtil.memPutFloat(overlayPointer + 4L, v.overlayV)
-						MemoryUtil.memPutFloat(overlayPointer + 8L, v.hasOverlay)
-						MemoryUtil.memPutFloat(overlayPointer + 12L, v.diffuseAmount)
-					}
-
-					val layerPointer = builder.beginElement(LambdaVertexFormats.LAYER_ELEMENT)
-					if (layerPointer != -1L) {
-						MemoryUtil.memPutFloat(layerPointer, v.layer)
-					}
-				}
-
-				builder.endNullable()?.let { built ->
-					val copy = MemoryUtil.memAlloc(built.buffer.remaining())
-					copy.put(built.buffer)
-					copy.flip()
-					results.add(BuiltTextureBatch(batchKey.textureView, copy, built.drawParameters.indexCount(), batchKey.useNearestFilter))
-					built.close()
-				}
-			}
-		}
-		screenImageBatches.clear()
-		return results
-	}
-
 	fun buildWorldImageBatches(): List<BuiltTextureBatch> {
 		if (worldImageBatches.isEmpty()) return emptyList()
 		val results = mutableListOf<BuiltTextureBatch>()
@@ -646,49 +408,6 @@ class RegionVertexCollector {
 			}
 		}
 		worldModelBatches.clear()
-		return results
-	}
-
-	private fun buildScreenModelBatches(): List<BuiltTextureBatch> {
-		if (screenModelBatches.isEmpty()) return emptyList()
-		val results = mutableListOf<BuiltTextureBatch>()
-		screenModelBatches.forEach { (batchKey, vertexDeque) ->
-			val vertices = vertexDeque.toList()
-			vertexDeque.clear()
-			if (vertices.isEmpty()) return@forEach
-			BufferAllocator(vertices.size * 88).use { allocator ->
-				val builder = BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, LambdaVertexFormats.WORLD_MODEL_FORMAT)
-				vertices.forEach { v ->
-					builder.vertex(v.x, v.y, v.z).color(v.r, v.g, v.b, v.a).texture(v.u, v.v)
-					builder.beginElement(LambdaVertexFormats.OVERLAY_UV_ELEMENT).let { p ->
-						if (p != -1L) { MemoryUtil.memPutFloat(p, v.overlayU); MemoryUtil.memPutFloat(p + 4, v.overlayV); MemoryUtil.memPutFloat(p + 8, v.hasOverlay); MemoryUtil.memPutFloat(p + 12, v.diffuseAmount) }
-					}
-					builder.beginElement(VertexFormatElement.UV2).let { p ->
-						if (p != -1L) { MemoryUtil.memPutShort(p, (v.light and 0xFFFF).toShort()); MemoryUtil.memPutShort(p + 2, ((v.light shr 16) and 0xFFFF).toShort()) }
-					}
-					builder.beginElement(LambdaVertexFormats.LIGHT_DIR_ELEMENT).let { p ->
-						if (p != -1L) { MemoryUtil.memPutFloat(p, v.lx); MemoryUtil.memPutFloat(p + 4, v.ly); MemoryUtil.memPutFloat(p + 8, v.lz) }
-					}
-					builder.beginElement(LambdaVertexFormats.LIGHT_1_DIR_ELEMENT).let { p ->
-						if (p != -1L) { MemoryUtil.memPutFloat(p, v.l1x); MemoryUtil.memPutFloat(p + 4, v.l1y); MemoryUtil.memPutFloat(p + 8, v.l1z) }
-					}
-					builder.beginElement(LambdaVertexFormats.NORMAL_FLOAT).let { p ->
-						if (p != -1L) { MemoryUtil.memPutFloat(p, v.nx); MemoryUtil.memPutFloat(p + 4, v.ny); MemoryUtil.memPutFloat(p + 8, v.nz) }
-					}
-					builder.beginElement(LambdaVertexFormats.EDGE_DATA_ELEMENT).let { p ->
-						if (p != -1L) { MemoryUtil.memPutFloat(p, v.edgeX); MemoryUtil.memPutFloat(p + 4, v.edgeY) }
-					}
-				}
-				builder.endNullable()?.let { built ->
-					val copy = MemoryUtil.memAlloc(built.buffer.remaining())
-					copy.put(built.buffer)
-					copy.flip()
-					results.add(BuiltTextureBatch(batchKey.textureView, copy, built.drawParameters.indexCount(), batchKey.useNearestFilter))
-					built.close()
-				}
-			}
-		}
-		screenModelBatches.clear()
 		return results
 	}
 
@@ -873,7 +592,6 @@ class RegionVertexCollector {
 data class BuiltBatch(val buffer: ByteBuffer, val indexCount: Int)
 data class BuiltTextureBatch(val textureView: GpuTextureView, val buffer: ByteBuffer, val indexCount: Int, val useNearestFilter: Boolean = false)
 data class BuiltWorldResult(val faces: BuiltBatch?, val edges: BuiltBatch?, val text: BuiltBatch?, val models: List<BuiltTextureBatch>, val images: List<BuiltTextureBatch>, val outlined: Map<Int, BuiltOutlineResult>, val customOutlineStyles: Map<Int, OutlineStyle> = emptyMap())
-data class BuiltScreenResult(val faces: BuiltBatch?, val edges: BuiltBatch?, val text: BuiltBatch?, val images: List<BuiltTextureBatch>, val models: List<BuiltTextureBatch>)
 data class BuiltOutlineResult(val faces: BuiltBatch?, val edges: BuiltBatch?, val text: BuiltBatch?, val models: List<BuiltTextureBatch>, val images: List<BuiltTextureBatch>)
 
 data class TextureBatchResult(
@@ -892,4 +610,3 @@ data class OutlinedBatchResult(
 )
 
 data class BufferResult(val buffer: GpuBuffer?, val indexCount: Int)
-

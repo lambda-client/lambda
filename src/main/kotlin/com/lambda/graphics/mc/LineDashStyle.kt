@@ -60,35 +60,5 @@ data class LineDashStyle(
             gapLength = size
         )
 
-        fun screenDotted(size: Float = 0.01f) = LineDashStyle(
-            dashLength = size,
-            gapLength = size
-        )
-
-        fun screenMarchingAnts(
-            dashLength: Float = 0.02f,
-            gapLength: Float = 0.01f,
-            speed: Float = 1f
-        ) = LineDashStyle(
-            dashLength = dashLength,
-            gapLength = gapLength,
-            animated = true,
-            animationSpeed = speed
-        )
-
-        fun screenDashed(dashLength: Float = 0.03f, gapLength: Float = 0.015f) = LineDashStyle(
-            dashLength = dashLength,
-            gapLength = gapLength
-        )
-
-        fun screenShortDash(size: Float = 0.015f) = LineDashStyle(
-            dashLength = size,
-            gapLength = size
-        )
-
-        fun screenLongDash(dashLength: Float = 0.04f) = LineDashStyle(
-            dashLength = dashLength,
-            gapLength = dashLength / 3f
-        )
     }
 }
