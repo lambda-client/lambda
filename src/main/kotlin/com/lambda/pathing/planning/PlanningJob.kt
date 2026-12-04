@@ -18,23 +18,24 @@
 package com.lambda.pathing.planning
 
 import com.lambda.Lambda.LOG
+import com.lambda.pathing.coarse.CoarseRoutePlan
 import com.lambda.pathing.coarse.SpeedClass
 import com.lambda.pathing.core.PlannerThreads
 import com.lambda.pathing.debug.PlanDump
-import com.lambda.pathing.debug.PlanningDebugChannel
+import com.lambda.pathing.debug.PlanningDiagnostics
+import com.lambda.pathing.rollout.TrajectoryDiagnostic
+import com.lambda.pathing.rollout.TrajectoryRollout
+import com.lambda.pathing.search.CandidatePath
 import com.lambda.pathing.search.ExecutionFeedback
 import com.lambda.pathing.search.SearchClock
 import com.lambda.pathing.search.SearchProbe
 import com.lambda.pathing.search.SearchStats
+import com.lambda.pathing.search.SearchTreeView
 import com.lambda.pathing.search.SystemSearchClock
 import com.lambda.pathing.search.plan.PlanLeg
 import com.lambda.pathing.search.plan.PublishedPath
 import com.lambda.pathing.world.snapshot.CellEdit
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-
-
 
 internal class PlanningJob(
 	private val preparation: PlanningPreparation,
@@ -47,6 +48,7 @@ internal class PlanningJob(
 	private val onRehearsalProgress: (String) -> Unit = {},
 	private val resumed: Boolean = false,
 	val throughMobs: Boolean = false,
+	private val diagnostics: () -> PlanningDiagnostics? = { null },
 ) {
 	private val world = journey.world
 	private val coarse = journey.coarse
@@ -62,6 +64,7 @@ internal class PlanningJob(
 				enter(it)
 				onRehearsalProgress(it)
 			},
+			diagnostics = diagnostics,
 		)
 	}
 
@@ -85,10 +88,26 @@ internal class PlanningJob(
 	var publications = 0
 		private set
 
-	private val probe = object : SearchProbe by PlanningDebugChannel {
+	private val probe = object : SearchProbe {
+		override val candidatesEnabled: Boolean get() = diagnostics()?.candidatesEnabled == true
+
+		override val treeEnabled: Boolean get() = diagnostics()?.treeEnabled == true
+
+		override fun tree(view: SearchTreeView) {
+			diagnostics()?.tree(view)
+		}
+
 		override fun stats(view: SearchStats) {
 			record(view)
-			PlanningDebugChannel.stats(view)
+			diagnostics()?.stats(view)
+		}
+
+		override fun attempt(rollout: TrajectoryRollout, certified: Boolean, diagnostic: TrajectoryDiagnostic?) {
+			diagnostics()?.attempt(rollout, certified, diagnostic)
+		}
+
+		override fun candidates(lines: List<CandidatePath>) {
+			diagnostics()?.candidates(lines)
 		}
 	}
 
@@ -97,12 +116,26 @@ internal class PlanningJob(
 		statsAt = System.currentTimeMillis()
 	}
 
+	private fun routed(route: CoarseRoutePlan) {
+		diagnostics()?.publishRoute(route)
+	}
+
 	private fun enter(next: String) {
 		phase = next
 		phaseSince = System.currentTimeMillis()
 	}
 
-	fun start(): CompletableFuture<PathPlanResult> = CompletableFuture.supplyAsync(::run, PLANNER)
+	fun start(): CompletableFuture<PathPlanResult> {
+		val result = CompletableFuture<PathPlanResult>()
+		PlannerThreads.thread("NeoLambda-PathPlanner") {
+			try {
+				result.complete(run())
+			} catch (failure: Throwable) {
+				result.completeExceptionally(failure)
+			}
+		}.start()
+		return result
+	}
 
 	private fun run(): PathPlanResult = if (cancelled()) PathPlanResult.Cancelled else plan()
 
@@ -114,14 +147,14 @@ internal class PlanningJob(
 		if (cancelled()) return PathPlanResult.Cancelled.also { enter("cancelled") }
 		if (frame == null) return noRoute().also { enter("no coarse route") }
 		enter("searching")
-		PlanningDebugChannel.publishRoute(frame.route)
-		LOG.info(
+		diagnostics()?.publishRoute(frame.route)
+		LOG.debug(
 			"Planning startup {} -> {}: coarse route of {} nodes to {} after {} ms, since-request={} ms; terrain: {}",
 			start, goal, frame.route.nodes.size, frame.route.goal, (System.nanoTime() - began) / 1_000_000L,
 			System.currentTimeMillis() - preparation.startedMillis, world.terrainLedger(),
 		)
 		if (rehearsal != null) return rehearse(frame).also { enter("finished: ${it::class.simpleName}") }
-		return CoarseFollower(coarse, world, snapshot, leg, frame, preparation.initial.air, preparation.profile.canDrown, keepsWalkedFrames = preparation.liveImprover, avoidsMobs = !throughMobs).use { follower ->
+		return CoarseFollower(coarse, world, snapshot, leg, frame, preparation.initial.air, preparation.profile.canDrown, keepsWalkedFrames = preparation.liveImprover, avoidsMobs = !throughMobs, onRoute = ::routed).use { follower ->
 			walk(follower).let { if (it is PathPlanResult.Failed && !throughMobs && mobsOnRoute(follower)) it.copy(mobs = true) else it }.also {
 				enter("finished: ${it::class.simpleName}")
 				dumps.outcome(it, follower)
@@ -140,9 +173,9 @@ internal class PlanningJob(
 			enter("rehearsing the spine at $micros us per expansion")
 			onRehearsalProgress(if (attempt == 0) "planning the spine" else "planning the spine, attempt ${attempt + 1}")
 			val pacing = VirtualPacing(micros)
-			outcome = CoarseFollower(coarse, world, snapshot, leg, frame, preparation.initial.air, preparation.profile.canDrown, keepsWalkedFrames = true).use { follower ->
+			outcome = CoarseFollower(coarse, world, snapshot, leg, frame, preparation.initial.air, preparation.profile.canDrown, keepsWalkedFrames = true, onRoute = ::routed).use { follower ->
 				horizon(follower, pacing, pacing, publish = { path, _ -> pacing.offer(path) }) {
-					LOG.info("Rehearsal spine at {} us {} -> {}: {} {}", micros, start, preparation.finalGoal, it, follower.ledger)
+					LOG.debug("Rehearsal spine at {} us {} -> {}: {} {}", micros, start, preparation.finalGoal, it, follower.ledger)
 				}.also {
 					dumps.outcome(it, follower)
 					planLegs = follower.planLegs(leg)
@@ -152,7 +185,7 @@ internal class PlanningJob(
 			if ((outcome as? PathPlanResult.Planned)?.path?.partial == false || outcome == PathPlanResult.Cancelled) break
 		}
 		val spine = (outcome as? PathPlanResult.Planned)?.path?.takeUnless { it.partial } ?: return outcome
-		LOG.info("Rehearsal spine: {} frames in {} ms, {} hold ticks", spine.plan.tape.frameCount, System.currentTimeMillis() - began, holdTicks)
+		LOG.debug("Rehearsal spine: {} frames in {} ms, {} hold ticks", spine.plan.tape.frameCount, System.currentTimeMillis() - began, holdTicks)
 		onRehearsal(RehearsalPoint(System.currentTimeMillis() - began, spine.plan.tape.frameCount, "spine"), spine)
 		val legs = planLegs ?: return PathPlanResult.Planned(spine)
 		return improvement.run(spine, legs, began, live = false)
@@ -184,8 +217,8 @@ internal class PlanningJob(
 			publish(path, running)
 		},
 	) {
-		LOG.info("Trajectory search {} -> {}: {} {}", start, preparation.finalGoal, it, follower.ledger)
-		PlanningDebugChannel.publishExhaustion(it)
+		LOG.debug("Trajectory search {} -> {}: {} {}", start, preparation.finalGoal, it, follower.ledger)
+		diagnostics()?.publishExhaustion(it)
 	}
 
 	private fun horizon(
@@ -218,7 +251,5 @@ internal class PlanningJob(
 
 	private companion object {
 		val SPINE_MICROS_PER_EXPANSION = longArrayOf(83, 70, 100, 60, 120)
-
-		val PLANNER: ExecutorService = Executors.newSingleThreadExecutor { PlannerThreads.thread("NeoLambda-PathPlanner", it) }
 	}
 }

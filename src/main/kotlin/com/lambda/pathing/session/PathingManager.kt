@@ -34,8 +34,9 @@ import com.lambda.interaction.manager.Manager
 import com.lambda.interaction.manager.managers.interacting.InteractManager
 import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.pathing.core.Stance
-import com.lambda.pathing.debug.PlanningDebugChannel
+import com.lambda.pathing.debug.PlanningDiagnostics
 import com.lambda.pathing.debug.ServerCorrections
+import com.lambda.pathing.planning.PathingWorlds
 import com.lambda.pathing.planning.resolveGoalStance
 import com.lambda.pathing.session.PathingSession.State
 import com.lambda.pathing.world.store.TerrainStores
@@ -59,6 +60,11 @@ object PathingManager : Manager<PathingRequest>(0) {
 	val status: State get() = session?.state ?: State.Idle
 
 	val telemetry: Telemetry get() = session?.telemetry() ?: Telemetry.EMPTY
+
+	val diagnostics: PlanningDiagnostics? get() = session?.diagnostics
+
+	@Volatile
+	var hudWatching = false
 
 	val isRouting: Boolean
 		get() = session?.active == true || queuedRequest != null || waypointRoute.queuedWaypoints > 0
@@ -115,7 +121,6 @@ object PathingManager : Manager<PathingRequest>(0) {
 		session?.release()
 		session = null
 		releaseLeases()
-		PlanningDebugChannel.reset()
 	}
 
 	override fun AutomatedSafeContext.handleRequest(request: PathingRequest) {
@@ -142,7 +147,6 @@ object PathingManager : Manager<PathingRequest>(0) {
 			journey.cancel()
 			journey = null
 		}
-		PlanningDebugChannel.reset()
 
 		val walk = PathingSession(request, journey, waypointRoute, spares)
 		session = walk
@@ -156,14 +160,14 @@ object PathingManager : Manager<PathingRequest>(0) {
 		listenUnsafe<ConnectionEvent.Disconnect> {
 			clear()
 			body = null
+			PathingWorlds.clear()
 			TerrainStores.close()
 		}
 		listenUnsafe<WorldEvent.BlockUpdate.Client> { event ->
 			if (event.world.isClient && event.oldState != event.newState &&
 				!ChunkPacketLoadContext.isActive()
 			) {
-				session?.onBlockChanged(event.pos)
-				spares.onBlockChanged(event.pos)
+				PathingWorlds.onBlockChanged(event.pos)
 			}
 		}
 		listenUnsafe<PacketEvent.Receive.Pre> { event ->
@@ -171,14 +175,12 @@ object PathingManager : Manager<PathingRequest>(0) {
 		}
 		listenUnsafe<WorldEvent.ChunkEvent.Load> { event ->
 			val pos = event.chunk.pos
-			session?.onChunkLoaded(pos.x, pos.z)
-			spares.onChunkLoaded(pos.x, pos.z)
+			PathingWorlds.onChunkLoaded(pos.x, pos.z)
 		}
 		listenUnsafe<WorldEvent.ChunkEvent.Unload> { event ->
 			val pos = event.chunk.pos
 			val sections = event.chunk.sectionArray
-			session?.onChunkUnloaded(pos.x, pos.z, sections)
-			spares.onChunkUnloaded(pos.x, pos.z, sections)
+			PathingWorlds.onChunkUnloaded(pos.x, pos.z, sections)
 		}
 		listen<TickEvent.Pre> {
 			followBody()

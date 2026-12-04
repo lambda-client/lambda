@@ -37,6 +37,8 @@ internal class PlanningSession(@Volatile private var attached: Boolean = true) :
 	@Volatile
 	private var refused: Long = 0L
 
+	val reports: Boolean get() = attached && !isCancelled
+
 	fun attach() {
 		attached = true
 	}

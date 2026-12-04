@@ -22,6 +22,7 @@ import com.lambda.config.blocks.PathingRenderConfig
 import com.lambda.context.Automated
 import com.lambda.context.SafeContext
 import com.lambda.pathing.core.Stance
+import com.lambda.pathing.debug.PlanningDiagnostics
 import com.lambda.pathing.find.AccessStances
 import com.lambda.pathing.find.AccessStances.liveView
 import com.lambda.pathing.find.BlockFinder
@@ -83,6 +84,14 @@ object PathingService {
 	val status: State get() = PathingManager.status
 
 	val telemetry: Telemetry get() = PathingManager.telemetry
+
+	val diagnostics: PlanningDiagnostics? get() = PathingManager.diagnostics
+
+	var hudWatching: Boolean
+		get() = PathingManager.hudWatching
+		set(value) {
+			PathingManager.hudWatching = value
+		}
 
 	val isRouting: Boolean get() = PathingManager.isRouting
 

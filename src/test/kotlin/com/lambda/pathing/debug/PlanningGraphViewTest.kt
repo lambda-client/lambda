@@ -26,7 +26,6 @@ import com.lambda.pathing.world.snapshot.SimulationSnapshotBounds
 import com.lambda.pathing.world.snapshot.SnapshotSimulationEnvironment
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Vec3d
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -40,18 +39,22 @@ import kotlin.test.assertTrue
  * of any size, and it must report honestly how much of the graph it left out.
  */
 class PlanningGraphViewTest {
-    @AfterTest
-    fun tearDown() = PlanningDebugChannel.reset()
+    private fun diagnostics(active: Boolean = true, limits: GraphViewLimits = GraphViewLimits()) = PlanningDiagnostics(object : PlanningDiagnostics.Wants {
+        override val planning = active
+        override val tree = active
+        override val graph = active
+        override val graphLimits = limits
+    })
 
     @Test
     fun `the graph view samples around the body and reports what it left out`() {
-        PlanningDebugChannel.begin(true)
+        val diagnostics = diagnostics()
         val planner = plannerOverFlatGround()
         planner.repair()
         planner.expandField(extraTicks = 200.0, maxExpansions = 60_000)
 
-        PlanningDebugChannel.publishGraph(planner, Vec3d(0.5, 64.0, 0.5))
-        val sample = assertNotNull(PlanningDebugChannel.graph, "an active channel must publish a graph")
+        diagnostics.publishGraph(planner, Vec3d(0.5, 64.0, 0.5))
+        val sample = assertNotNull(diagnostics.graph, "active diagnostics must publish a graph")
 
         assertEquals(planner.graphSize, sample.total, "the total must be the whole graph, not the sample")
         assertTrue(sample.nodes.isNotEmpty(), "a converged search must have touched something")
@@ -78,13 +81,13 @@ class PlanningGraphViewTest {
      */
     @Test
     fun `the graph view publishes the edges between the cells it drew`() {
-        PlanningDebugChannel.begin(true)
+        val diagnostics = diagnostics()
         val planner = plannerOverFlatGround()
         planner.repair()
         planner.expandField(extraTicks = 200.0, maxExpansions = 60_000)
 
-        PlanningDebugChannel.publishGraph(planner, Vec3d(0.5, 64.0, 0.5))
-        val sample = assertNotNull(PlanningDebugChannel.graph)
+        diagnostics.publishGraph(planner, Vec3d(0.5, 64.0, 0.5))
+        val sample = assertNotNull(diagnostics.graph)
 
         assertTrue(sample.edges.isNotEmpty(), "a converged search over open ground has expanded moves")
         assertTrue(
@@ -113,13 +116,13 @@ class PlanningGraphViewTest {
     /** The picked edge has to actually be the pick, or the flow field is decoration. */
     @Test
     fun `each cell picks its cheapest way onward exactly once`() {
-        PlanningDebugChannel.begin(true)
+        val diagnostics = diagnostics()
         val planner = plannerOverFlatGround()
         planner.repair()
         planner.expandField(extraTicks = 200.0, maxExpansions = 60_000)
 
-        PlanningDebugChannel.publishGraph(planner, Vec3d(0.5, 64.0, 0.5))
-        val sample = assertNotNull(PlanningDebugChannel.graph)
+        diagnostics.publishGraph(planner, Vec3d(0.5, 64.0, 0.5))
+        val sample = assertNotNull(diagnostics.graph)
 
         sample.edges.groupBy { it.from }.forEach { (from, outgoing) ->
             val policy = outgoing.filter { it.policy }
@@ -152,14 +155,14 @@ class PlanningGraphViewTest {
     @Test
     fun `the graph view honours the budgets it was given`() {
         val limits = GraphViewLimits(radius = 6.0, cells = 12, edges = 5)
-        PlanningDebugChannel.begin(true, limits)
+        val diagnostics = diagnostics(limits = limits)
         val planner = plannerOverFlatGround()
         planner.repair()
         planner.expandField(extraTicks = 200.0, maxExpansions = 60_000)
 
         val around = Vec3d(0.5, 64.0, 0.5)
-        PlanningDebugChannel.publishGraph(planner, around)
-        val sample = assertNotNull(PlanningDebugChannel.graph)
+        diagnostics.publishGraph(planner, around)
+        val sample = assertNotNull(diagnostics.graph)
 
         assertTrue(sample.nodes.size <= limits.cells, "drew ${sample.nodes.size} cells for ${limits.cells}")
         assertTrue(sample.edges.size <= limits.edges, "drew ${sample.edges.size} edges for ${limits.edges}")
@@ -173,15 +176,15 @@ class PlanningGraphViewTest {
         )
     }
 
-    /** Nothing is published while the channel is off, so the render cannot show a stale field. */
+    /** Nothing is published while the diagnostics are off, so the render cannot show a stale field. */
     @Test
-    fun `an inactive channel publishes no graph`() {
-        PlanningDebugChannel.begin(false)
+    fun `inactive diagnostics publish no graph`() {
+        val diagnostics = diagnostics(active = false)
         val planner = plannerOverFlatGround()
         planner.repair()
 
-        PlanningDebugChannel.publishGraph(planner, Vec3d(0.5, 64.0, 0.5))
-        assertEquals(null, PlanningDebugChannel.graph)
+        diagnostics.publishGraph(planner, Vec3d(0.5, 64.0, 0.5))
+        assertEquals(null, diagnostics.graph)
     }
 
     /** Comfortably past the longest real move, and far short of a goal-spanning edge. */

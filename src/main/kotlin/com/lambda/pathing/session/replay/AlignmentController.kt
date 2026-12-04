@@ -17,14 +17,13 @@
 
 package com.lambda.pathing.session.replay
 
+import com.lambda.Lambda.LOG
 import com.lambda.context.SafeContext
 import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.search.plan.PublishedPath
 import com.lambda.pathing.session.PathingSession
-import com.lambda.pathing.session.PathingSession.Companion.PATHING_SOURCE
-import com.lambda.util.CommunicationUtils.warn
 import com.lambda.util.player.MovementUtils.moveYaw
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -109,11 +108,7 @@ internal class AlignmentController(private val walk: PathingSession) {
 
 		walk.aligning(yawDrift)
 		if (++alignmentTicks > alignmentLimit) {
-			warn(
-				"Installing with %.2f° of launch look error; the rotation could not settle exactly."
-					.format(yawDrift),
-				PATHING_SOURCE,
-			)
+			LOG.warn("Installing with {}° of launch look error; the rotation could not settle exactly", "%.2f".format(yawDrift))
 			with(walk.admission) { install(path) }
 		}
 	}
@@ -124,11 +119,7 @@ internal class AlignmentController(private val walk: PathingSession) {
 			walk.faceStart(current.plan)
 			walk.stand()
 			if (++alignmentTicks > alignmentLimit) {
-				warn(
-					"Replaying with %.2f° of launch look error; the rotation could not settle exactly."
-						.format(yawError),
-					PATHING_SOURCE,
-				)
+				LOG.warn("Replaying with {}° of launch look error; the rotation could not settle exactly", "%.2f".format(yawError))
 			}
 			return true
 		}

@@ -27,7 +27,6 @@ import com.lambda.pathing.api.PathingService
 import com.lambda.pathing.coarse.CoarseRoutePlan
 import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.core.Stance
-import com.lambda.pathing.debug.PlanningDebugChannel
 import com.lambda.pathing.search.SearchNodeRole
 import com.lambda.pathing.search.plan.PublishedPath
 import com.lambda.pathing.search.plan.TrajectoryPlan
@@ -50,8 +49,6 @@ object PathingRenderer : Loadable {
 
 	init {
 		immediateRenderer("Pathing", depthTest = { PathingService.renderConfig.depthTest }) {
-			PlanningDebugChannel.treeWanted = config.enabled && config.renderSearchTree
-			PlanningDebugChannel.graphWanted = config.enabled && config.renderGraph
 			if (!config.enabled) return@immediateRenderer
 			telemetry = PathingService.telemetry
 			status = PathingService.status
@@ -60,7 +57,7 @@ object PathingRenderer : Loadable {
 			if (config.renderSearchTree) renderSearchTree()
 			if (config.renderPlanning) renderLivePlanning()
 			val path = telemetry.published
-			if (config.renderCoarseRoute) (path?.route ?: PlanningDebugChannel.coarseRoute)?.let { renderCoarseRoute(it) }
+			if (config.renderCoarseRoute) (path?.route ?: PathingService.diagnostics?.coarseRoute)?.let { renderCoarseRoute(it) }
 			if (path != null) {
 				if (config.renderPlanGraph) renderPlanGraph(path.plan)
 				if (config.renderTrajectory) renderTrajectory(path)
@@ -251,7 +248,7 @@ object PathingRenderer : Loadable {
 	}
 
 	private fun RenderBuilder.renderImprovement() {
-		val diffs = PlanningDebugChannel.improvements
+		val diffs = PathingService.diagnostics?.improvements.orEmpty()
 		if (diffs.isEmpty()) return
 		val width = px(config.trajectoryWidth + 2)
 		diffs.forEachIndexed { index, diff ->
@@ -284,13 +281,13 @@ object PathingRenderer : Loadable {
 	private fun RenderBuilder.renderLivePlanning() {
 		val refining = telemetry.published != null
 		val width = px(maxOf(config.trajectoryWidth / 4, 1))
-		PlanningDebugChannel.attempts.forEach { attempt ->
+		PathingService.diagnostics?.attempts.orEmpty().forEach { attempt ->
 			if (attempt.points.size < 2) return@forEach
 			val color = if (attempt.certified) config.attemptColor else config.rejectColor.setAlpha(0.3)
 			polyline(attempt.points.map { it.add(0.0, ATTEMPT_Y, 0.0) }, if (refining) color.scaleAlpha(0.5) else color, width)
 		}
 		if (config.renderCandidates) {
-			PlanningDebugChannel.candidateLines.forEach { candidate ->
+			PathingService.diagnostics?.candidateLines.orEmpty().forEach { candidate ->
 				if (candidate.points.size < 2) return@forEach
 				polyline(
 					candidate.points.map { it.add(0.0, ATTEMPT_Y + 0.05, 0.0) },
@@ -343,7 +340,7 @@ object PathingRenderer : Loadable {
 	}
 
 	private fun RenderBuilder.renderSearchTree() {
-		val tree = PlanningDebugChannel.tree ?: return
+		val tree = PathingService.diagnostics?.tree ?: return
 		val base = maxOf(config.searchTreeWidth, 1)
 		fun width(role: SearchNodeRole) = px(
 			when (role) {
@@ -390,7 +387,7 @@ object PathingRenderer : Loadable {
 	}
 
 	private fun RenderBuilder.renderSearchGraph() {
-		val sample = PlanningDebugChannel.graph ?: return
+		val sample = PathingService.diagnostics?.graph ?: return
 		if (sample.nodes.isEmpty()) return
 		val span = sample.dearest - sample.cheapest
 		fun shade(cost: Double): Color = when {

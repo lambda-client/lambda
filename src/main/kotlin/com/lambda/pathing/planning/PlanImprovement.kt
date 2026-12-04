@@ -19,7 +19,7 @@ package com.lambda.pathing.planning
 
 import com.lambda.Lambda.LOG
 import com.lambda.pathing.debug.ImprovementDiff
-import com.lambda.pathing.debug.PlanningDebugChannel
+import com.lambda.pathing.debug.PlanningDiagnostics
 import com.lambda.pathing.movement.MovementCatalog
 import com.lambda.pathing.search.ExecutionFeedback
 import com.lambda.pathing.search.plan.PlanLeg
@@ -40,6 +40,7 @@ internal class PlanImprovement(
 	private val rehearsal: Rehearsal?,
 	private val onRehearsal: (RehearsalPoint, PublishedPath) -> Unit,
 	private val onProgress: (String) -> Unit,
+	private val diagnostics: () -> PlanningDiagnostics?,
 ) {
 	fun run(spine: PublishedPath, legs: List<PlanLeg>, began: Long, live: Boolean): PathPlanResult =
 		PlanRefiner(catalog, legs, preparation.initial, preparation.profile, snapshot, preparation.seedConfig, preparation.plannerThreads, cancelled)
@@ -77,7 +78,7 @@ internal class PlanImprovement(
 			val progress = "improving: ${plan.frames} frames after ${improver.iterations} tries"
 			onProgress(progress)
 			if (improver.iterations % IMPROVER_LOG_TRIES == 0) {
-				LOG.info("{}: {} frames after {} tries, outcomes {}, certify failures {}, grafts {}", label, plan.frames, improver.iterations, refiner.outcomes, certifyFailures, refiner.grafts)
+				LOG.debug("{}: {} frames after {} tries, outcomes {}, certify failures {}, grafts {}", label, plan.frames, improver.iterations, refiner.outcomes, certifyFailures, refiner.grafts)
 			}
 			val improved = improver.step(minFrame, annealing = !performing)
 			rehearsal?.temperature = improver.temperature.takeUnless { performing }
@@ -85,21 +86,21 @@ internal class PlanImprovement(
 			val certified = refiner.certify(improved)
 			if (certified == null) {
 				certifyFailures++
-				LOG.info("{}: a {}-frame candidate failed certification", label, improved.frames)
+				LOG.debug("{}: a {}-frame candidate failed certification", label, improved.frames)
 				improver.reset(plan)
 				continue
 			}
 			plan = improved
 			val previous = best
 			best = certified.published(preparation.startedMillis, preparation.finalGoal, partial = false, best.publicationSequence + 1)
-			PlanningDebugChannel.publishImprovement(ImprovementDiff.of(previous.plan, best.plan))
+			diagnostics()?.publishImprovement(ImprovementDiff.of(previous.plan, best.plan))
 			improvedAt = System.currentTimeMillis()
-			LOG.info("{} improved to {} frames after {} tries, {} ms", label, plan.frames, improver.iterations, System.currentTimeMillis() - began)
+			LOG.debug("{} improved to {} frames after {} tries, {} ms", label, plan.frames, improver.iterations, System.currentTimeMillis() - began)
 			versions[best.publicationSequence] = plan to best
 			onRehearsal(RehearsalPoint(System.currentTimeMillis() - began, best.plan.tape.frameCount, "try ${improver.iterations}"), best)
 			if (performing && offered.add(best.publicationSequence)) publish(best, true)
 		}
-		LOG.info("{} finished: {} -> {} frames, {} expansions, {} grafts", label, spine.plan.tape.frameCount, best.plan.tape.frameCount, refiner.expansions, refiner.grafts)
+		LOG.debug("{} finished: {} -> {} frames, {} expansions, {} grafts", label, spine.plan.tape.frameCount, best.plan.tape.frameCount, refiner.expansions, refiner.grafts)
 		return PathPlanResult.Planned(best)
 	}
 

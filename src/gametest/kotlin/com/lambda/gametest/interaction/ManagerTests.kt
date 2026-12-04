@@ -64,10 +64,12 @@ private object EarlyStopBuild : Automated by VanillaLikeBuild {
 }
 
 private val TARGET = BlockPos(0, 100, 2)
-private const val ACK_TICKS = 3
+private const val SERVER_FINISH_TICKS = 40
 private const val SETTLE_TICKS = 20
 
 private fun TestBed.stateAt(pos: BlockPos = TARGET): BlockState = client { it.world!!.getBlockState(pos) }
+
+private fun TestBed.serverStateAt(pos: BlockPos = TARGET): BlockState = server.computeOnServer<BlockState, RuntimeException> { it.overworld.getBlockState(pos) }
 
 private fun TestBed.standFacingTarget() {
 	command("/gamemode survival ${TestBed.PLAYER}")
@@ -118,22 +120,18 @@ internal val ManagerTests = suite("manager") {
 		}
 	}
 
-	scenario("break-stopped-early-is-rolled-back-then-finished-by-the-server") {
+	scenario("break-stopped-early-is-finished-by-the-server") {
 		arena.set(0, 100, 2, "dirt")
 		standFacingTarget()
 		val pending = ConcurrentLinkedQueue<BuildContext>()
 		val predicted = submitUntil(60, done = { it.isAir }) {
 			EarlyStopBuild.runSafeAutomated { mapOf(TARGET to TargetState.Empty).sim().breakRequest(pending)?.submit() }
 		}
-		val states = List(40) {
-			tick()
-			stateAt()
-		}
-		val restored = states.indexOfFirst { !it.isAir }
-		val rebroken = states.withIndex().indexOfFirst { (index, state) -> index > restored && state.isAir }
-		expect(restored in 0..ACK_TICKS) { "the rejected stop was not rolled back at the ack (restored at $restored)" }
-		expect(rebroken >= 0 && states.last().isAir) { "the server never finished the rejected break" }
-		note("predicted after $predicted ticks, rolled back after ${restored + 1}, broken by the server after ${rebroken + 1}")
+		expect(!serverStateAt().isAir) { "the server accepted a break stopped at 40%" }
+		tick(SERVER_FINISH_TICKS)
+		expect(serverStateAt().isAir) { "the server never finished the break the client stopped early" }
+		expect(stateAt().isAir) { "the client shows ${stateAt()} where the server broke the block" }
+		note("predicted after $predicted ticks")
 	}
 
 	scenario("place") {

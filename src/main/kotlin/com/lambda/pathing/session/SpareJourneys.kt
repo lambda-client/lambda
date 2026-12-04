@@ -19,8 +19,6 @@ package com.lambda.pathing.session
 
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.planning.PlanningJourney
-import net.minecraft.util.math.BlockPos
-import net.minecraft.world.chunk.ChunkSection
 
 internal class SpareJourneys {
 	private var parked: PlanningJourney? = null
@@ -59,25 +57,6 @@ internal class SpareJourneys {
 
 	fun expire() {
 		if (parked != null && System.currentTimeMillis() - parkedAt > PARKED_MILLIS) dropParked()
-	}
-
-	fun advanceWarm() {
-		warm?.world?.advance()
-	}
-
-	fun onBlockChanged(pos: BlockPos) {
-		parked?.world?.onBlockChanged(pos)
-		warm?.world?.onBlockChanged(pos)
-	}
-
-	fun onChunkLoaded(x: Int, z: Int) {
-		parked?.world?.onChunkLoaded(x, z)
-		warm?.world?.onChunkLoaded(x, z)
-	}
-
-	fun onChunkUnloaded(x: Int, z: Int, sections: Array<ChunkSection>?) {
-		parked?.world?.onChunkUnloaded(x, z, sections)
-		warm?.world?.onChunkUnloaded(x, z, sections)
 	}
 
 	private companion object {

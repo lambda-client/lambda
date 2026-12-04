@@ -28,7 +28,7 @@ import com.lambda.pathing.coarse.field.FieldLabels
 import com.lambda.pathing.coarse.generators.FallEdges
 import com.lambda.pathing.core.PlannerThreads
 import com.lambda.pathing.core.Stance
-import com.lambda.pathing.debug.PlanningDebugChannel
+import com.lambda.pathing.debug.PlanningDiagnostics
 import com.lambda.pathing.world.streaming.PathingWorld
 import net.minecraft.util.math.Vec3d
 import org.apache.logging.log4j.LogManager
@@ -98,6 +98,9 @@ internal class CoarseService(
 
 	@Volatile
 	private var closed = false
+
+	@Volatile
+	var diagnostics: PlanningDiagnostics? = null
 
 	@Volatile
 	private var settling: PhaseTimings? = null
@@ -313,7 +316,7 @@ internal class CoarseService(
 		val millis = timings.elapsedMillis
 		if (millis >= SLOW_SETTLE_MILLIS) {
 			val planner = legs[leg].planner
-			LOG.info(
+			LOG.debug(
 				"Coarse leg {} from {} settled ({} graph nodes, {} anchors, {} exact edge checks, {} predecessor edge checks): {}",
 				leg, starts[leg], planner.graphSize, planner.anchorCount,
 				maxOf(planner.exactEdgeChecks - exact, 0L), maxOf(planner.arrivalEdgeChecks - arrivals, 0L), timings,
@@ -341,7 +344,7 @@ internal class CoarseService(
 		if (route == null) {
 			val group = state.edges
 			if (state.forgetMemory(start, speeds[leg])) {
-				LOG.info("Remembered terrain leaves no coarse route from {} to {}; planning leg {} without it", start, state.goal, leg)
+				LOG.debug("Remembered terrain leaves no coarse route from {} to {}; planning leg {} without it", start, state.goal, leg)
 				for (other in legs.indices) if (other != leg && group != null && legs[other].edges === group) legs[other].rebuild(starts[other], speeds[other])
 				for (other in legs.indices) if (other == leg || group != null && legs[other].edges === state.edges) dirty[other] = true
 				return
@@ -375,8 +378,10 @@ internal class CoarseService(
 			failures[leg] = null
 			published.signalAll()
 		}
-		PlanningDebugChannel.refreshGraph(planner, Vec3d(start.x + 0.5, start.y.toDouble(), start.z + 0.5))
-		PlanningDebugChannel.publishCoarse(PlanningDebugChannel.CoarseSample(frame.sequence, planner.graphSize, frame.anchorCount, timings.elapsedMillis))
+		diagnostics?.let {
+			it.refreshGraph(planner, Vec3d(start.x + 0.5, start.y.toDouble(), start.z + 0.5))
+			it.publishCoarse(PlanningDiagnostics.CoarseSample(frame.sequence, planner.graphSize, frame.anchorCount, timings.elapsedMillis))
+		}
 	}
 
 	private fun fail(leg: Int, start: Stance, reason: String) = lock.withLock {

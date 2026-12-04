@@ -159,25 +159,21 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 		walk.arrived(path)
 		walk.release(park = true)
 		val telemetry = walk.telemetry
-		info(
-			"Reached ${path.finalGoal}: ${path.plan.tape.frameCount} frames, " +
-					"${path.publicationSequence.coerceAtLeast(1)} publication(s), " +
-					"${telemetry.adopted} adoption(s), ${telemetry.holds} hold(s)" +
-					(if (telemetry.recoveries > 0) ", recovered ${telemetry.recoveries} time(s)" else "") +
-					(if (telemetry.repairs > 0) ", repaired ${telemetry.repairs} time(s)" else "") +
-					(if (telemetry.rejectedImprovements > 0) ", rejected ${telemetry.rejectedImprovements}" else "") +
-					"; max replay deviation %.2e".format(telemetry.maxDeviation),
-			PATHING_SOURCE,
+		info("Reached ${path.finalGoal} in %.1f s.".format(path.plan.tape.frameCount / TICKS_PER_SECOND), PATHING_SOURCE)
+		LOG.debug(
+			"Reached {}: {} frames, {} publication(s), {} adoption(s), {} hold(s), {} recoveries, {} repairs, {} rejected, max replay deviation {}",
+			path.finalGoal, path.plan.tape.frameCount, path.publicationSequence.coerceAtLeast(1), telemetry.adopted, telemetry.holds,
+			telemetry.recoveries, telemetry.repairs, telemetry.rejectedImprovements, "%.2e".format(telemetry.maxDeviation),
 		)
-		LOG.info(
+		LOG.debug(
 			"Pathing tape profile: {} frames vs {} bound = {} optimal; {} standing still " +
 					"({}%) in {} stop(s); {}",
 			path.plan.tape.frameCount, "%.0f".format(path.route.lowerBoundTicks),
 			"%.2fx".format(path.excessRatio), path.standingFrames(), path.standingPercent(),
 			path.standingRuns(), telemetry.cadence(),
 		)
-		LOG.info("Pathing frames by movement: {}", path.movementProfile())
-		LOG.info("Pathing {}", path.approachProfile())
+		LOG.debug("Pathing frames by movement: {}", path.movementProfile())
+		LOG.debug("Pathing {}", path.approachProfile())
 		walk.continueRoute()
 	}
 
@@ -189,21 +185,17 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 			walk.heartbeat.soon()
 			walk.telemetry.countHold()
 			walk.dumpEvent("hold", "holding at the tape terminal after ${path.plan.tape.frameCount} frames toward ${path.finalGoal}")
-			info(
-				"Holding at the tape terminal (${path.plan.tape.frameCount} frames) " +
-						"while the search continues toward ${path.finalGoal}.",
-				PATHING_SOURCE,
-			)
+			info("Waiting for the planner at the end of the planned path.", PATHING_SOURCE)
+		}
+		if (walk.launcher.current == null) {
+			replay.holding = false
+			with(walk.launcher) { resumeAfterHold() }
+			return continueReplaced(replay)
 		}
 		walk.executing(path, replay.cursor.nextFrame, if (player.isTouchingWater) TREAD_WATER_INPUT else ALIGNMENT_INPUT)
 		walk.launcher.current?.updateExecutionFrame(replay.cursor.nextFrame)
 		val terminal = path.plan.frames.last().state
 		walk.face(terminal.rotation.yaw, terminal.rotation.pitch.takeIf { terminal.touchingWater || path.plan.usesBlocks })
-
-		if (walk.launcher.current == null) {
-			replay.holding = false
-			with(walk.launcher) { resumeAfterHold() }
-		}
 	}
 
 	private fun repairUntil(replay: Replay): Int = replay.repairDeadline ?: replay.path.plan.tape.frameCount
@@ -218,7 +210,7 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 			walk.leg++
 			val remaining = walk.remainingWaypoints().size
 			info(
-				"Passed $waypoint at frame $touchFrame" +
+				"Passed $waypoint" +
 						(if (remaining > 0) ", $remaining waypoint(s) before ${path.finalGoal}." else ", heading to ${path.finalGoal}."),
 				PATHING_SOURCE,
 			)
@@ -239,7 +231,7 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 			if (junction != null && (replay.repairDeadline?.let { junction < it } != false)) {
 				replay.repairDeadline = junction
 				replay.repairDeviation = deviation
-				LOG.info(
+				LOG.debug(
 					"World changed under frame {} of the running tape; replaying to junction frame {} while the search repairs the tail",
 					first, junction,
 				)
@@ -263,7 +255,7 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 		walk.dumpEvent("divergence", report, PlanDump.ExecutionTrace.of(path.plan, frame, afterInput, observed, history))
 		val replay = walk.replay
 		if (replay != null && replay.path === path && arrivedBeforeTeleport(replay, frame)) {
-			info("The server moved the body away on arrival at ${path.finalGoal}.", PATHING_SOURCE)
+			LOG.debug("The server moved the body away on arrival at {}", path.finalGoal)
 			return complete(replay)
 		}
 		with(walk) {
@@ -311,5 +303,7 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 
 	private companion object {
 		const val REPAIR_MIN_LEAD_FRAMES = 8
+
+		const val TICKS_PER_SECOND = 20.0
 	}
 }

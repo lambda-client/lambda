@@ -27,7 +27,6 @@ import com.lambda.pathing.coarse.field.FieldEdges
 import com.lambda.pathing.coarse.field.FieldLabels
 import com.lambda.pathing.coarse.field.SwitchableValueField
 import com.lambda.pathing.core.Stance
-import com.lambda.pathing.debug.PlanningDebugChannel
 import com.lambda.pathing.movement.BodyState
 import com.lambda.pathing.physics.Vanilla
 import com.lambda.pathing.search.WorldLink
@@ -50,6 +49,7 @@ internal class CoarseFollower(
 	private val breathes: Boolean = true,
 	private val keepsWalkedFrames: Boolean = false,
 	private val avoidsMobs: Boolean = true,
+	private val onRoute: (CoarseRoutePlan) -> Unit = {},
 ) : WorldLink, LegSource, AutoCloseable {
 	private val events = world?.subscribe()
 	override val startRevision: Long? = events?.drain()?.revision
@@ -142,13 +142,13 @@ internal class CoarseFollower(
 				targets = targets.drop(1)
 				val built = breathFrom(touched, next) ?: continue
 				enter(built)
-				LOG.info("Breathing handoff at {}: next stop {}, route {} nodes", touched, next, built.route.nodes.size)
+				LOG.debug("Breathing handoff at {}: next stop {}, route {} nodes", touched, next, built.route.nodes.size)
 				return built.route
 			}
 			breath = null
 			val rejoined = coarse.frame(leg) ?: frame
 			adopt(rejoined)
-			LOG.info("Breathing stops done at {}: back on the route toward {}", touched, rejoined.goal)
+			LOG.debug("Breathing stops done at {}: back on the route toward {}", touched, rejoined.goal)
 			return rejoined.route
 		}
 		val began = System.nanoTime()
@@ -164,7 +164,7 @@ internal class CoarseFollower(
 		leg++
 		walked[leg] = arrayListOf()
 		adopt(next)
-		LOG.info("Leg handoff at {}: next goal {}, route {} nodes, waited {} ms", touched, next.goal, next.route.nodes.size, (System.nanoTime() - began) / 1_000_000L)
+		LOG.debug("Leg handoff at {}: next goal {}, route {} nodes, waited {} ms", touched, next.goal, next.route.nodes.size, (System.nanoTime() - began) / 1_000_000L)
 		return next.route
 	}
 
@@ -173,7 +173,7 @@ internal class CoarseFollower(
 		if (previous == null) {
 			leg--
 			adopt(checkNotNull(coarse.frame(leg)) { "leg $leg was walked without a coarse frame" })
-			LOG.info("Leg rewind: back toward {}", frame.goal)
+			LOG.debug("Leg rewind: back toward {}", frame.goal)
 			return frame.route
 		}
 		leg = previous.leg
@@ -186,7 +186,7 @@ internal class CoarseFollower(
 			breath = null
 			adopt(coarse.frame(leg) ?: previous.frame)
 		}
-		LOG.info("Leg rewind: back toward {}", route.goal)
+		LOG.debug("Leg rewind: back toward {}", route.goal)
 		return route
 	}
 
@@ -217,7 +217,7 @@ internal class CoarseFollower(
 			if (built == null) continue
 			targets = remaining
 			enter(built)
-			LOG.info("Breathing stops {} on the way to {}: first stop route {} nodes", planned, route.goal, built.route.nodes.size)
+			LOG.debug("Breathing stops {} on the way to {}: first stop route {} nodes", planned, route.goal, built.route.nodes.size)
 			return
 		}
 	}
@@ -233,7 +233,7 @@ internal class CoarseFollower(
 	private fun enter(next: Breath) {
 		breath = next
 		field.current = next.field
-		PlanningDebugChannel.publishRoute(next.route)
+		onRoute(next.route)
 	}
 
 	private fun adopt(next: CoarseService.Frame) {
@@ -245,7 +245,7 @@ internal class CoarseFollower(
 		}
 		field.current = edges.field(next.goal, next.labels, next.sequence)
 		adopted++
-		PlanningDebugChannel.publishRoute(next.route)
+		onRoute(next.route)
 	}
 
 	private companion object {

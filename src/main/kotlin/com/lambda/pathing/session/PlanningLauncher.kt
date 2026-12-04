@@ -20,8 +20,6 @@ package com.lambda.pathing.session
 import com.lambda.Lambda.LOG
 import com.lambda.context.SafeContext
 import com.lambda.pathing.core.Stance
-import com.lambda.pathing.debug.GraphViewLimits
-import com.lambda.pathing.debug.PlanningDebugChannel
 import com.lambda.pathing.planning.PathPlanResult
 import com.lambda.pathing.planning.PlanningJob
 import com.lambda.pathing.planning.PlanningJourney
@@ -129,15 +127,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		rewindToWaypointUnderfoot()
 		skipWaypointsUnderfoot()
 		walk.planning()
-		PlanningDebugChannel.begin(
-			PlanningDebugChannel.hudWanted || request.pathingRenderConfig.enabled &&
-					(request.pathingRenderConfig.renderPlanning || request.pathingRenderConfig.renderGraph),
-			GraphViewLimits(
-				radius = request.pathingRenderConfig.graphRadius,
-				cells = request.pathingRenderConfig.graphCellBudget,
-				edges = request.pathingRenderConfig.graphEdgeBudget,
-			),
-		)
+		walk.diagnostics.clearSearch()
 
 		val preparation = when (val prepared = preparePlanning(
 			player, request, walk.goal, walk.remainingWaypoints(),
@@ -201,7 +191,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 					deadEnd = completed.reason
 					deadEndMobs = completed.mobs
 					walk.heartbeat.soon()
-					LOG.info(
+					LOG.debug(
 						"Planning session dead-ended mid-walk ({}); planning the successor now",
 						completed.reason,
 					)
@@ -209,14 +199,14 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 				} else if (completed.mobs) {
 					current = null
 					resumeRoute = true
-					LOG.info("Planning dead-ended before motion with mobs on the route ({}); planning through them", completed.reason)
+					LOG.debug("Planning dead-ended before motion with mobs on the route ({}); planning through them", completed.reason)
 					with(walk) { planTrajectory() }
 				} else if (restarts < MAX_SESSION_RESTARTS &&
 					walk.journey?.world?.revision != session.launchRevision
 				) {
 					restarts++
 					current = null
-					LOG.info(
+					LOG.debug(
 						"Planning dead-ended before motion ({}); retrying ({}/{})",
 						completed.reason, restarts, MAX_SESSION_RESTARTS,
 					)
@@ -272,7 +262,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		}
 		if (reason != null && !mobs) restarts++
 		walk.replay?.takeIf { it.holding }?.let { held ->
-			LOG.info(
+			LOG.debug(
 				"Held {} ms at the tape terminal; the session refused {} offered tape(s){}",
 				System.currentTimeMillis() - held.heldSince, held.heldRefusals,
 				held.lastHeldRefusal?.let { ", the last because $it" }.orEmpty(),
@@ -285,10 +275,10 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		successor = null
 		if (next?.searching == true) {
 			promote(next)
-			LOG.info("Continuing with the successor search planned during replay")
+			LOG.debug("Continuing with the successor search planned during replay")
 		}
 		when {
-			planned != null -> with(walk.admission) { begin(planned) }
+			planned != null -> if (!with(walk.admission) { resume(planned) }) with(walk) { planTrajectory() }
 			next?.searching == true -> walk.awaitingSuccessor()
 			else -> with(walk) { planTrajectory() }
 		}
@@ -312,7 +302,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		) {
 			is PlanningPreparationResult.Ready -> prepared.preparation
 			is PlanningPreparationResult.Failed -> {
-				LOG.info("Successor planning declined: {}", prepared.reason)
+				LOG.debug("Successor planning declined: {}", prepared.reason)
 				return
 			}
 		}
@@ -357,6 +347,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 			onRehearsalProgress = { progress -> rehearsalProgress(session, progress) },
 			resumed = resumed,
 			throughMobs = System.currentTimeMillis() < throughMobsUntil,
+			diagnostics = { walk.diagnostics.takeIf { session.reports } },
 		)
 		session.job = job
 		if (session === current) lastJob = job

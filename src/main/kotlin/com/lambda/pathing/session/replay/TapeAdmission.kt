@@ -22,14 +22,13 @@ import com.lambda.context.SafeContext
 import com.lambda.pathing.execution.ExecutionDeviation
 import com.lambda.pathing.execution.ImprovementArbiter
 import com.lambda.pathing.execution.TrajectoryExecutionCursor
+import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.planning.planned
 import com.lambda.pathing.search.plan.PublishedPath
 import com.lambda.pathing.search.plan.replaysUnchanged
 import com.lambda.pathing.session.PathingSession
-import com.lambda.pathing.session.PathingSession.Companion.PATHING_SOURCE
 import com.lambda.pathing.session.replay.AlignmentController.Companion.FIRST_FRAME_LOOK_EPSILON
 import com.lambda.pathing.session.replay.AlignmentController.Companion.START_DRIFT_TOLERANCE
-import com.lambda.util.CommunicationUtils.info
 
 internal class TapeAdmission(private val walk: PathingSession) {
 
@@ -52,10 +51,7 @@ internal class TapeAdmission(private val walk: PathingSession) {
 			walk.alignment.beginAligning(path)
 			walk.stand()
 			walk.aligning(yawDrift)
-			info(
-				"Certified trajectory; aligning the look by %.2f° before replay.".format(yawDrift),
-				PATHING_SOURCE,
-			)
+			LOG.debug("Certified trajectory; aligning the look by {}° before replay", "%.2f".format(yawDrift))
 			return
 		}
 
@@ -87,7 +83,7 @@ internal class TapeAdmission(private val walk: PathingSession) {
 				walk.launcher.progressed()
 				if (repairCut != null) {
 					walk.telemetry.countRepair()
-					LOG.info("Adopted the repaired tape at frame {} (cut was frame {})", frame, repairCut)
+					LOG.debug("Adopted the repaired tape at frame {} (cut was frame {})", frame, repairCut)
 				}
 				walk.executing(path, frame)
 				walk.telemetry.countAdoption(path.plan.tape.frameCount)
@@ -95,11 +91,21 @@ internal class TapeAdmission(private val walk: PathingSession) {
 		}
 	}
 
+	fun SafeContext.resume(path: PublishedPath): Boolean {
+		if (executionEnvironmentDeviation(path, nextFrame = 0) != null) return false
+		if (!TrajectoryExecutionCursor(path.plan).startsFrom(MovementSimulationState.from(player))) return false
+		walk.alignment.installed()
+		replay(path, frame = 0)
+		walk.leg++
+		walk.executing(path, 0)
+		return true
+	}
+
 	fun SafeContext.join(path: PublishedPath) {
 		executionEnvironmentDeviation(path, nextFrame = 0)?.let { return staleBeforeExecution(it) }
 		replay(path, frame = 0)
 		walk.executing(path, 0)
-		LOG.info("Joined a {}-frame trajectory planned past the push", path.plan.tape.frameCount)
+		LOG.debug("Joined a {}-frame trajectory planned past the push", path.plan.tape.frameCount)
 	}
 
 	private fun SafeContext.joinAfloat(path: PublishedPath, frame: Int) {
@@ -109,7 +115,7 @@ internal class TapeAdmission(private val walk: PathingSession) {
 		replay(path, frame)
 		walk.leg++
 		walk.executing(path, frame)
-		info("Certified trajectory afloat; joined it at frame $frame after treading water while planning.", PATHING_SOURCE)
+		LOG.debug("Certified trajectory afloat; joined it at frame {} after treading water while planning", frame)
 	}
 
 	private fun SafeContext.staleBeforeExecution(deviation: ExecutionDeviation) = with(walk) {
@@ -134,13 +140,9 @@ internal class TapeAdmission(private val walk: PathingSession) {
 		replay(path, frame = 0)
 		walk.leg++
 		walk.executing(path, 0)
-		info(
-			"Certified continuous trajectory: ${path.route.nodes.first()} -> ${path.route.goal}, " +
-					"${path.plan.tape.frameCount} frames, ${path.attempts} attempts, " +
-					"${path.planMillis} ms, ${path.controlSegments} continuous segment(s)" +
-					path.spliceFrames.takeIf { it.isNotEmpty() }
-						?.let { ", predicted splice frames ${it.joinToString()}" }.orEmpty(),
-			PATHING_SOURCE,
+		LOG.debug(
+			"Certified continuous trajectory: {} -> {}, {} frames, {} attempts, {} ms, {} continuous segment(s), splice frames {}",
+			path.route.nodes.first(), path.route.goal, path.plan.tape.frameCount, path.attempts, path.planMillis, path.controlSegments, path.spliceFrames,
 		)
 	}
 

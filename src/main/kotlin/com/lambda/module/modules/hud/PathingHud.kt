@@ -44,7 +44,6 @@ import com.lambda.module.HudModule
 import com.lambda.module.ModuleTag
 import com.lambda.pathing.api.PathingService
 import com.lambda.pathing.core.MovementId
-import com.lambda.pathing.debug.PlanningDebugChannel
 import com.lambda.pathing.physics.Vanilla
 import com.lambda.pathing.planning.RehearsalView
 import com.lambda.pathing.render.movementColor
@@ -159,7 +158,7 @@ object PathingHud : HudModule(
     }
 
     private fun snapshot(): List<Item> {
-        PlanningDebugChannel.hudWanted = isEnabled
+        PathingService.hudWatching = isEnabled
         val status = PathingService.status
         val telemetry = PathingService.telemetry
         if (status is State.Idle && telemetry.published == null && !showIdle) return listOf(Item.Idle("Pathing idle"))
@@ -233,9 +232,9 @@ object PathingHud : HudModule(
 
     private fun MutableList<Item>.search(status: State) {
         val live = status is State.Planning || status is State.Executing || status is State.Aligning || status is State.Rehearsing && !status.finished
-        val stats = PlanningDebugChannel.stats
+        val stats = PathingService.diagnostics?.stats
         if (live && stats != null) liveSearch(stats)
-        else PlanningDebugChannel.lastExhaustion?.let { lastSearch(it) }
+        else PathingService.diagnostics?.lastExhaustion?.let { lastSearch(it) }
     }
 
     private fun MutableList<Item>.liveSearch(stats: SearchStats) {
@@ -256,7 +255,7 @@ object PathingHud : HudModule(
     }
 
     private fun MutableList<Item>.coarse() {
-        val sample = PlanningDebugChannel.coarse ?: return
+        val sample = PathingService.diagnostics?.coarse ?: return
         section("COARSE")
         row(Cell("frames", sample.frames), Cell("settle", "${sample.settleMillis} ms"))
         row(Cell("graph", compact(sample.graphNodes)), Cell("anchors", sample.anchors))

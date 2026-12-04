@@ -47,10 +47,11 @@ internal class SessionHeartbeat {
 	}
 
 	fun SafeContext.beat(walk: PathingSession) {
+		if (!LOG.isDebugEnabled) return
 		val now = System.currentTimeMillis()
 		if (now < nextAt) return
 		nextAt = now + INTERVAL_MILLIS
-		LOG.info("Pathing heartbeat: {}", describe(walk, now))
+		LOG.debug("Pathing heartbeat: {}", describe(walk, now))
 	}
 
 	private fun SafeContext.describe(walk: PathingSession, now: Long): String = buildString {

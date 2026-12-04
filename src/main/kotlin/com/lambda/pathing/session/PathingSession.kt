@@ -18,12 +18,15 @@
 package com.lambda.pathing.session
 
 import com.lambda.Lambda
+import com.lambda.Lambda.LOG
 import com.lambda.context.SafeContext
 import com.lambda.interaction.manager.managers.rotating.rotationRequest
 import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.interaction.manager.managers.rotating.RotationMode
 import com.lambda.pathing.core.Stance
+import com.lambda.pathing.debug.GraphViewLimits
 import com.lambda.pathing.debug.PlanDump
+import com.lambda.pathing.debug.PlanningDiagnostics
 import com.lambda.pathing.execution.TrajectoryExecutionCursor
 import com.lambda.pathing.physics.MovementSimulationInput
 import com.lambda.pathing.physics.MovementSimulationState
@@ -41,16 +44,33 @@ import com.lambda.pathing.session.replay.TapeAdmission
 import com.lambda.threading.runSafeAutomated
 import com.lambda.util.CommunicationUtils.info
 import com.lambda.util.CommunicationUtils.warn
-import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Vec3d
-import net.minecraft.world.chunk.ChunkSection
 
 class PathingSession internal constructor(
 	internal val request: PathingRequest,
-	internal var journey: PlanningJourney?,
+	journey: PlanningJourney?,
 	private val waypointRoute: WaypointRoute,
 	private val spares: SpareJourneys,
 ) {
+	val diagnostics = PlanningDiagnostics(object : PlanningDiagnostics.Wants {
+		private val render get() = request.pathingRenderConfig
+		override val planning get() = PathingManager.hudWatching || render.enabled && (render.renderPlanning || render.renderGraph)
+		override val tree get() = render.enabled && render.renderSearchTree
+		override val graph get() = render.enabled && render.renderGraph
+		override val graphLimits get() = GraphViewLimits(render.graphRadius, render.graphCellBudget, render.graphEdgeBudget)
+	})
+
+	internal var journey: PlanningJourney? = null
+		set(value) {
+			field?.diagnostics = null
+			value?.diagnostics = diagnostics
+			field = value
+		}
+
+	init {
+		this.journey = journey
+	}
+
 	sealed interface State {
 		data object Idle : State
 
@@ -225,21 +245,6 @@ class PathingSession internal constructor(
 		if (state !is State.Complete && state !is State.Failed) state = State.Idle
 	}
 
-	fun onBlockChanged(pos: BlockPos) {
-		assertClientThread()
-		journey?.world?.onBlockChanged(pos)
-	}
-
-	fun onChunkLoaded(chunkX: Int, chunkZ: Int) {
-		assertClientThread()
-		journey?.world?.onChunkLoaded(chunkX, chunkZ)
-	}
-
-	fun onChunkUnloaded(chunkX: Int, chunkZ: Int, sections: Array<ChunkSection>?) {
-		assertClientThread()
-		journey?.world?.onChunkUnloaded(chunkX, chunkZ, sections)
-	}
-
 	internal fun release(park: Boolean = false) {
 		launcher.cancel()
 		active = false
@@ -326,7 +331,6 @@ class PathingSession internal constructor(
 		if (state is State.Planning) alignment.holdPlanningYaw()
 		if (!active) return
 		journey?.world?.advance()
-		spares.advanceWarm()
 	}
 
 	internal fun dumpEvent(kind: String, note: String, execution: PlanDump.ExecutionTrace? = replayTrace()) {
@@ -357,7 +361,8 @@ class PathingSession internal constructor(
 		waypointRoute.drop()
 		release()
 		state = State.Failed(reason)
-		warn("Stopped ${if (walked == 0) "before" else "during"} continuous replay at $position$destination: $reason", PATHING_SOURCE)
+		LOG.warn("Pathing stopped {} at {}{}: {}", if (walked == 0) "before the walk" else "mid-walk", position, destination, reason)
+		warn("Stopped at $position$destination: ${reason.headline()}", PATHING_SOURCE)
 	}
 
 	internal fun SafeContext.recoverOrFail(reason: String) {
@@ -386,8 +391,11 @@ class PathingSession internal constructor(
 		stand()
 		telemetry.countRecovery()
 		state = State.Settling(goalLabel())
-		warn("Replanning after the certified environment changed: $reason", PATHING_SOURCE)
+		LOG.debug("Replanning after the certified environment changed: {}", reason)
+		warn("Replanning: ${reason.headline()}", PATHING_SOURCE)
 	}
+
+	private fun String.headline(): String = substringBefore(';')
 
 	internal fun continueRoute() {
 		waypointRoute.continueNext()

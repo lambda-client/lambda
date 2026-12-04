@@ -164,7 +164,7 @@ class PathingWorld internal constructor(
 		if (reloadsLogged++ >= RELOAD_LOGS_PER_WINDOW) return
 		val dx = chunkX - source.playerChunkX
 		val dz = chunkZ - source.playerChunkZ
-		LOG.info(
+		LOG.debug(
 			"Chunk ({}, {}) reloaded {} chunks from the player (dx {}, dz {}, view distance {}) and changed {} the planner had read",
 			chunkX, chunkZ, maxOf(abs(dx), abs(dz)), dx, dz, source.viewDistance, what,
 		)

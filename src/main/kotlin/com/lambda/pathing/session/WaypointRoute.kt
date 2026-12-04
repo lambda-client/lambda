@@ -83,7 +83,7 @@ internal class WaypointRoute(private val spares: SpareJourneys) {
 			else -> return
 		}
 		spares.warm(PlanningJourney.open(preparation, player))
-		LOG.info("Pre-warming the next route leg toward {}", preparation.finalGoal)
+		LOG.debug("Pre-warming the next route leg toward {}", preparation.finalGoal)
 	}
 
 	fun continueNext() {

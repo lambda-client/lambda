@@ -21,24 +21,27 @@ import com.lambda.pathing.coarse.CoarsePlanner
 import com.lambda.pathing.coarse.CoarsePlanningState
 import com.lambda.pathing.coarse.SharedEdges
 import com.lambda.pathing.core.Stance
+import com.lambda.pathing.debug.PlanningDiagnostics
 import com.lambda.pathing.world.block.HazardRules
 import com.lambda.pathing.world.snapshot.CellEdit
 import com.lambda.pathing.world.store.BaritoneCache
 import com.lambda.pathing.world.store.TerrainRecorder
-import com.lambda.pathing.world.store.TerrainStores
-import com.lambda.pathing.world.streaming.MinecraftTerrainSource
 import com.lambda.pathing.world.streaming.PathingWorld
 import net.minecraft.client.network.ClientPlayerEntity
-import net.minecraft.client.world.ClientWorld
 import net.minecraft.util.math.BlockPos
 import java.util.concurrent.ConcurrentHashMap
 
 internal class PlanningJourney private constructor(
 	private val origin: PlanningPreparation,
-	val world: PathingWorld,
-	val terrain: TerrainRecorder?,
+	private val shared: PathingWorlds.Terrain,
 	remembered: BaritoneCache?,
 ) {
+	val world: PathingWorld = shared.world
+
+	val terrain: TerrainRecorder? = shared.recorder
+
+	private var cancelled = false
+
 	var goal: Stance = origin.finalGoal
 		private set
 
@@ -64,6 +67,12 @@ internal class PlanningJourney private constructor(
 		expandsField = !origin.routeOnly,
 	).also { it.start() }
 
+	var diagnostics: PlanningDiagnostics?
+		get() = coarse.diagnostics
+		set(value) {
+			coarse.diagnostics = value
+		}
+
 	private val toggleOriginals = ConcurrentHashMap<Long, Boolean>()
 
 	fun recordUse(pos: BlockPos, open: Boolean) {
@@ -88,8 +97,10 @@ internal class PlanningJourney private constructor(
 	}
 
 	fun cancel() {
+		if (cancelled) return
+		cancelled = true
 		coarse.close()
-		world.close()
+		PathingWorlds.release(shared)
 	}
 
 	fun compatibleWith(preparation: PlanningPreparation): Boolean =
@@ -103,14 +114,8 @@ internal class PlanningJourney private constructor(
 
 	companion object {
 		fun open(preparation: PlanningPreparation, player: ClientPlayerEntity): PlanningJourney {
-			val terrain = preparation.dumpDirectory?.let { TerrainRecorder(player.entityWorld, TerrainStores.of(player.entityWorld)) }
-			val source = MinecraftTerrainSource(
-				player.entityWorld as ClientWorld, player, preparation.moveOptions.avoidMobs,
-				searchDistance = preparation.searchDistance,
-			)
-			val world = PathingWorld(preparation.bounds, source, preparation.moveOptions.hazards, terrain)
 			val remembered = if (preparation.useBaritoneCache) BaritoneCache.of(player.entityWorld) else null
-			return PlanningJourney(preparation, world, terrain, remembered)
+			return PlanningJourney(preparation, PathingWorlds.acquire(player, preparation), remembered)
 		}
 	}
 }

@@ -20,6 +20,7 @@
 package com.lambda.gametest.pathing
 
 import com.lambda.gametest.framework.TestBed
+import com.lambda.gametest.framework.expect
 import com.lambda.gametest.framework.suite
 import com.lambda.pathing.core.Stance
 import net.minecraft.block.Blocks
@@ -29,6 +30,8 @@ import pathing.BedrockFieldLayout
 private const val STREAMING_VIEW_DISTANCE = 2
 private const val VIEW_DISTANCE_TICKS = 40
 private const val TERRAIN_SYNC_TICKS = 10
+private const val GAP_FROM_Z = 84
+private const val GAP_TO_Z = 95
 
 private fun TestBed.buildRunway(toZ: Int) = arena.remote(-2, 99, -8, 2, 99, toZ, Blocks.STONE.defaultState)
 
@@ -77,6 +80,19 @@ internal val StreamingTests = suite("streaming") {
 
 	scenario("bedrock-field-beyond-view-distance", slow = true) {
 		crossBedrockField(length = 80, within = 640)
+	}
+
+	scenario("holds-at-a-gap-until-it-is-bridged", slow = true) {
+		arena.remote(-2, 99, -8, 2, 99, GAP_FROM_Z - 1, Blocks.STONE.defaultState)
+		arena.remote(-2, 99, GAP_TO_Z + 1, 2, 99, 116, Blocks.STONE.defaultState)
+		tick(TERRAIN_SYNC_TICKS)
+		command("/gamemode survival ${TestBed.PLAYER}")
+		standOnDeck()
+		val walk = startWalk(Stance(0, 100, 110))
+		walk.await(500, "a hold at the end of the planned path") { telemetry.holds >= 1 }
+		arena.remote(-2, 99, GAP_FROM_Z, 2, 99, GAP_TO_Z, Blocks.STONE.defaultState)
+		val result = walk.finish(within = 700, drift = EXECUTOR_DRIFT, recoveries = ANY_RECOVERIES)
+		expect(result.telemetry.holds >= 1) { "the walk never held at a tape end" }
 	}
 
 	scenario("replans-after-teleporting-away", slow = true) {
