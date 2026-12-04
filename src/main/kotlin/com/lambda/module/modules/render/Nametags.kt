@@ -188,7 +188,7 @@ object Nametags : Module(
 
 	@Composable
 	private fun InventoryLayer() {
-		val player by observe { mc.player }
+		val player by observe({ a, b -> a === b }) { mc.player }
 		val look by observe { look() }
 		val shown = player ?: return
 		Box(Modifier.fillMaxSize()) {
@@ -210,8 +210,13 @@ object Nametags : Module(
 	}
 
 	@Composable
-	private fun Nametag(entity: Entity, look: Look, scale: () -> Float = { 1f }, place: () -> Offset?) {
-		val anchor = observe(place)
+	private fun Nametag(
+		entity: Entity,
+		look: Look,
+		scale: () -> Float = { 1f },
+		place: () -> Offset?
+	) {
+		val anchor = observe(read = place)
 		val name by observe { entity.displayName?.string.orEmpty() }
 		val textLook by observe {
 			val config =

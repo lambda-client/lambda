@@ -133,7 +133,7 @@ internal object Look {
 	fun refresh() = observations.refresh()
 
 	private fun <T> style(read: () -> T): State<T> =
-		Observation(read).also { observations.active += it }.state
+		Observation(read = read).also { observations.active += it }.state
 }
 
 internal object Motion : MotionDurationScale {

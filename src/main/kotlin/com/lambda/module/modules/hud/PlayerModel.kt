@@ -47,7 +47,7 @@ object PlayerModel : HudModule(
 
 	@Composable
 	override fun Content() {
-		val shown by observeSafe { player }
+		val shown by observeSafe({ a, b -> a === b }) { player }
 		val clipped by observe { clip }
 		val turnsHead by observe { headRotation }
 		val nametag by observe { Nametags.showsOnHudModel }
