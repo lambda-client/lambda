@@ -235,7 +235,12 @@ object LambdaGui : Loadable {
 		aboveGui.collect(showsGui)
 		val showsHud = !beneathHud.isEmpty || !aboveHud.isEmpty || (showsHudLayer && Hud.shown.isNotEmpty())
 		if (!showsGui && !showsHud && settled) {
-			runCatching { renderItems() }.onFailure(::fail)
+			try {
+				GameTarget.render()
+			} catch (e: Throwable) {
+				if (e is OutOfMemoryError) throw e
+				fail(e)
+			}
 			return
 		}
 		layered = showsGui && showsHud
@@ -248,9 +253,9 @@ object LambdaGui : Loadable {
 			Look.refresh()
 			if (screen == Screen.ClickGui) clickGuiObservations.refresh()
 			val sceneChanged = host.advance(size, density)
-			val itemsChanged = renderItems()
+			val itemsChanged = GameTarget.render()
 			val redraw = sceneChanged || itemsChanged
-			if (redraw) host.draw(underlay.takeIf { layered }, GameTarget::import)
+			if (redraw) host.draw(underlay.takeIf { layered })
 
 			if (layered) host.underlayTexture?.let(GuiCompositor::blit)
 			GuiCompositor.composite(
@@ -265,11 +270,6 @@ object LambdaGui : Loadable {
 			fail(e)
 		}
 	}
-
-	private fun renderItems() =
-		GameTarget.render().also { changed ->
-			if (changed) ComposeLayer.invalidateItems()
-		}
 
 	private fun fail(error: Throwable) {
 		val now = System.nanoTime()
@@ -307,7 +307,7 @@ object LambdaGui : Loadable {
 			warmingUp = true
 			host.advance(size, density)
 			GameTarget.render()
-			host.draw(beforeScene = GameTarget::import)
+			host.draw()
 			warmingUp = false
 			host.advance(size, density)
 			LOG.info("Prepared the GUI in ${(System.nanoTime() - start) / 1_000_000} ms")

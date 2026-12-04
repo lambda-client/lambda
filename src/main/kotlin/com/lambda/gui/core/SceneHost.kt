@@ -97,7 +97,7 @@ internal class SceneHost(
 		return invalidated || scene.hasPendingDraw || target == null
 	}
 
-	fun draw(underlay: GraphicsLayer? = null, beforeScene: (DirectContext) -> Unit = {}) {
+	fun draw(underlay: GraphicsLayer? = null) {
 		val size = scene.size ?: return
 		val outgrown =
 			listOfNotNull(
@@ -115,7 +115,6 @@ internal class SceneHost(
 			val surface = target.attach(skia)
 			val underlaySurface = underlayTarget?.attach(skia)
 			skia.resetGLAll()
-			beforeScene(skia)
 			surface.canvas.clear(Color.TRANSPARENT)
 			scene.draw(surface.canvas.asComposeCanvas())
 			surface.flushAndSubmit()

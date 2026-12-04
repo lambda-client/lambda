@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.skiaCanvas
+import com.lambda.Lambda.LOG
 import com.lambda.Lambda.mc
 import net.minecraft.client.gui.DrawContext
 import net.minecraft.client.gui.render.BookModelGuiElementRenderer
@@ -52,6 +53,7 @@ object GameCanvases {
 		var draw: (DrawContext.() -> Unit)? = null
 
 		internal var dirty = true
+		internal var failed = false
 		internal var target: GameFramebuffer? = null
 		internal var pendingImport = false
 		internal var renderedAt = 0L
@@ -123,6 +125,7 @@ object GameCanvases {
 		var changed = false
 		val now = System.nanoTime()
 		canvases.forEach { canvas ->
+			if (canvas.failed) return@forEach
 			val draw = canvas.draw ?: return@forEach
 			val width = canvas.width * canvas.scale
 			val height = canvas.height * canvas.scale
@@ -137,9 +140,17 @@ object GameCanvases {
 			val target = canvas.target ?: GameFramebuffer("Lambda GUI canvas", width, height).also { canvas.target = it }
 
 			state.clear()
-			context.draw()
-			GameTarget.draw(renderer, target.framebuffer, canvas.scale)
-			state.clear()
+			try {
+				context.draw()
+				GameTarget.draw(renderer, target.framebuffer, canvas.scale)
+			} catch (e: Throwable) {
+				if (e is OutOfMemoryError) throw e
+				canvas.failed = true
+				LOG.error("A game canvas failed to draw and was switched off", e)
+				return@forEach
+			} finally {
+				state.clear()
+			}
 
 			canvas.dirty = false
 			canvas.renderedAt = now

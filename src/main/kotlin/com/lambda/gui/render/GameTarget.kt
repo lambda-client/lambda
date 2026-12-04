@@ -18,6 +18,8 @@
 package com.lambda.gui.render
 
 import com.lambda.Lambda.mc
+import com.lambda.gui.core.GlState
+import com.lambda.gui.core.SkiaContext
 import com.mojang.blaze3d.systems.RenderSystem
 import net.minecraft.client.gl.Framebuffer
 import net.minecraft.client.gl.GlBackend
@@ -44,12 +46,20 @@ object GameTarget {
 	var scale = 1
 		private set
 
-	fun render() = ItemAtlas.render() or GameCanvases.render()
-
-	fun import(skia: DirectContext) {
-		ItemAtlas.import(skia)
-		GameCanvases.import(skia)
+	fun render(): Boolean {
+		val changed = ItemAtlas.render() or GameCanvases.render()
+		if (changed) import()
+		return changed
 	}
+
+	private fun import() =
+		GlState.borrow {
+			val skia = SkiaContext.get()
+			skia.resetGLAll()
+			ItemAtlas.import(skia)
+			GameCanvases.import(skia)
+			skia.flush().submit(false)
+		}
 
 	fun release() {
 		ItemAtlas.release()
@@ -67,6 +77,7 @@ object GameTarget {
 
 		val projection = RenderSystem.getProjectionMatrixBuffer()
 		val projectionType = RenderSystem.getProjectionType()
+		val lights = RenderSystem.getShaderLights()
 		val previousScale = this.scale
 		this.framebuffer = framebuffer
 		this.scale = scale
@@ -77,6 +88,7 @@ object GameTarget {
 			this.framebuffer = null
 			this.scale = previousScale
 			if (projection != null) RenderSystem.setProjectionMatrix(projection, projectionType)
+			if (lights != null) RenderSystem.setShaderLights(lights)
 		}
 	}
 }

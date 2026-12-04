@@ -37,7 +37,6 @@ class ComposeLayer private constructor(val name: String, private val embedded: B
 	private val observations = Observations()
 	private var host: SceneHost? = null
 	private var shown = false
-	private var itemsChanged = false
 	private var broken = false
 
 	constructor(name: String) : this(name, false)
@@ -59,8 +58,7 @@ class ComposeLayer private constructor(val name: String, private val embedded: B
 			val sceneChanged = host.advance(size, LambdaGui.density(size))
 			shown = !slot.isEmpty
 			if (!shown) return
-			if (sceneChanged || itemsChanged) host.draw(beforeScene = GameTarget::import)
-			itemsChanged = false
+			if (sceneChanged) host.draw()
 			host.texture?.let(GuiCompositor::blit)
 		} catch (e: Throwable) {
 			if (e is OutOfMemoryError) throw e
@@ -87,14 +85,12 @@ class ComposeLayer private constructor(val name: String, private val embedded: B
 	companion object {
 		private val LAYERS = CopyOnWriteArrayList<ComposeLayer>()
 
-		@JvmField val WORLD = ComposeLayer("world")
+		val WORLD = ComposeLayer("world")
 		@JvmField val HAND = ComposeLayer("hand")
 		val HUD_BENEATH = ComposeLayer("beneath hud", true)
 		val HUD_ABOVE = ComposeLayer("above hud", true)
 		val GUI_BENEATH = ComposeLayer("beneath gui", true)
 		val GUI_ABOVE = ComposeLayer("above gui", true)
-
-		fun invalidateItems() = LAYERS.forEach { it.itemsChanged = true }
 
 		fun releaseAll() = LAYERS.forEach { layer -> runCatching { layer.release() } }
 	}

@@ -38,22 +38,16 @@ object ModuleConfigMigration : StepConfigMigration() {
 			val autoUpdater = root.get("AutoUpdater") ?: return@step
 			if (!autoUpdater.isObject) return@step
 			val settings = autoUpdater.get("Settings") ?: return@step
-			val loaderPromptHandled = settings.get("Loader Prompt Handled") ?: return@step
-			if (!loaderPromptHandled.isBoolean) return@step
-			val properties = autoUpdater.asObject().objectOrCreate("Properties")
-			properties.put("loaderPromptHandled", loaderPromptHandled.asString())
+			val loaderPromptHandled = settings.get("Loader Prompt Handled")
+			if (loaderPromptHandled != null && loaderPromptHandled.isBoolean) {
+				val properties = autoUpdater.asObject().objectOrCreate("Properties")
+				properties.put("loaderPromptHandled", loaderPromptHandled.asString())
+			}
+			val loaderBranch = settings.get("Loader Branch")
+			if (settings.isObject && loaderBranch != null && loaderBranch.isString && loaderBranch.asString() == "Snapshot") {
+				settings.asObject().put("Loader Branch", "Dev")
+			}
 			LOG.info("Module config category schema v2 -> v3")
-		}
-
-		step(2, 3) { root ->
-			val autoUpdater = root.get("AutoUpdater") ?: return@step
-			if (!autoUpdater.isObject) return@step
-			val settings = autoUpdater.get("Settings") ?: return@step
-			if (!settings.isObject) return@step
-			val loaderBranch = settings.get("Loader Branch") ?: return@step
-			if (!loaderBranch.isString) return@step
-			if (loaderBranch.asString() != "Snapshot") return@step
-			settings.asObject().put("Loader Branch", "Dev")
 		}
 
 		step(3, 4) { root ->
@@ -68,9 +62,12 @@ object ModuleConfigMigration : StepConfigMigration() {
 		}
 
 		step(4, 5) { root ->
-			val taskFlow = root.remove("TaskFlowHud") ?: return@step
-			if (!root.has("TaskFlow")) root.set("TaskFlow", taskFlow)
-			LOG.info("Migrated Module config category schema v4 -> v5: TaskFlowHud renamed to TaskFlow")
+			root.remove("TaskFlowHud")?.let { taskFlow ->
+				if (!root.has("TaskFlow")) root.set("TaskFlow", taskFlow)
+			}
+			val nametags = root.get("Nametags")?.get("Settings")?.get("General") as? ObjectNode
+			nametags?.remove("Text Size")
+			LOG.info("Migrated Module config category schema v4 -> v5: TaskFlowHud renamed to TaskFlow, Nametags Text Size reset")
 		}
 	}
 }
