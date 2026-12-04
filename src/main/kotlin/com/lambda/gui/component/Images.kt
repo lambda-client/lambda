@@ -48,8 +48,8 @@ import org.joml.Vector3f
 import kotlin.math.PI
 import kotlin.math.roundToInt
 
-private const val ENTITY_MODEL_SIZE = 30f / 70f
-private const val ENTITY_MODEL_OFFSET = 0.0625f
+internal const val ENTITY_MODEL_SIZE = 30f / 70f
+internal const val ENTITY_MODEL_OFFSET = 0.0625f
 private const val ENTITY_MODEL_BLEED = 0.5f
 private const val ENTITY_MODEL_LIGHT = 15728880
 

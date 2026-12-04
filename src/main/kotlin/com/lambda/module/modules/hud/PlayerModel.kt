@@ -17,8 +17,10 @@
 
 package com.lambda.module.modules.hud
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.gui.component.EntityModel
@@ -26,6 +28,7 @@ import com.lambda.gui.core.observe
 import com.lambda.gui.core.observeSafe
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleTag
+import com.lambda.module.modules.render.Nametags
 
 @Suppress("unused")
 object PlayerModel : HudModule(
@@ -44,6 +47,13 @@ object PlayerModel : HudModule(
 	override fun Content() {
 		val shown by observeSafe { player }
 		val clipped by observe { clip }
-		EntityModel(shown ?: return, WIDTH, HEIGHT, clipped = clipped)
+		val nametag by observe { Nametags.showsOnHudModel }
+		val entity = shown ?: return
+		Box {
+			EntityModel(entity, WIDTH, HEIGHT, clipped = clipped)
+			if (nametag) {
+				Box(Modifier.matchParentSize()) { Nametags.ModelNametag(entity, WIDTH, HEIGHT) }
+			}
+		}
 	}
 }

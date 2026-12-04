@@ -33,8 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,6 +60,9 @@ import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.graphics.mc.RenderBuilder
 import com.lambda.graphics.mc.renderer.RendererUtils.worldToScreenNormalized
 import com.lambda.graphics.util.DynamicAABB.Companion.interpolatedBox
+import com.lambda.gui.LambdaGui
+import com.lambda.gui.component.ENTITY_MODEL_OFFSET
+import com.lambda.gui.component.ENTITY_MODEL_SIZE
 import com.lambda.gui.component.ItemIcon
 import com.lambda.gui.component.Text
 import com.lambda.gui.core.observe
@@ -66,12 +72,14 @@ import com.lambda.gui.theme.Type
 import com.lambda.interaction.handler.handlers.FriendHandler.isFriend
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
+import com.lambda.module.modules.hud.PlayerModel
 import com.lambda.util.FormattingUtils.format
 import com.lambda.util.extension.fullHealth
 import com.lambda.util.extension.maxFullHealth
 import com.lambda.util.math.distSq
 import com.lambda.util.math.lerp
 import com.lambda.util.math.toCompose
+import net.minecraft.client.gui.screen.ingame.InventoryScreen
 import net.minecraft.entity.Entity
 import net.minecraft.entity.EquipmentSlot
 import net.minecraft.entity.LivingEntity
@@ -80,6 +88,8 @@ import net.minecraft.item.ItemStack
 import net.minecraft.registry.tag.EnchantmentTags
 import net.minecraft.util.math.Vec3d
 import java.awt.Color
+import kotlin.math.atan
+import kotlin.math.cos
 
 object Nametags : Module(
 	name = "Nametags",
@@ -97,6 +107,13 @@ object Nametags : Module(
 	private val SKIPPED_WORDS = setOf("of", "the")
 	private const val MAX_PING = 500.0
 	private const val SHADOW_REACH = 1.6f
+	private const val MODEL_BASE_SCALE = 1.3f
+	private const val INVENTORY_MODEL_X = 50.5f
+	private const val INVENTORY_MODEL_Y = 43f
+	private const val INVENTORY_MODEL_SIZE = 30f
+	private const val INVENTORY_MODEL_OFFSET = 0.0625f
+	private const val INVENTORY_TILT_DISTANCE = 40f
+	private const val INVENTORY_TILT_RADIANS = 0.34906587f
 	private val VISIBLE = -0.25f..1.25f
 	private val ARMOR_SLOTS = listOf(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)
 
@@ -116,6 +133,10 @@ object Nametags : Module(
 	@Tab(GENERAL_TAB) private val armorOffset by floatSetting("Armor Offset", 0f, -4f..8f, 0.5f) { gear }
 	@Tab(GENERAL_TAB) private val armorSpacing by floatSetting("Armor Spacing", 0f, 0f..8f, 0.5f) { gear }
 	@Tab(GENERAL_TAB) private val durabilityMode by enumSetting("Durability Mode", DurabilityMode.Bar) { gear }
+	@Tab(GENERAL_TAB) private val inventoryModel by boolSetting("Inventory Model", true, "Shows your own nametag above the player model in the inventory")
+	@Tab(GENERAL_TAB) private val inventoryScale by floatSetting("Inventory Scale", 0.65f, 0.1f..1.0f, 0.01f) { inventoryModel }
+	@Tab(GENERAL_TAB) private val hudModel by boolSetting("HUD Model", false, "Shows your own nametag above the PlayerModel HUD element") { PlayerModel.isEnabled }
+	@Tab(GENERAL_TAB) private val hudModelScale by floatSetting("HUD Model Scale", 0.65f, 0.1f..1.0f, 0.01f) { PlayerModel.isEnabled && hudModel }
 
 	@Tab(ENTITY_TAB) private val entitySelectionSettings by configBlock(EntitySelectionSettings(this))
 		.withEdits { hide(::blockEntities, ::enableBlockEntities) }
@@ -135,11 +156,15 @@ object Nametags : Module(
 	@Tab(BACKGROUND_TAB) private val backgroundColor by colorSetting("Background Color", Color(0, 0, 0, 60)) { background }
 	@Tab(BACKGROUND_TAB) private val backgroundPadding by floatSetting("Background Padding", 1f, 0f..8f, 0.5f) { background }
 
+	val showsOnHudModel get() = isEnabled && hudModel
+
 	private val layer: @Composable () -> Unit = { Layer() }
+	private val inventoryLayer: @Composable () -> Unit = { InventoryLayer() }
 
 	init {
 		listenUnsafe<ComposeEvent> {
 			if (it.layer == ComposeLayer.WORLD) it.content(layer)
+			if (it.layer == ComposeLayer.CONTAINER && inventoryModel && mc.currentScreen is InventoryScreen) it.content(inventoryLayer)
 		}
 	}
 
@@ -154,14 +179,39 @@ object Nametags : Module(
 		val look by observe { look() }
 		Box(Modifier.fillMaxSize()) {
 			entities.orEmpty().forEach { entity ->
-				key(entity.id) { Nametag(entity, look) }
+				key(entity.id) {
+					Nametag(entity, look) { anchor(entity) }
+				}
 			}
 		}
 	}
 
 	@Composable
-	private fun Nametag(entity: Entity, look: Look) {
-		val anchor = observe { anchor(entity) }
+	private fun InventoryLayer() {
+		val player by observe { mc.player }
+		val look by observe { look() }
+		val shown = player ?: return
+		Box(Modifier.fillMaxSize()) {
+			Nametag(shown, look, ::inventoryModelScale) { inventoryAnchor(shown) }
+		}
+	}
+
+	@Composable
+	fun ModelNametag(entity: LivingEntity, width: Dp, height: Dp) {
+		val look by observe { look() }
+		val density = LocalDensity.current
+		val block = with(density) { (height * ENTITY_MODEL_SIZE).toPx() }
+		val center = with(density) { Offset(width.toPx() * 0.5f, height.toPx() * 0.5f) }
+		val units = (height.value * ENTITY_MODEL_SIZE) / INVENTORY_MODEL_SIZE
+		Nametag(entity, look, { hudModelScale * MODEL_BASE_SCALE * units }) {
+			val head = ((entity.height / entity.scale) * 0.5f) - ENTITY_MODEL_OFFSET + yOffset.toFloat()
+			Offset(center.x, center.y - (head * block))
+		}
+	}
+
+	@Composable
+	private fun Nametag(entity: Entity, look: Look, scale: () -> Float = { 1f }, place: () -> Offset?) {
+		val anchor = observe(place)
 		val name by observe { entity.displayName?.string.orEmpty() }
 		val textLook by observe {
 			val config =
@@ -180,6 +230,9 @@ object Nametags : Module(
 					alpha =
 						if (at == null) 0f
 						else 1f
+					transformOrigin = TransformOrigin(0.5f, 1f)
+					scaleX = scale()
+					scaleY = scale()
 					translationX = (at?.x ?: 0f) - (this.size.width * 0.5f)
 					translationY = (at?.y ?: 0f) - this.size.height
 				},
@@ -319,6 +372,23 @@ object Nametags : Module(
 		if (normalized.x !in VISIBLE || normalized.y !in VISIBLE) return null
 		return Offset(normalized.x * mc.window.framebufferWidth, (1f - normalized.y) * mc.window.framebufferHeight)
 	}
+
+	private fun inventoryAnchor(player: PlayerEntity): Offset? {
+		val screen = mc.currentScreen as? InventoryScreen ?: return null
+		val scale = mc.window.scaleFactor
+		val center = screen.y + INVENTORY_MODEL_Y
+		val height = player.height / player.scale
+		val tilt = atan((center - mc.mouse.getScaledY(mc.window).toFloat()) / INVENTORY_TILT_DISTANCE) * INVENTORY_TILT_RADIANS
+		val feet = (height * 0.5f) + INVENTORY_MODEL_OFFSET
+		val head = (height + yOffset.toFloat()) * cos(tilt)
+		return Offset(
+			(screen.x + INVENTORY_MODEL_X) * scale,
+			(center + ((feet - head) * INVENTORY_MODEL_SIZE)) * scale
+		)
+	}
+
+	private fun inventoryModelScale() =
+		(inventoryScale * MODEL_BASE_SCALE * mc.window.scaleFactor) / LambdaGui.density(IntSize(mc.window.framebufferWidth, mc.window.framebufferHeight))
 
 	private fun look() =
 		Look(

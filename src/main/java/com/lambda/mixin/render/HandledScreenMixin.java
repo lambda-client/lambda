@@ -17,12 +17,15 @@
 
 package com.lambda.mixin.render;
 
+import com.lambda.gui.render.ComposeLayer;
 import com.lambda.module.modules.render.ContainerPreview;
 import net.minecraft.client.gui.Click;
+import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(HandledScreen.class)
@@ -44,4 +47,9 @@ public class HandledScreenMixin {
             }
         }
     }
+
+	@Inject(method = "renderMain", at = @At("TAIL"))
+	private void onRenderMainComplete(DrawContext context, int mouseX, int mouseY, float deltaTicks, CallbackInfo ci) {
+		ComposeLayer.CONTAINER.render(context);
+	}
 }

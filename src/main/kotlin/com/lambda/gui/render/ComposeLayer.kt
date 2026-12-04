@@ -30,6 +30,8 @@ import com.lambda.gui.core.Observations
 import com.lambda.gui.core.SceneHost
 import com.lambda.gui.theme.LambdaTheme
 import com.lambda.gui.theme.Motion
+import com.mojang.blaze3d.textures.GpuTextureView
+import net.minecraft.client.gui.DrawContext
 import java.util.concurrent.CopyOnWriteArrayList
 
 class ComposeLayer private constructor(val name: String, private val embedded: Boolean) {
@@ -46,25 +48,34 @@ class ComposeLayer private constructor(val name: String, private val embedded: B
 	}
 
 	fun render() {
-		if (embedded || broken) return
+		prepare()?.let(GuiCompositor::blit)
+	}
+
+	fun render(context: DrawContext) {
+		prepare()?.let { GuiCompositor.submit(context, it) }
+	}
+
+	private fun prepare(): GpuTextureView? {
+		if (embedded || broken) return null
 		slot.collect()
-		if (slot.isEmpty && !shown) return
+		if (slot.isEmpty && !shown) return null
 		val size = IntSize(mc.window.framebufferWidth, mc.window.framebufferHeight)
-		if (size.width <= 0 || size.height <= 0) return
+		if (size.width <= 0 || size.height <= 0) return null
 
 		try {
 			val host = host ?: SceneHost(Motion) { Content() }.also { host = it }
 			observations.refresh()
 			val sceneChanged = host.advance(size, LambdaGui.density(size))
 			shown = !slot.isEmpty
-			if (!shown) return
+			if (!shown) return null
 			if (sceneChanged) host.draw()
-			host.texture?.let(GuiCompositor::blit)
+			return host.texture
 		} catch (e: Throwable) {
 			if (e is OutOfMemoryError) throw e
 			broken = true
 			LOG.error("Lambda's $name layer failed and was switched off", e)
 			runCatching { release() }
+			return null
 		}
 	}
 
@@ -87,6 +98,7 @@ class ComposeLayer private constructor(val name: String, private val embedded: B
 
 		val WORLD = ComposeLayer("world")
 		@JvmField val HAND = ComposeLayer("hand")
+		@JvmField val CONTAINER = ComposeLayer("container")
 		val HUD_BENEATH = ComposeLayer("beneath hud", true)
 		val HUD_ABOVE = ComposeLayer("above hud", true)
 		val GUI_BENEATH = ComposeLayer("beneath gui", true)

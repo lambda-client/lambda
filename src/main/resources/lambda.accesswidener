@@ -156,6 +156,8 @@ transitive-accessible field net/minecraft/structure/StructureTemplate blockInfoL
 transitive-accessible method net/minecraft/item/BlockItem getPlacementState (Lnet/minecraft/item/ItemPlacementContext;)Lnet/minecraft/block/BlockState;
 transitive-accessible method net/minecraft/block/AbstractBlock getPickStack (Lnet/minecraft/world/WorldView;Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/BlockState;Z)Lnet/minecraft/item/ItemStack;
 transitive-accessible field net/minecraft/client/gui/screen/ingame/HandledScreen focusedSlot Lnet/minecraft/screen/slot/Slot;
+transitive-accessible field net/minecraft/client/gui/screen/ingame/HandledScreen x I
+transitive-accessible field net/minecraft/client/gui/screen/ingame/HandledScreen y I
 transitive-accessible field net/minecraft/registry/SimpleRegistry frozen Z
 transitive-accessible field net/minecraft/client/gui/screen/ingame/AbstractSignEditScreen messages [Ljava/lang/String;
 transitive-accessible method net/minecraft/client/input/KeyboardInput getMovementMultiplier (ZZ)F
