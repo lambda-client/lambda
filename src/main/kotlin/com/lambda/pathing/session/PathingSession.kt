@@ -56,8 +56,10 @@ class PathingSession internal constructor(
 		private val render get() = request.pathingRenderConfig
 		override val planning get() = PathingManager.hudWatching || render.enabled && (render.renderPlanning || render.renderCandidates || render.renderGraph)
 		override val tree get() = render.enabled && render.renderSearchTree
-		override val graph get() = render.enabled && render.renderGraph
-		override val graphLimits get() = GraphViewLimits(render.graphRadius, render.graphCellBudget, render.graphEdgeBudget)
+		override val graph get() = render.enabled && (render.renderGraph || render.renderFlow || render.renderContours)
+		override val graphLimits get() =
+			if (render.renderGraph) GraphViewLimits(render.graphRadius, render.graphCellBudget, render.graphEdgeBudget)
+			else GraphViewLimits(render.fieldRadius, FIELD_CELLS, FIELD_CELLS, descentOnly = true)
 	})
 
 	internal var journey: PlanningJourney? = null
@@ -195,6 +197,7 @@ class PathingSession internal constructor(
 	fun SafeContext.tick() {
 		assertClientThread()
 		if (!active) return
+		journey?.coarse?.viewer = player.pos
 		advanceWorld()
 		if (!active) return
 		with(heartbeat) { beat(this@PathingSession) }
@@ -457,5 +460,7 @@ class PathingSession internal constructor(
 		val ALIGNMENT_INPUT = MovementSimulationInput()
 
 		val TREAD_WATER_INPUT = MovementSimulationInput(jump = true)
+
+		const val FIELD_CELLS = 8192
 	}
 }

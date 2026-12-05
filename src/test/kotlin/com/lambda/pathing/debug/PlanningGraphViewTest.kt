@@ -187,6 +187,25 @@ class PlanningGraphViewTest {
         assertEquals(null, diagnostics.graph)
     }
 
+    @Test
+    fun `the graph view follows the viewer and leaves a still view alone`() {
+        val diagnostics = diagnostics()
+        val planner = plannerOverFlatGround()
+        planner.repair()
+        planner.expandField(extraTicks = 200.0, maxExpansions = 60_000)
+
+        diagnostics.refreshGraph(planner, Vec3d(0.5, 64.0, 0.5), changed = false)
+        val first = assertNotNull(diagnostics.graph)
+        diagnostics.refreshGraph(planner, Vec3d(1.5, 64.0, 0.5), changed = false)
+        assertTrue(diagnostics.graph === first, "a viewer that barely moved must keep the sample it has")
+
+        val moved = Vec3d(6.5, 64.0, 0.5)
+        diagnostics.refreshGraph(planner, moved, changed = false)
+        val second = assertNotNull(diagnostics.graph)
+        assertTrue(second !== first, "a viewer that walked on must get a new sample")
+        assertEquals(moved, second.around)
+    }
+
     /** Comfortably past the longest real move, and far short of a goal-spanning edge. */
     private val MAX_REAL_MOVE_BLOCKS = 8.0
 

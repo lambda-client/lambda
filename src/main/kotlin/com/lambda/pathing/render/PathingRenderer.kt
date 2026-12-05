@@ -18,6 +18,15 @@
 package com.lambda.pathing.render
 
 import kotlin.math.exp
+import java.util.Collections
+import java.util.IdentityHashMap
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.sqrt
+import com.lambda.pathing.debug.GraphEdge
+import com.lambda.pathing.debug.GraphNode
+import com.lambda.pathing.debug.GraphSample
 import com.lambda.util.extension.tickDelta
 import com.lambda.graphics.mc.renderer.BloomRenderer.Companion.bloomRenderer
 import com.lambda.graphics.mc.renderer.TubeRenderer.Companion.tubeRenderer
@@ -67,6 +76,7 @@ object PathingRenderer : Loadable {
 			glowWidths = emptyList()
 			strokes.clear()
 
+			if (config.renderFlow || config.renderContours) renderField()
 			if (config.renderGraph) renderSearchGraph()
 			if (config.renderSearchTree) renderSearchTree()
 			if (config.renderPlanning || config.renderCandidates) renderLivePlanning()
@@ -803,6 +813,215 @@ object PathingRenderer : Loadable {
 		}
 	}
 
+	private class River(val points: List<Vec3d>, val colors: List<Color>, val widths: List<Double>, val times: List<Double>)
+
+	private class Contour(val from: Vec3d, val to: Vec3d, val color: Color, val major: Boolean)
+
+	private class Tint(val at: Vec3d, val color: Color)
+
+	private var fieldSample: GraphSample? = null
+	private var rivers: List<River> = emptyList()
+	private var contours: List<Contour> = emptyList()
+	private var tints: List<Tint> = emptyList()
+
+	private fun RenderBuilder.renderField() {
+		val sample = PathingService.diagnostics?.graph ?: return
+		if (sample !== fieldSample) {
+			fieldSample = sample
+			rivers = riversOf(sample)
+			contours = contoursOf(sample)
+			tints = sample.nodes.filter { it.cost.isFinite() }.map { Tint(it.pos.add(0.0, GRAPH_Y, 0.0), fieldShade(sample, it.cost)) }
+		}
+		if (config.renderContours) {
+			tints.forEach { tile(it.at, 1.0, it.color, FIELD_TINT_ALPHA) }
+			contours.forEach { line(it.from, it.to, it.color, px(if (it.major) CONTOUR_MAJOR_WIDTH else CONTOUR_WIDTH)) }
+		}
+		if (config.renderFlow) {
+			val style = LineStyle(pulsePeriod = if (config.pulses) RIVER_PULSE_SECONDS else 0f)
+			rivers.forEach { river ->
+				stroke(
+					river.points, { river.colors[it] }, config.tapeWidth.toFloat(), style,
+					widthAt = { (config.tapeWidth * river.widths[it]).toFloat() }, time = { river.times[it] },
+				)
+			}
+		}
+	}
+
+	private fun fieldShade(sample: GraphSample, cost: Double): Color {
+		val span = sample.dearest - sample.cheapest
+		return if (span <= 0.0) config.graphNearColor else lerp(((cost - sample.cheapest) / span).coerceIn(0.0, 1.0), config.graphNearColor, config.graphFarColor)
+	}
+
+	private fun columnsOf(sample: GraphSample): HashMap<Long, MutableList<GraphNode>> {
+		val columns = HashMap<Long, MutableList<GraphNode>>()
+		sample.nodes.forEach { node ->
+			if (node.cost.isFinite()) columns.getOrPut(columnKey(floor(node.pos.x).toInt(), floor(node.pos.z).toInt())) { ArrayList(1) } += node
+		}
+		return columns
+	}
+
+	private fun columnKey(x: Int, z: Int) = (x.toLong() shl 32) or (z.toLong() and 0xFFFFFFFFL)
+
+	private fun HashMap<Long, MutableList<GraphNode>>.beside(x: Int, z: Int, y: Double): GraphNode? =
+		this[columnKey(x, z)]?.minByOrNull { abs(it.pos.y - y) }?.takeIf { abs(it.pos.y - y) <= CONTOUR_STEP_HEIGHT }
+
+	private fun riversOf(sample: GraphSample): List<River> {
+		val columns = columnsOf(sample)
+		val nodes = sample.nodes.filter { it.cost.isFinite() }
+		if (nodes.isEmpty()) return emptyList()
+		val byPosition = HashMap<Vec3d, GraphNode>()
+		nodes.forEach { byPosition[it.pos] = it }
+		val edges = HashMap<Vec3d, GraphEdge>()
+		sample.edges.forEach { if (it.policy) edges[it.from] = it }
+
+		val next = IdentityHashMap<GraphNode, GraphNode>()
+		val hops = Collections.newSetFromMap(IdentityHashMap<GraphNode, Boolean>())
+		for (node in nodes) {
+			val x = floor(node.pos.x).toInt()
+			val z = floor(node.pos.z).toInt()
+			var best: GraphNode? = null
+			var steepest = 0.0
+			for (dx in -1..1) for (dz in -1..1) {
+				if (dx == 0 && dz == 0) continue
+				val neighbour = columns.beside(x + dx, z + dz, node.pos.y) ?: continue
+				val slope = (node.cost - neighbour.cost) / hypot(dx.toDouble(), dz.toDouble())
+				if (slope > steepest && slope <= RIVER_STEP_TICKS) {
+					steepest = slope
+					best = neighbour
+				}
+			}
+			if (best == null) {
+				best = edges[node.pos]?.let { byPosition[it.to] }?.takeIf { it.cost < node.cost }
+				if (best != null) hops += node
+			}
+			best?.let { next[node] = it }
+		}
+
+		val flows = IdentityHashMap<GraphNode, Int>()
+		nodes.sortedByDescending { it.cost }.forEach { node ->
+			val through = (flows[node] ?: 0) + 1
+			flows[node] = through
+			next[node]?.let { flows.merge(it, through, Int::plus) }
+		}
+		val most = ln(flows.values.max() + 1.0)
+		fun strength(flow: Double) = if (most <= 0.0) 1.0 else sqrt((ln(flow + 1.0) / most).coerceIn(0.0, 1.0))
+		fun needed(at: Vec3d): Double {
+			val beyond = (at.distanceTo(sample.around) - FIELD_DETAIL_BLOCKS) / FIELD_DETAIL_FALLOFF_BLOCKS
+			return if (beyond <= 0.0) RIVER_LEAST_FLOW else RIVER_LEAST_FLOW + beyond * beyond
+		}
+
+		val fed = Collections.newSetFromMap(IdentityHashMap<GraphNode, Boolean>())
+		fed += next.values
+		val walked = Collections.newSetFromMap(IdentityHashMap<GraphNode, Boolean>())
+		val built = ArrayList<River>()
+		for (source in nodes) {
+			if (source in fed || source !in next) continue
+			val points = ArrayList<Vec3d>()
+			val through = ArrayList<Double>()
+			val costs = ArrayList<Double>()
+			fun emit() {
+				if (points.size >= 2) built += river(sample, points.toList(), through.toList(), costs.toList(), ::strength)
+				points.clear()
+				through.clear()
+				costs.clear()
+			}
+			var at = source
+			while (true) {
+				val to = next[at] ?: break
+				if (!walked.add(at)) break
+				val flow = (flows[at] ?: 1).toDouble()
+				if (flow < needed(at.pos)) {
+					emit()
+					at = to
+					continue
+				}
+				val from = at.pos.add(0.0, GRAPH_EDGE_Y, 0.0)
+				val end = to.pos.add(0.0, GRAPH_EDGE_Y, 0.0)
+				if (points.isEmpty()) {
+					points += from
+					through += flow
+					costs += at.cost
+				}
+				val hop = hypot(end.x - from.x, end.z - from.z)
+				if (at in hops && hop > RIVER_ARC_BLOCKS && abs(end.y - from.y) <= hop) {
+					points += from.lerp(end, 0.5).add(0.0, minOf(hop * RIVER_ARC_RISE, RIVER_ARC_HEIGHT), 0.0)
+					through += flow
+					costs += (at.cost + to.cost) * 0.5
+				}
+				points += end
+				through += flow
+				costs += to.cost
+				at = to
+			}
+			emit()
+		}
+		return built
+	}
+
+	private fun river(sample: GraphSample, nodes: List<Vec3d>, flows: List<Double>, costs: List<Double>, strength: (Double) -> Double): River {
+		val points = ArrayList<Vec3d>()
+		val stamps = ArrayList<Double>()
+		smoothInto(points, stamps, 0, nodes.lastIndex, nodes.lastIndex) { nodes[it.coerceIn(0, nodes.lastIndex)] }
+		points += nodes.last()
+		stamps += nodes.lastIndex.toDouble()
+		val colors = ArrayList<Color>(points.size)
+		val widths = ArrayList<Double>(points.size)
+		val times = ArrayList<Double>(points.size)
+		for (stamp in stamps) {
+			val index = stamp.toInt().coerceIn(0, nodes.lastIndex)
+			val next = minOf(index + 1, nodes.lastIndex)
+			val t = stamp - index
+			val cost = costs[index] + (costs[next] - costs[index]) * t
+			val strong = strength(flows[index] + (flows[next] - flows[index]) * t)
+			val rise = (stamp / RIVER_FADE_IN_NODES).coerceIn(0.0, 1.0)
+			colors += fieldShade(sample, cost).setAlpha((RIVER_FAINT_ALPHA + (1.0 - RIVER_FAINT_ALPHA) * strong) * rise)
+			widths += RIVER_FAINT_WIDTHS + (RIVER_WIDTHS - RIVER_FAINT_WIDTHS) * strong
+			times += -cost / Vanilla.TICKS_PER_SECOND
+		}
+		return River(points, colors, widths, times)
+	}
+
+	private fun contoursOf(sample: GraphSample): List<Contour> {
+		val span = sample.dearest - sample.cheapest
+		if (span <= 0.0) return emptyList()
+		val step = if (span / CONTOUR_TICKS > CONTOUR_LEVELS) CONTOUR_TICKS * CONTOUR_COARSER else CONTOUR_TICKS
+		val columns = columnsOf(sample)
+
+		val lines = ArrayList<Contour>()
+		val crossings = ArrayList<Vec3d>(4)
+		sample.nodes.forEach { node ->
+			if (!node.cost.isFinite()) return@forEach
+			val x = floor(node.pos.x).toInt()
+			val z = floor(node.pos.z).toInt()
+			val corners = arrayOf(
+				node, columns.beside(x + 1, z, node.pos.y) ?: return@forEach,
+				columns.beside(x + 1, z + 1, node.pos.y) ?: return@forEach, columns.beside(x, z + 1, node.pos.y) ?: return@forEach,
+			)
+			val low = corners.minOf { it.cost }
+			val high = corners.maxOf { it.cost }
+			if (high - low > step * CONTOUR_BREAK_STEPS) return@forEach
+			var level = ceil(low / step) * step
+			while (level < high) {
+				crossings.clear()
+				for (corner in 0 until 4) {
+					val a = corners[corner]
+					val b = corners[(corner + 1) % 4]
+					if ((a.cost < level) == (b.cost < level)) continue
+					crossings += a.pos.lerp(b.pos, (level - a.cost) / (b.cost - a.cost)).add(0.0, GRAPH_EDGE_Y, 0.0)
+				}
+				val major = Math.floorMod(Math.round(level / step), CONTOUR_MAJOR_EVERY.toLong()) == 0L
+				val color = lerp(CONTOUR_LIGHTEN, fieldShade(sample, level), Color.WHITE).setAlpha(if (major) CONTOUR_MAJOR_ALPHA else CONTOUR_ALPHA)
+				var index = 0
+				while (index + 1 < crossings.size) {
+					lines += Contour(crossings[index], crossings[index + 1], color, major)
+					index += 2
+				}
+				level += step
+			}
+		}
+		return lines
+	}
+
 	private fun RenderBuilder.renderSearchGraph() {
 		val sample = PathingService.diagnostics?.graph ?: return
 		if (sample.nodes.isEmpty()) return
@@ -981,6 +1200,30 @@ object PathingRenderer : Loadable {
 	private const val ANCHOR_BEACON_HEIGHT = 1.5
 
 	private const val GRAPH_Y = 0.02
+	private const val FIELD_TINT_ALPHA = 0.14
+	private const val FIELD_DETAIL_BLOCKS = 10.0
+	private const val FIELD_DETAIL_FALLOFF_BLOCKS = 8.0
+	private const val RIVER_PULSE_SECONDS = 3f
+	private const val RIVER_ARC_BLOCKS = 1.6
+	private const val RIVER_ARC_RISE = 0.3
+	private const val RIVER_ARC_HEIGHT = 1.0
+	private const val RIVER_STEP_TICKS = 7.5
+	private const val RIVER_LEAST_FLOW = 2.0
+	private const val RIVER_FADE_IN_NODES = 1.5
+	private const val RIVER_FAINT_ALPHA = 0.4
+	private const val RIVER_FAINT_WIDTHS = 0.35
+	private const val RIVER_WIDTHS = 1.3
+	private const val CONTOUR_TICKS = 20.0
+	private const val CONTOUR_COARSER = 5.0
+	private const val CONTOUR_LEVELS = 80.0
+	private const val CONTOUR_BREAK_STEPS = 3.0
+	private const val CONTOUR_STEP_HEIGHT = 1.01
+	private const val CONTOUR_MAJOR_EVERY = 5
+	private const val CONTOUR_ALPHA = 0.7
+	private const val CONTOUR_LIGHTEN = 0.35
+	private const val CONTOUR_MAJOR_ALPHA = 1.0
+	private const val CONTOUR_WIDTH = 22
+	private const val CONTOUR_MAJOR_WIDTH = 40
 	private const val GRAPH_EDGE_Y = 0.04
 	private const val TREE_Y = 0.06
 	private const val ATTEMPT_Y = 0.08

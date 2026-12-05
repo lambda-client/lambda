@@ -56,6 +56,9 @@ class PlanningDiagnostics(private val wants: Wants) : SearchProbe {
 	@Volatile
 	private var lastGraphMillis = 0L
 
+	@Volatile
+	private var graphStale = false
+
 	val attempts: List<Attempt>
 		get() = attemptView ?: synchronized(ring) { ArrayList(ring).also { attemptView = it } }
 
@@ -142,13 +145,18 @@ class PlanningDiagnostics(private val wants: Wants) : SearchProbe {
 		lastExhaustion = report
 	}
 
-	fun refreshGraph(planner: CoarsePlanner, around: Vec3d) {
-		if (System.currentTimeMillis() - lastGraphMillis < GRAPH_REFRESH_MILLIS) return
-		publishGraph(planner, around)
+	fun refreshGraph(planner: CoarsePlanner, around: Vec3d, changed: Boolean) {
+		if (!wants.graph) return
+		if (changed) graphStale = true
+		val shown = graph
+		val moved = shown == null || shown.around.squaredDistanceTo(around) >= GRAPH_FOLLOW_BLOCKS * GRAPH_FOLLOW_BLOCKS
+		val due = graphStale && System.currentTimeMillis() - lastGraphMillis >= GRAPH_REFRESH_MILLIS
+		if (moved || due) publishGraph(planner, around)
 	}
 
 	fun publishGraph(planner: CoarsePlanner, around: Vec3d) {
 		if (!wants.graph) return
+		graphStale = false
 		lastGraphMillis = System.currentTimeMillis()
 		graph = GraphSample.of(planner, around, wants.graphLimits)
 	}
@@ -169,6 +177,8 @@ class PlanningDiagnostics(private val wants: Wants) : SearchProbe {
 		const val MAX_ATTEMPTS = 32
 
 		const val GRAPH_REFRESH_MILLIS = 1500L
+
+		const val GRAPH_FOLLOW_BLOCKS = 3.0
 
 		const val DECIMATION = 2
 	}

@@ -102,6 +102,9 @@ internal class CoarseService(
 	@Volatile
 	var diagnostics: PlanningDiagnostics? = null
 
+	@Volatile
+	var viewer: Vec3d? = null
+
 	private val startup = StringBuilder()
 
 	private var started = false
@@ -237,6 +240,7 @@ internal class CoarseService(
 			while (!closed) {
 				val began = System.nanoTime()
 				val worked = advance()
+				showViewer()
 				if (!worked) awaitWork()
 				val rest = EPOCH_NANOS - (System.nanoTime() - began)
 				if (rest > 0L && !closed) Thread.sleep(rest / 1_000_000L)
@@ -249,6 +253,12 @@ internal class CoarseService(
 				published.signalAll()
 			}
 		}
+	}
+
+	private fun showViewer() {
+		val shown = diagnostics ?: return
+		val around = viewer ?: return
+		shown.refreshGraph(legs[lock.withLock { request }?.leg ?: 0].planner, around, changed = false)
 	}
 
 	private fun awaitWork() {
@@ -389,7 +399,7 @@ internal class CoarseService(
 			published.signalAll()
 		}
 		diagnostics?.let {
-			it.refreshGraph(planner, Vec3d(start.x + 0.5, start.y.toDouble(), start.z + 0.5))
+			it.refreshGraph(planner, viewer ?: Vec3d(start.x + 0.5, start.y.toDouble(), start.z + 0.5), changed = true)
 			it.publishCoarse(PlanningDiagnostics.CoarseSample(frame.sequence, planner.graphSize, frame.anchorCount, timings.elapsedMillis))
 		}
 	}

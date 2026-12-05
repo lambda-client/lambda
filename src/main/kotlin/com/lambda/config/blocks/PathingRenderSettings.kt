@@ -165,6 +165,22 @@ class PathingRenderSettings(override val c: Config) : PathingRenderConfig, Confi
     override val renderSearchTreeNodes by c.boolSetting("Search Tree Nodes", true, "Mark the anchors themselves.") { enabled && renderSearchTree }
 
     @Group(LAYERS_GROUP)
+    private val renderFlowChoice by c.boolSetting(
+        "Field Flow", true,
+        "The coarse map as a river network: every cell's best next step toward the goal, wider and brighter the more cells drain through it.",
+    ) { enabled && custom }
+
+    override val renderFlow: Boolean get() = layer(false, true, true, renderFlowChoice)
+
+    @Group(LAYERS_GROUP)
+    private val renderContoursChoice by c.boolSetting(
+        "Field Contours", true,
+        "Lines of equal travel time to the goal on the ground, one per second, over a faint tint.",
+    ) { enabled && custom }
+
+    override val renderContours: Boolean get() = layer(false, true, true, renderContoursChoice)
+
+    @Group(LAYERS_GROUP)
     override val renderGraph by c.boolSetting(
         "Search Graph", false,
         "The lazy coarse graph: every transition D* materialised, in its movement colour; the descent bright.",
@@ -205,6 +221,9 @@ class PathingRenderSettings(override val c: Config) : PathingRenderConfig, Confi
 
     @Group(SIZE_GROUP)
     override val junctionSize by c.doubleSetting("Junction Size", 0.18, 0.02..0.6, 0.01) { enabled && renderPlanGraph }
+
+    @Group(BUDGET_GROUP)
+    override val fieldRadius by c.doubleSetting("Field Radius", 32.0, 8.0..96.0, 1.0, unit = " blocks") { enabled && (renderFlow || renderContours) }
 
     @Group(BUDGET_GROUP)
     override val graphRadius by c.doubleSetting("Graph View Radius", 96.0, 8.0..256.0, 1.0, unit = " blocks") { enabled && renderGraph }
@@ -286,10 +305,10 @@ class PathingRenderSettings(override val c: Config) : PathingRenderConfig, Confi
     override val candidateColor by c.colorSetting("Other Candidates", Color(167, 139, 250, 120)) { enabled && renderCandidates }
 
     @Group(GRAPH_GROUP)
-    override val graphNearColor by c.colorSetting("Near Goal", Color(52, 211, 153, 170)) { enabled && renderGraph }
+    override val graphNearColor by c.colorSetting("Near Goal", Color(52, 211, 153, 170)) { enabled && (renderGraph || renderFlow || renderContours) }
 
     @Group(GRAPH_GROUP)
-    override val graphFarColor by c.colorSetting("Far From Goal", Color(67, 56, 202, 160)) { enabled && renderGraph }
+    override val graphFarColor by c.colorSetting("Far From Goal", Color(67, 56, 202, 160)) { enabled && (renderGraph || renderFlow || renderContours) }
 
     @Group(GRAPH_GROUP)
     override val graphUnreachableColor by c.colorSetting("Unreachable", Color(60, 60, 70, 120)) { enabled && renderGraph }

@@ -50,6 +50,7 @@ class GraphSample(
 	val dearest: Double,
 	val total: Int,
 	val totalEdges: Int,
+	val around: Vec3d,
 ) {
 	companion object {
 		fun of(planner: CoarsePlanner, around: Vec3d, limits: GraphViewLimits): GraphSample {
@@ -82,36 +83,49 @@ class GraphSample(
 				)
 			}
 
+			val reals = HashMap<Stance, Map<Stance, Double>>()
+			val descent = HashMap<Stance, Stance>()
+			stances.forEach { from ->
+				val real = planner.knownSuccessorsOf(from).filterKeys { to -> to in drawn && !(to == goal && planner.isAnchor(from)) }
+				if (real.isEmpty()) return@forEach
+				reals[from] = real
+				real.entries.minByOrNull { (to, cost) -> cost + planner.stanceCost(to) }
+					?.takeIf { (to, cost) -> (cost + planner.stanceCost(to)).isFinite() }
+					?.let { descent[from] = it.key }
+			}
+
 			var knownEdges = 0
 			val edges = ArrayList<GraphEdge>()
-			stances.forEach { from ->
-				val successors = planner.knownSuccessorsOf(from)
+			fun movements(from: Stance): Map<Stance, CoarseEdge> {
 				val cheapest = HashMap<Stance, CoarseEdge>()
 				planner.knownEdgesOf(from).forEach { edge ->
 					val existing = cheapest[edge.to]
 					if (existing == null || edge.lowerBoundTicks < existing.lowerBoundTicks) cheapest[edge.to] = edge
 				}
-
-				val real = successors.filterKeys { to -> to in drawn && !(to == goal && planner.isAnchor(from)) }
-				if (real.isEmpty()) return@forEach
-
-				val best = real.entries.minByOrNull { (to, cost) -> cost + planner.stanceCost(to) }
-					?.takeIf { (to, cost) -> (cost + planner.stanceCost(to)).isFinite() }
-					?.key
-
+				return cheapest
+			}
+			fun edge(from: Stance, to: Stance, cost: Double, policy: Boolean, movement: MovementId?) = GraphEdge(
+				from = center(view, from),
+				to = center(view, to),
+				cost = cost,
+				policy = policy,
+				toCost = planner.stanceCost(to),
+				movement = movement,
+			)
+			for (from in stances) {
+				if (edges.size >= limits.edges) break
+				val best = descent[from] ?: continue
+				val cost = reals[from]?.get(best) ?: continue
+				edges += edge(from, best, cost, true, movements(from)[best]?.movement)
+			}
+			stances.forEach { from ->
+				val real = reals[from] ?: return@forEach
 				knownEdges += real.size
-				if (edges.size >= limits.edges) return@forEach
+				if (limits.descentOnly || edges.size >= limits.edges) return@forEach
+				val best = descent[from]
+				val cheapest = movements(from)
 				real.forEach { (to, cost) ->
-					if (edges.size < limits.edges) {
-						edges += GraphEdge(
-							from = center(view, from),
-							to = center(view, to),
-							cost = cost,
-							policy = to == best,
-							toCost = planner.stanceCost(to),
-							movement = cheapest[to]?.movement,
-						)
-					}
+					if (to != best && edges.size < limits.edges) edges += edge(from, to, cost, false, cheapest[to]?.movement)
 				}
 			}
 
@@ -123,6 +137,7 @@ class GraphSample(
 				dearest = finite.maxOrNull() ?: 0.0,
 				total = planner.graphSize,
 				totalEdges = knownEdges,
+				around = around,
 			)
 		}
 
@@ -147,4 +162,5 @@ data class GraphViewLimits(
 	val radius: Double = 48.0,
 	val cells: Int = 3072,
 	val edges: Int = 12_288,
+	val descentOnly: Boolean = false,
 )
