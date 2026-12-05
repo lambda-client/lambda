@@ -22,7 +22,6 @@ import com.lambda.graphics.outline.OutlineRenderer
 import com.lambda.graphics.outline.OutlineStyle
 import com.lambda.graphics.text.FontHandler
 import com.mojang.blaze3d.buffers.GpuBufferSlice
-import com.mojang.blaze3d.systems.RenderPass
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.FilterMode
 

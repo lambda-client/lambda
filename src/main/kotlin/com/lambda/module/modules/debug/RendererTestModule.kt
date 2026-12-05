@@ -20,7 +20,6 @@ package com.lambda.module.modules.debug
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
-import com.lambda.graphics.mc.ItemLighting
 import com.lambda.graphics.mc.ItemOverlay
 import com.lambda.graphics.mc.LineDashStyle.Companion.marchingAnts
 import com.lambda.graphics.mc.RenderBuilder.SDFGlow

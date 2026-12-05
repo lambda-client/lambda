@@ -18,33 +18,13 @@
 package com.lambda.module.modules.render
 
 import com.lambda.config.settings.numeric.longSetting
-import com.lambda.event.events.PacketEvent
-import com.lambda.event.events.TickEvent
-import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
-import net.minecraft.network.packet.s2c.play.WorldTimeUpdateS2CPacket
 
 object Time : Module(
 	name = "Time",
-	description = "Changes the time of day",
+	description = "Changes the time of day the sky is rendered at",
 	tag = ModuleTag.RENDER
 ) {
-	private val time by longSetting("Time", 12000L, 0L..24000L, 100L)
-
-	private var prevTime = 0L
-
-	init {
-		onEnable { prevTime = world.levelProperties.timeOfDay }
-		onDisable { world.levelProperties.timeOfDay = prevTime }
-
-		listen<TickEvent.Pre> {
-			world.levelProperties.timeOfDay = time
-		}
-
-		listen<PacketEvent.Receive.Pre> { event ->
-			if (event.packet !is WorldTimeUpdateS2CPacket) return@listen
-			event.cancel()
-		}
-	}
+	@JvmStatic val time by longSetting("Time", 12000L, 0L..24000L, 100L)
 }

@@ -37,6 +37,7 @@ import com.lambda.util.combat.CombatUtils.hasDeadlyCrystal
 import com.lambda.util.combat.DamageUtils.isFallDeadly
 import com.lambda.util.extension.fullHealth
 import com.lambda.util.extension.tickDeltaF
+import com.lambda.util.world.entitySearch
 import com.lambda.util.world.fastEntitySearch
 import net.minecraft.entity.mob.CreeperEntity
 import net.minecraft.entity.player.PlayerEntity
@@ -87,7 +88,7 @@ object AutoTotem : Module(
             it.getLerpedFuseTime(mc.tickDeltaF) > 0.0
                     && it.pos.distanceTo(player.pos) <= 5.0
         } }),
-        Player({ players && fastEntitySearch<PlayerEntity>(minPlayerDistance.toDouble()).any { otherPlayer ->
+        Player({ players && entitySearch<PlayerEntity>(minPlayerDistance.toDouble()).any { otherPlayer ->
             otherPlayer != player
                     && player.distanceTo(otherPlayer) <= minPlayerDistance
                     && (!friends || !FriendHandler.isFriend(otherPlayer.uuid))

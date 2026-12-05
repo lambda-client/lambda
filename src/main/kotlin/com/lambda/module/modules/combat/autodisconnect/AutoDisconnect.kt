@@ -62,6 +62,7 @@ import com.lambda.util.text.highlighted
 import com.lambda.util.text.literal
 import com.lambda.util.text.text
 import com.lambda.util.world.WorldUtils.isLoaded
+import com.lambda.util.world.entitySearch
 import com.lambda.util.world.fastEntitySearch
 import net.minecraft.client.texture.NativeImageBackedTexture
 import net.minecraft.client.util.ScreenshotRecorder
@@ -831,10 +832,10 @@ object AutoDisconnect : Module(
             }
         }),
         Player("Players", { players }, { playersSmart }, {
-            fastEntitySearch<PlayerEntity>(minPlayerDistance.toDouble()).find { otherPlayer ->
+            entitySearch<PlayerEntity>(minPlayerDistance.toDouble()).find { otherPlayer ->
                 otherPlayer != player
                         && player.distanceTo(otherPlayer) <= minPlayerDistance
-                        && (!ignoreFriends || FriendHandler.isFriend(otherPlayer.uuid))
+                        && (!ignoreFriends || !FriendHandler.isFriend(otherPlayer.uuid))
             }?.let { otherPlayer ->
                 buildText {
                     literal("The player ")
