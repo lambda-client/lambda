@@ -24,6 +24,8 @@ import com.lambda.config.settings.collections.blockCollectionSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
+import com.lambda.event.events.TickEvent
+import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.interaction.construction.blueprint.TickingBlueprint.Companion.tickingBlueprint
 import com.lambda.interaction.construction.verify.TargetState
 import com.lambda.interaction.container.selection.ContainerSelection
@@ -70,7 +72,8 @@ object PlayerTrap : Module(
 				hideBlock(::eatConfig)
 			}
 
-		onEnable {
+		listen<TickEvent.Pre> {
+			if (task?.isActive == true) return@listen
 			task = tickingBlueprint {
 				val selection =
 					stackSelection {

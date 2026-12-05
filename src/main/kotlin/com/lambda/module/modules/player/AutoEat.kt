@@ -41,9 +41,8 @@ object AutoEat : Module(
             .withEdits { hideAllExcept(::eatConfig) }
 
         listen<TickEvent.Pre> {
-            if (eatTask != null) return@listen
+            if (eatTask?.isActive == true) return@listen
             eatTask = eat(finishOnDone = false, failOnNoStack = false)
-                .onCompletion { eatTask = null }
                 .start()
         }
 

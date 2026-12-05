@@ -79,6 +79,9 @@ object BaritoneHandler : Config(
     @JvmStatic
     val primary: IBaritone? = baritone?.primaryBaritone
 
+    private var ownedGoal: Goal? = null
+    private var goalOwner: Any? = null
+
     init {
         val commands = primary?.commandManager
         commands?.getCommand("come")?.let { come ->
@@ -112,9 +115,11 @@ object BaritoneHandler : Config(
     /**
      * Sets the current Baritone goal and starts pathing
      */
-    fun setGoalAndPath(goal: Goal) {
+    fun setGoalAndPath(goal: Goal, owner: Any? = null) {
         if (!baritoneAvailable) return
         primary?.customGoalProcess?.setGoalAndPath(goal)
+        ownedGoal = goal
+        goalOwner = owner
     }
 
     /**
@@ -137,6 +142,14 @@ object BaritoneHandler : Config(
         if (!baritoneAvailable) return
         primary?.pathingBehavior?.cancelEverything()
         primary?.elytraProcess?.resetState()
+        ownedGoal = null
+        goalOwner = null
+    }
+
+    fun cancel(owner: Any) {
+        if (goalOwner !== owner) return
+        if (primary?.customGoalProcess?.goal !== ownedGoal) return
+        cancel()
     }
 
     /**

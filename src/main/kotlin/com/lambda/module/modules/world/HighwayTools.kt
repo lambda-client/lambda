@@ -56,6 +56,7 @@ import com.lambda.task.tasks.build
 import com.lambda.task.tasks.drop
 import com.lambda.task.tasks.farmEnderChests
 import com.lambda.task.tasks.purgePickups
+import com.lambda.task.tasks.travelTo
 import com.lambda.task.tasks.wrappers.softFail
 import com.lambda.task.tasks.wrappers.taskOrNull
 import com.lambda.task.tasks.wrappers.thenOrNull
@@ -83,6 +84,7 @@ object HighwayTools : Module(
 	name = "HighwayTools",
 	description = "Auto highway builder",
 	tag = ModuleTag.WORLD,
+	autoDisable = true
 ) {
 	private const val PAVEMENT_GROUP = "Pavement"
 	private const val FLOOR_GROUP = "Floor"
@@ -125,7 +127,12 @@ object HighwayTools : Module(
 	private var distanceMoved = 0
 	private var startPos = BlockPos.ORIGIN
 	private var currentPos = BlockPos.ORIGIN
+	private var batchStart = BlockPos.ORIGIN
+	private var batchSlices = 0
+	private var batchSlice = EMPTY_STRUCTURE
 	private var runningTask: Task<*>? = null
+	private var moveTask: Task<*>? = null
+	private var moveTarget: BlockPos? = null
 	private val Automated.dropRotation
 		get() = rotationRequest { rotation(octant.yaw + 180.0, -20.0) }
 
@@ -173,6 +180,8 @@ object HighwayTools : Module(
 		onDisable {
 			runningTask?.cancel()
 			runningTask = null
+			moveTask = null
+			moveTarget = null
 			distanceMoved = 0
 			BaritoneHandler.cancel()
 		}
@@ -212,6 +221,18 @@ object HighwayTools : Module(
 						.start()
 				}
 			}
+			.onTickPre {
+				val target = farthestCompletedSlice() ?: return@onTickPre null
+				if (target == moveTarget) return@onTickPre null
+				moveTarget = target
+				moveTask?.cancel()
+				moveTask =
+					if (player.blockPos == target) null
+					else travelTo(target)
+						.softFail()
+						.start(pauseParent = false)
+				null
+			}
 			.start()
 	}
 
@@ -235,6 +256,9 @@ object HighwayTools : Module(
 
 			var structure = EMPTY_STRUCTURE
 			val slice = generateSlice()
+			batchStart = currentPos
+			batchSlices = sliceSize
+			batchSlice = slice
 			repeat(sliceSize) {
 				structure = structure
 					.plus(slice.map { it.key.add(currentPos) to it.value })
@@ -244,6 +268,19 @@ object HighwayTools : Module(
 			distanceMoved += sliceSize
 			structure
 		}
+
+	private fun AutomatedSafeContext.farthestCompletedSlice(): BlockPos? {
+		val completed =
+			(0 until batchSlices)
+				.map { batchStart.add(octant.offsetX * it, 0, octant.offsetZ * it) }
+				.takeWhile { origin ->
+					batchSlice.all { (offset, target) ->
+						val pos = offset.add(origin)
+						target.matches(blockState(pos), pos)
+					}
+				}
+		return completed.lastOrNull()
+	}
 
 	private fun AutomatedSafeContext.disposableDropTargets(): List<DropTarget> {
 		val slots =

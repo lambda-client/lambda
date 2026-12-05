@@ -22,6 +22,8 @@ import com.lambda.config.editTypedSettings
 import com.lambda.config.hideBlock
 import com.lambda.config.settings.collections.blockCollectionSetting
 import com.lambda.config.withEdits
+import com.lambda.event.events.TickEvent
+import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.interaction.construction.blueprint.TickingBlueprint.Companion.tickingBlueprint
 import com.lambda.interaction.construction.verify.TargetState
 import com.lambda.interaction.container.selection.ContainerSelection
@@ -59,24 +61,26 @@ object Surround : Module(
 				hideBlock(::eatConfig)
 			}
 
-		onEnable {
-			task = tickingBlueprint {
-				val selection =
-					stackSelection {
-						predicate { stack, _ ->
-							stack.item is BlockItem && blocks.contains(stack.item.block)
+		listen<TickEvent.Pre> {
+			if (task?.isActive == true) return@listen
+			task =
+				tickingBlueprint {
+					val selection =
+						stackSelection {
+							predicate { stack, _ ->
+								stack.item is BlockItem && blocks.contains(stack.item.block)
+							}
 						}
-					}
 
-				val block = findStack(selection, ContainerSelection.HOTBAR_AND_INVENTORY, sorted = false)
-					?.item?.block
-					?: return@tickingBlueprint emptyMap()
+					val block = findStack(selection, ContainerSelection.HOTBAR_AND_INVENTORY, sorted = false)
+						?.item?.block
+						?: return@tickingBlueprint emptyMap()
 
-				getTrapPositions(player)
-					.filter { it.y <= player.blockPos.y }
-					.associateWith { TargetState.Block(block) }
-			}.build(finishOnDone = false)
-				.start()
+					getTrapPositions(player)
+						.filter { it.y <= player.blockPos.y }
+						.associateWith { TargetState.Block(block) }
+				}.build(finishOnDone = false)
+					.start()
 		}
 		onDisable { task?.cancel(); task = null }
 	}

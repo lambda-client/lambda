@@ -93,7 +93,8 @@ fun Structure.simLimited(
 		batchSize *= 2
 	}
 
-	return results
+	if (results.actionCount(resultFilter) > 0) return results
+	return results + order.remaining.sim(pov)
 }
 
 context(safeContext: SafeContext)

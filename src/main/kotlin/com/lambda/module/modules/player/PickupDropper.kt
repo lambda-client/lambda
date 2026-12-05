@@ -18,6 +18,8 @@
 package com.lambda.module.modules.player
 
 import com.lambda.config.settings.comparable.enumSetting
+import com.lambda.event.events.TickEvent
+import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
 import com.lambda.task.Task
@@ -36,7 +38,8 @@ object PickupDropper : Module(
 	private var task: Task<*>? = null
 
 	init {
-		onEnable {
+		listen<TickEvent.Pre> {
+			if (task?.isActive == true) return@listen
 			task = purgePickups(mergeHandling = mergeHandling).start()
 		}
 
