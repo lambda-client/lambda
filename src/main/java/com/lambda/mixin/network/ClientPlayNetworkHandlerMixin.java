@@ -24,6 +24,7 @@ import com.lambda.interaction.manager.managers.inventory.InventoryManager;
 import com.lambda.interaction.manager.managers.rotating.RotationManager;
 import com.lambda.module.modules.movement.Velocity;
 import com.lambda.module.modules.render.NoRender;
+import com.lambda.pathing.session.OwnStateEcho;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -146,6 +147,16 @@ public class ClientPlayNetworkHandlerMixin {
     @WrapMethod(method = "onSetCursorItem")
     private void wrapOnSetCursorItem(SetCursorItemS2CPacket packet, Operation<Void> original) {
         InventoryManager.onCursorUpdate(packet, original);
+    }
+
+    @WrapMethod(method = "onEntityTrackerUpdate")
+    private void wrapOnEntityTrackerUpdate(EntityTrackerUpdateS2CPacket packet, Operation<Void> original) {
+        OwnStateEcho.tracked(packet, original);
+    }
+
+    @WrapMethod(method = "onEntityAttributes")
+    private void wrapOnEntityAttributes(EntityAttributesS2CPacket packet, Operation<Void> original) {
+        OwnStateEcho.attributes(packet, original);
     }
 
     @WrapMethod(method = "sendChatMessage(Ljava/lang/String;)V")

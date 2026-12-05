@@ -13,7 +13,7 @@ bedrock-04             arrived  reach=15/16   frames=189  excess=-7%  collisions
 bedrock-05             arrived  reach=12/13   frames=137  excess=-8%  collisions=1   jumps=9   pubs=5   adopt=5   refuse=0   firstPub=8    maxCommit=67  turn=160  stalled=0
 bedrock-06             no-route reach=-       frames=0    excess=0%   collisions=0   jumps=0   pubs=0   adopt=0   refuse=0   firstPub=-1   maxCommit=0   turn=0    stalled=0
 bedrock-07             arrived  reach=17/17   frames=185  excess=-8%  collisions=0   jumps=14  pubs=9   adopt=9   refuse=0   firstPub=5    maxCommit=64  turn=159  stalled=0
-bedrock-08             arrived  reach=30/30   frames=345  excess=-3%  collisions=1   jumps=28  pubs=19  adopt=19  refuse=0   firstPub=6    maxCommit=63  turn=353  stalled=0
+bedrock-08             arrived  reach=30/30   frames=342  excess=-4%  collisions=0   jumps=28  pubs=19  adopt=19  refuse=0   firstPub=6    maxCommit=63  turn=354  stalled=0
 bedrock-09             arrived  reach=24/24   frames=275  excess=-4%  collisions=11  jumps=21  pubs=16  adopt=16  refuse=0   firstPub=5    maxCommit=73  turn=1172 stalled=0
 bedrock-10             arrived  reach=24/24   frames=247  excess=0%   collisions=7   jumps=19  pubs=16  adopt=16  refuse=0   firstPub=5    maxCommit=65  turn=478  stalled=0
 bedrock-11             no-route reach=-       frames=0    excess=0%   collisions=0   jumps=0   pubs=0   adopt=0   refuse=0   firstPub=-1   maxCommit=0   turn=0    stalled=0

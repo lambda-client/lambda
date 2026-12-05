@@ -39,9 +39,7 @@ object WaterCells {
 		voxel.medium != Medium.WATER && voxel.medium != Medium.UNKNOWN && (voxel.centerPassable || voxel.partial || voxel.openSides != 0)
 
 	private fun openAbove(view: CoarseVoxelView, x: Int, y: Int, z: Int): Boolean {
-		var top = y + 1
-		while (view.medium(x, top, z) == Medium.WATER) top++
-		return view.voxel(x, top, z).fullyPassable
+		return view.voxel(x, view.waterTop(x, y + 1, z), z).fullyPassable
 	}
 
 	fun aboveOpenWater(view: CoarseVoxelView, stance: Stance): Stance {

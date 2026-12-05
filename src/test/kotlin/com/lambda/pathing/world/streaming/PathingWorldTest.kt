@@ -159,6 +159,26 @@ class PathingWorldTest {
     }
 
     @Test
+    fun `a chunk that loads re-derives the current of the water along its neighbours' borders`() {
+        val still = SnapshotBlockPhysics(VoxelShapes.empty(), coarseVoxel = CoarseVoxel.HAZARD, water = WaterPhysics(0.8888889f, Vec3d.ZERO))
+        source.set(47, 70, 5, still)
+        source.set(46, 70, 5, still)
+        source.set(47, 100, 5, still)
+        assertEquals(Vec3d.ZERO, world.snapshot.water(BlockPos(47, 70, 5))?.flow)
+        events.drain()
+
+        val flowing = SnapshotBlockPhysics(VoxelShapes.empty(), coarseVoxel = CoarseVoxel.HAZARD, water = WaterPhysics(0.8888889f, Vec3d(1.0, 0.0, 0.0)))
+        source.set(47, 70, 5, flowing)
+        source.set(46, 70, 5, flowing)
+        source.set(47, 100, 5, flowing)
+        world.onChunkLoaded(3, 0)
+
+        assertEquals(setOf(VoxelPos(47, 70, 5)), events.drain().mutations, "only the border cell of a section that was read")
+        assertEquals(Vec3d(1.0, 0.0, 0.0), world.snapshot.water(BlockPos(47, 70, 5))?.flow)
+        assertEquals(Vec3d.ZERO, world.snapshot.water(BlockPos(46, 70, 5))?.flow, "water away from the border never read the new chunk")
+    }
+
+    @Test
     fun `a resent chunk reports exactly the cells that changed under derived sections`() {
         world.snapshot.collisionShape(3, 70, 5)
         source.set(3, 70, 5, SnapshotBlockPhysics.FULL_CUBE)

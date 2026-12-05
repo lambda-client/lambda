@@ -43,6 +43,12 @@ interface CoarseVoxelView {
 
 	fun medium(x: Int, y: Int, z: Int): Medium = voxel(x, y, z).medium
 
+	fun waterTop(x: Int, y: Int, z: Int): Int {
+		var top = y
+		while (medium(x, top, z) == Medium.WATER) top++
+		return top
+	}
+
 	fun bubbles(x: Int, y: Int, z: Int): Boolean = false
 
 	fun honey(x: Int, y: Int, z: Int): Boolean = false

@@ -66,6 +66,34 @@ internal val WaterTests = suite("water") {
 		walk.finish(within = 400, drift = EXECUTOR_DRIFT, recoveries = ANY_RECOVERIES)
 	}
 
+	scenario("starts-afloat-in-a-current") {
+		buildPool()
+		command("/tick freeze")
+		try {
+			for ((row, level) in (5..10).zip(1..6)) arena.fill(-7, 99, row, 7, 99, row, "water[level=$level]")
+			teleport(0.5, 98.6, 6.5)
+			tick(5)
+			expect(player { it.isTouchingWater && !it.isOnGround }) { "the player is not afloat" }
+			walk(FAR_BANK, within = 400, drift = EXECUTOR_DRIFT)
+		} finally {
+			command("/tick unfreeze")
+		}
+	}
+
+	scenario("wades-a-corridor-of-currents") {
+		arena.fill(0, 98, 8, 16, 103, 12, "stone")
+		arena.clear(1, 100, 9, 14, 102, 11)
+		arena.clear(3, 99, 9, 3, 99, 9)
+		arena.fill(2, 100, 9, 2, 100, 9, "stone")
+		arena.fill(14, 100, 10, 14, 100, 10, "stone")
+		for ((x, z) in listOf(3 to 8, 12 to 8, 10 to 12)) arena.fill(x, 100, z, x, 100, z, "water")
+		arena.fill(10, 102, 9, 10, 102, 9, "water")
+		arena.fill(8, 102, 11, 8, 102, 11, "water")
+		tick(160)
+		stand(1.5, 100.0, 10.5, yaw = -90f)
+		walk(Stance(14, 101, 10), within = 600, drift = EXECUTOR_DRIFT)
+	}
+
 	scenario("breathing-stop-in-side-pocket", slow = true) {
 		val start = 12
 		val length = 54

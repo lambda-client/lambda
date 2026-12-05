@@ -59,7 +59,7 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 		}
 
 		val replay = walk.replay ?: return
-		if (replay.bridged && with(walk.launcher) { joinBridge(replay) }) return continueReplaced(replay)
+		if (walk.launcher.joinsAhead(replay) && with(walk.launcher) { joinBridge(replay) }) return continueReplaced(replay)
 		val current = replay.path
 		val running = replay.cursor
 		if (!current.partial && running.nextFrame >= current.plan.stationaryFrom && running.nextFrame < current.plan.tape.frameCount) {

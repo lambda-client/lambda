@@ -100,7 +100,9 @@ internal class Incumbent(
 	fun ready(solution: Solution): Boolean {
 		if (config.maxFinalCommitFrames <= 0) return true
 		val committed = publications.tip?.elapsed ?: return true
-		return solution.frames - committed <= config.maxFinalCommitFrames
+		if (solution.frames - committed <= config.maxFinalCommitFrames) return true
+		val executing = execution.cursorFrame() ?: return false
+		return committed - executing <= config.horizonCommitFrames
 	}
 
 	fun nearEnd(solution: Solution): Boolean {

@@ -18,6 +18,7 @@
 package com.lambda.pathing.world.snapshot
 
 import com.lambda.pathing.physics.FallRule
+import com.lambda.pathing.world.Medium
 import com.lambda.pathing.world.CellClass
 import com.lambda.pathing.world.CoarseVoxel
 import com.lambda.pathing.world.CoarseVoxelView
@@ -83,6 +84,26 @@ abstract class SectionVoxelView internal constructor(
 		if (!bounds.contains(x, y, z)) return CoarseVoxel.UNKNOWN
 		val block = block(x, y, z) ?: return CoarseVoxel.UNKNOWN
 		return if (block.unsupportedPhysics == null) block.coarseVoxel else CoarseVoxel.HAZARD
+	}
+
+	override fun waterTop(x: Int, y: Int, z: Int): Int {
+		var top = y
+		while (bounds.contains(x, top, z)) {
+			val section = sectionAt(ChunkSectionPos.asLong(x shr 4, top shr 4, z shr 4))
+			val ceiling = (top or 15) + 1
+			if (section == null) {
+				val block = defaultBlock ?: return top
+				if (block.unsupportedPhysics != null || block.coarseVoxel.medium != Medium.WATER) return top
+				top = ceiling
+				continue
+			}
+			while (top < ceiling) {
+				val block = section.get(x, top, z) ?: defaultBlock ?: return top
+				if (block.unsupportedPhysics != null || block.coarseVoxel.medium != Medium.WATER) return top
+				top++
+			}
+		}
+		return top
 	}
 
 	override fun collisionShape(x: Int, y: Int, z: Int): VoxelShape {

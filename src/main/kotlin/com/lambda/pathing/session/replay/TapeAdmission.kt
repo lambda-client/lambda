@@ -105,17 +105,25 @@ internal class TapeAdmission(private val walk: PathingSession) {
 		executionEnvironmentDeviation(path, nextFrame = 0)?.let { return staleBeforeExecution(it) }
 		replay(path, frame = 0)
 		walk.executing(path, 0)
-		LOG.debug("Joined a {}-frame trajectory planned past the push", path.plan.tape.frameCount)
+		LOG.debug("Joined a {}-frame trajectory planned from a frame ahead on the tape", path.plan.tape.frameCount)
 	}
 
-	private fun SafeContext.joinAfloat(path: PublishedPath, frame: Int) {
+	private fun SafeContext.treadedFrame(path: PublishedPath, elapsed: Int): Int {
+		val plan = path.plan
+		val treaded = plan.frames.getOrNull(elapsed - 1)?.state ?: return 0
+		val here = player.pos
+		return if (treaded.position.squaredDistanceTo(here) <= plan.initialState.position.squaredDistanceTo(here)) elapsed else 0
+	}
+
+	private fun SafeContext.joinAfloat(path: PublishedPath, treaded: Int) {
+		val frame = treadedFrame(path, treaded)
 		if (frame >= path.plan.tape.frameCount) return with(walk) { recoverOrFail("treaded $frame frames before the first tape arrived") }
 		executionEnvironmentDeviation(path, nextFrame = frame)?.let { return staleBeforeExecution(it) }
 		walk.alignment.installed()
 		replay(path, frame)
 		walk.leg++
 		walk.executing(path, frame)
-		LOG.debug("Certified trajectory afloat; joined it at frame {} after treading water while planning", frame)
+		LOG.debug("Certified trajectory afloat; joined it at frame {} after treading water for {} ticks while planning", frame, treaded)
 	}
 
 	private fun SafeContext.staleBeforeExecution(deviation: ExecutionDeviation) = with(walk) {

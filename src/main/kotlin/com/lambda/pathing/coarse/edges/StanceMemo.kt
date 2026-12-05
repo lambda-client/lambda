@@ -17,6 +17,7 @@
 
 package com.lambda.pathing.coarse.edges
 
+import com.lambda.pathing.world.WaterRuns
 import com.lambda.pathing.coarse.SimpleMoveLibrary
 import com.lambda.pathing.core.CellBox
 import com.lambda.pathing.core.Stance
@@ -35,15 +36,19 @@ internal class StanceMemo(
 	private var lastKey = 0L
 	private var last: LongArray? = null
 	private val watch = TerrainWatch(view)
+	private val runs = WaterRuns(view)
 
 	fun isStance(stance: Stance): Boolean {
-		watch.poll(::clear) { box -> remove(box.grown(-STANCE_REACH, STANCE_REACH, -STANCE_REACH - 1, STANCE_REACH + 1, -STANCE_REACH, STANCE_REACH)) }
+		watch.poll(::clear) { box ->
+			runs.clear()
+			remove(box.grown(-STANCE_REACH, STANCE_REACH, -STANCE_REACH - 1, STANCE_REACH + 1, -STANCE_REACH, STANCE_REACH))
+		}
 		val bits = section(stance)
 		val index = index(stance)
 		val word = index ushr 6
 		val mask = 1L shl index
 		if (bits[word] and mask != 0L) return bits[WORDS + word] and mask != 0L
-		val stands = moves.isStance(view, stance) || inGoalColumn(stance)
+		val stands = moves.isStance(runs, stance) || inGoalColumn(stance)
 		bits[word] = bits[word] or mask
 		bits[WORDS + word] = if (stands) bits[WORDS + word] or mask else bits[WORDS + word] and mask.inv()
 		return stands
@@ -82,6 +87,7 @@ internal class StanceMemo(
 	}
 
 	private fun clear() {
+		runs.clear()
 		sections.clear()
 		last = null
 	}

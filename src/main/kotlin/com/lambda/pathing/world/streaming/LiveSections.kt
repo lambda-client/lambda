@@ -203,6 +203,45 @@ internal class LiveSections(
 		return ChunkReload(cells, whole)
 	}
 
+	fun borderRefreshed(chunkX: Int, chunkZ: Int, towardX: Int, towardZ: Int): List<VoxelPos> {
+		val cells = ArrayList<VoxelPos>()
+		if (!source.isReadable(chunkX, chunkZ)) return cells
+		val baseX = chunkX shl 4
+		val baseZ = chunkZ shl 4
+		val lowX = if (towardX > 0) baseX + 15 else baseX
+		val highX = if (towardX < 0) baseX else baseX + 15
+		val lowZ = if (towardZ > 0) baseZ + 15 else baseZ
+		val highZ = if (towardZ < 0) baseZ else baseZ + 15
+		for (sectionY in minSectionY..maxSectionY) {
+			val key = ChunkSectionPos.asLong(chunkX, sectionY, chunkZ)
+			val region = regions.get(SectionStore.regionOf(key)) ?: continue
+			val slot = SectionStore.slotOf(key)
+			val old = synchronized(region) {
+				region.epochs.incrementAndGet(slot)
+				region.slots.get(slot) as? ImmutableSnapshotSection
+			} ?: continue
+			if (old.flags and BlockPhysicsTable.WATER == 0) continue
+			val baseY = sectionY shl 4
+			var fresh = old
+			for (y in baseY..baseY + 15) for (z in lowZ..highZ) for (x in lowX..highX) {
+				val baked = old[x, y, z]
+				if (baked.water == null) continue
+				val physics = source.physicsAt(x, y, z, table) ?: continue
+				if (physics == baked) continue
+				fresh = fresh.with(x, y, z, physics)
+				cells += VoxelPos(x, y, z)
+			}
+			if (fresh === old) continue
+			synchronized(region) {
+				region.slots.set(slot, fresh)
+				region.epochs.incrementAndGet(slot)
+			}
+			journal.record(lowX, baseY, lowZ, highX, baseY + 15, highZ)
+			onDerived(key)
+		}
+		return cells
+	}
+
 	fun chunkForgotten(chunkX: Int, chunkZ: Int) {
 		for (sectionY in minSectionY..maxSectionY) {
 			val key = ChunkSectionPos.asLong(chunkX, sectionY, chunkZ)

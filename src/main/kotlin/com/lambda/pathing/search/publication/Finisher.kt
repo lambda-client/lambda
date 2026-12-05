@@ -163,8 +163,8 @@ internal class Finisher(
 		val gated = gate.run(anchor.state, listOf(anchor.stance.center(environment)), treadWater(anchor.state.rotation.yaw, config.turning), FLOAT_TAIL_FRAMES, world = anchor.worldOver(environment))
 		if (gated.failed) return null
 		val frames = gated.rollout.frames
-		val end = frames.indices.lastOrNull { settledAfloat(frames, it) && !frames[it].state.eyeInWater } ?: return null
-		if (end < FLOAT_TAIL_FRAMES - FLOAT_END_SLACK_FRAMES) return null
+		val settled = frames.indices.lastOrNull { settledAfloat(frames, it) && !frames[it].state.eyeInWater }?.takeIf { it >= FLOAT_TAIL_FRAMES - FLOAT_END_SLACK_FRAMES }
+		val end = settled ?: frames.indices.lastOrNull { frames[it].state.touchingWater && !frames[it].state.eyeInWater } ?: return null
 		return Solution(anchor, frames.take(end + 1), closing)
 	}
 

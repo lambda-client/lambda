@@ -42,17 +42,18 @@ internal class PlanImprovement(
 	private val onProgress: (String) -> Unit,
 	private val diagnostics: () -> PlanningDiagnostics?,
 ) {
-	fun run(spine: PublishedPath, legs: List<PlanLeg>, began: Long, live: Boolean): PathPlanResult =
+	fun run(spine: PublishedPath, legs: List<PlanLeg>, began: Long, live: Boolean, published: Boolean = true): PathPlanResult =
 		PlanRefiner(catalog, legs, preparation.initial, preparation.profile, snapshot, preparation.seedConfig, preparation.plannerThreads, cancelled)
-			.use { refiner -> run(refiner, spine, began, live) }
+			.use { refiner -> run(refiner, spine, began, live, published) }
 
-	private fun run(refiner: PlanRefiner, spine: PublishedPath, began: Long, live: Boolean): PathPlanResult {
+	private fun run(refiner: PlanRefiner, spine: PublishedPath, began: Long, live: Boolean, published: Boolean): PathPlanResult {
 		val label = if (live) "Live improver" else "Rehearsal improver"
 		var plan = PlanRefiner.Plan(spine.plan.segments, spine.legTouches)
 		var best = spine
 		val versions = HashMap<Int, Pair<PlanRefiner.Plan, PublishedPath>>()
 		versions[spine.publicationSequence] = plan to spine
 		val offered = HashSet<Int>()
+		if (published) offered += spine.publicationSequence
 		val improver = PlanImprover(refiner, plan, Random(System.nanoTime()))
 		var improvedAt = System.currentTimeMillis()
 		var certifyFailures = 0
@@ -62,14 +63,14 @@ internal class PlanImprovement(
 			if (performing) {
 				val runningSequence = execution.adoptedSequence().toInt()
 				versions.keys.removeIf { it < runningSequence }
-				val running = versions[runningSequence]
-				if (running != null && best.publicationSequence > runningSequence) {
-					if (execution.refusedSequence() >= best.publicationSequence) {
+				if (best.publicationSequence > runningSequence) {
+					val running = versions[runningSequence]
+					if (execution.refusedSequence() < best.publicationSequence) {
+						if (offered.add(best.publicationSequence)) publish(best, true)
+					} else if (running != null) {
 						plan = running.first
 						best = running.second
 						improver.reset(plan)
-					} else if (offered.add(best.publicationSequence)) {
-						publish(best, true)
 					}
 				}
 				minFrame = (execution.cursorFrame() ?: if (live) break else 0) + LIVE_REFINE_LEAD_FRAMES

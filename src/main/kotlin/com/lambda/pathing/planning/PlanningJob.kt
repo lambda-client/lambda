@@ -200,7 +200,7 @@ internal class PlanningJob(
 		if (execution.cursorFrame() == null) return outcome
 		val legs = follower.planLegs(leg) ?: return outcome
 		improving = true
-		return improvement.run(path, legs, preparation.startedMillis, live = true)
+		return improvement.run(path, legs, preparation.startedMillis, live = true, published = path.publicationSequence <= publications)
 	}
 
 	fun dumpEvent(kind: String, note: String, execution: PlanDump.ExecutionTrace?) = dumps.event(kind, note, execution)

@@ -128,7 +128,7 @@ internal class StallPolicy(
 	private fun idleUntilArrival(): Boolean {
 		if (!walkingToGoal()) return false
 		val best = checkNotNull(incumbent.best)
-		if (!incumbent.isSealed && incumbent.ready(best) && publisher.seal(best) != null) return false
+		if (!incumbent.isSealed && publisher.seal(best) != null) return false
 		val executing = execution.cursorFrame() ?: -1
 		if (executing != idleCursor) {
 			idleCursor = executing

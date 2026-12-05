@@ -120,6 +120,17 @@ class PathingWorld internal constructor(
 			}
 		}
 		if (known) revisions.signal() else revisions.recordArrived((minSectionY..maxSectionY).map { PathingSection(chunkX, it, chunkZ) })
+		borderChanged(chunkX - 1, chunkZ, 1, 0)
+		borderChanged(chunkX + 1, chunkZ, -1, 0)
+		borderChanged(chunkX, chunkZ - 1, 0, 1)
+		borderChanged(chunkX, chunkZ + 1, 0, -1)
+	}
+
+	private fun borderChanged(chunkX: Int, chunkZ: Int, towardX: Int, towardZ: Int) {
+		for (cell in sections.borderRefreshed(chunkX, chunkZ, towardX, towardZ)) {
+			cellChanges.incrementAndGet()
+			revisions.recordMutation(cell)
+		}
 	}
 
 	fun onChunkUnloaded(chunkX: Int, chunkZ: Int, chunkSections: Array<ChunkSection>?) {

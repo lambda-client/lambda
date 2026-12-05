@@ -72,6 +72,14 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		next.session.attach()
 	}
 
+	fun joinsAhead(replay: Replay): Boolean {
+		if (replay.bridged) return true
+		if (deadEnd == null || replay.holding) return false
+		val path = replay.path
+		val terminal = path.plan.frames.last().state
+		return replay.cursor.nextFrame >= path.safeAnchorFrame && terminal.touchingWater && !terminal.onGround
+	}
+
 	fun SafeContext.joinBridge(replay: Replay): Boolean {
 		val frame = replay.cursor.nextFrame
 		val next = successor
@@ -80,6 +88,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 			val joins = frame == next.joinFrame && path != null && path.plan.initialState == joinState(replay, frame)
 			if (!joins) dropSuccessor() else {
 				successor = null
+				deadEnd = null
 				promote(next)
 				with(walk.admission) { join(path) }
 				return true
