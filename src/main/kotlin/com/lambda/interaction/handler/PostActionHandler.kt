@@ -55,6 +55,6 @@ abstract class PostActionHandler<T : ActionInfo> {
 	fun setPendingConfigs() =
 		with(automated) {
 			pendingActions.setSizeLimit(buildConfig.maxPendingActions)
-			pendingActions.setDecayTime(buildConfig.actionTimeout * 50L)
+			pendingActions.setDecayTime(buildConfig.actionTimeout.toLong())
 		}
 }

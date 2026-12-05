@@ -18,6 +18,7 @@
 package com.lambda.interaction.manager.managers.inventory
 
 import com.lambda.Lambda.LOG
+import com.lambda.Lambda.mc
 import com.lambda.config.ClientConfig
 import com.lambda.config.ClientConfig.verboseDebug
 import com.lambda.context.AutomatedSafeContext
@@ -58,7 +59,7 @@ import kotlin.time.Instant
  * ordered per-slot queue. Server answers that match a recording are echoes of our own actions and are dropped;
  * anything else is new information and is applied. See [InventorySyncFilter] for the exact rules.
  */
-object InventoryManager : Manager<InventoryRequest>(1) {
+object InventoryManager : Manager<InventoryRequest>(3) {
 	private var activeRequest: InventoryRequest? = null
 	private var actions = mutableListOf<InventoryAction>()
 
@@ -66,7 +67,8 @@ object InventoryManager : Manager<InventoryRequest>(1) {
 		InventorySyncFilter<ItemStack>(
 			{ a, b -> ItemStack.areEqual(a, b) },
 			{ it.copy() },
-			ClientConfig.desyncTimeout * 50L
+			ClientConfig.desyncTimeout * 50L,
+			{ Instant.fromEpochMilliseconds(mc.uptimeInTicks * 50L) }
 		)
 
 	private var actionsThisTick = 0

@@ -20,14 +20,16 @@ package com.lambda.interaction.manager.managers.rotating
 import com.lambda.Lambda.mc
 import com.lambda.context.AutomatedSafeContext
 import com.lambda.context.SafeContext
+import com.lambda.event.callback.ICancellable
 import com.lambda.event.events.PlayerEvent
 import com.lambda.event.events.RenderEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.events.TickEvent.Companion.ALL_STAGES
 import com.lambda.event.listener.SafeListener.Companion.listen
+import com.lambda.interaction.handler.handlers.BaritoneHandler
 import com.lambda.interaction.manager.Manager
-import com.lambda.interaction.manager.managers.rotating.Rotation.Companion.slerpPitch
-import com.lambda.interaction.manager.managers.rotating.Rotation.Companion.slerpYaw
+import com.lambda.interaction.manager.managers.rotating.RotationManager.activeRotation
+import com.lambda.interaction.manager.managers.rotating.RotationManager.serverRotation
 import com.lambda.interaction.manager.managers.rotating.RotationManager.updateActiveRotation
 import com.lambda.threading.runSafe
 import com.lambda.util.extension.rotation
@@ -37,6 +39,7 @@ import com.lambda.util.player.RotationUtils.getInputRelativeTo
 import com.lambda.util.world.raycast.RayCastUtils.orMiss
 import net.minecraft.client.input.Input
 import net.minecraft.util.hit.EntityHitResult
+import net.minecraft.util.math.MathHelper
 import net.minecraft.util.math.Vec2f
 
 /**
@@ -44,8 +47,8 @@ import net.minecraft.util.math.Vec2f
  */
 @Suppress("unused")
 object RotationManager : Manager<RotationRequest>(
-	1,
-	*(ALL_STAGES.subList(ALL_STAGES.indexOf(TickEvent.Player.Post), ALL_STAGES.size - 1).toTypedArray()),
+	4,
+	*ALL_STAGES.filter { it !in TickEvent.ROTATION_STAGES }.toTypedArray(),
 ) {
 	var yawRequest
 		get() = requests[1] as? IRotationRequest.YawRot
@@ -61,7 +64,17 @@ object RotationManager : Manager<RotationRequest>(
 
 	private var changedThisTick = false
 
+	private val hand = MouseHand(System.nanoTime())
+
+	private var pendingStep: MouseHand.Step? = null
+
 	private val IRotationRequest.overridable get() = age >= 1
+
+	private inline fun forEachRequest(action: (IRotationRequest) -> Unit) {
+		val pitch = requests[0]
+		pitch?.let(action)
+		requests[1]?.takeIf { it !== pitch }?.let(action)
+	}
 
 	private var pauseVanillaOverrides = false
 
@@ -71,16 +84,14 @@ object RotationManager : Manager<RotationRequest>(
         listen<TickEvent.Pre>({ Int.MAX_VALUE }) {
             requests.forEachIndexed { index, request ->
                 if (request == null) return@forEachIndexed
-                if (request.keepTicks <= 0 && request.decayTicks <= 0) {
+                if (request.keepTicks <= 0 && request.decayTicks <= 0 && look.reaches(serverRotation, player.rotation)) {
                     requests[index] = null
                 }
             }
         }
 
         listen<TickEvent.Post>({ Int.MIN_VALUE }) {
-            requests.forEach { request ->
-                request?.age++
-            }
+            forEachRequest { request -> request.age++ }
             changedThisTick = false
         }
 
@@ -96,13 +107,24 @@ object RotationManager : Manager<RotationRequest>(
 		}
 
         // Override user interactions with max priority
-        listen<PlayerEvent.Attack.Block>({ Int.MAX_VALUE }) { if (!pauseVanillaOverrides) activeRotation = player.rotation }
-        listen<PlayerEvent.Attack.Entity>({ Int.MAX_VALUE }) { if (!pauseVanillaOverrides) activeRotation = player.rotation }
-        listen<PlayerEvent.Interact.Item>({ Int.MAX_VALUE }) { if (!pauseVanillaOverrides) activeRotation = player.rotation }
-        listen<PlayerEvent.Interact.Block>({ Int.MAX_VALUE }) { if (!pauseVanillaOverrides) activeRotation = player.rotation }
-        listen<PlayerEvent.Interact.Entity>({ Int.MAX_VALUE }) { if (!pauseVanillaOverrides) activeRotation = player.rotation }
+        listen<PlayerEvent.Attack.Block>({ Int.MAX_VALUE }) { overrideUserAction(it) }
+        listen<PlayerEvent.Attack.Entity>({ Int.MAX_VALUE }) { overrideUserAction(it) }
+        listen<PlayerEvent.Interact.Item>({ Int.MAX_VALUE }) { overrideUserAction(it) }
+        listen<PlayerEvent.Interact.Block>({ Int.MAX_VALUE }) { overrideUserAction(it) }
+        listen<PlayerEvent.Interact.Entity>({ Int.MAX_VALUE }) { overrideUserAction(it) }
+        listen<PlayerEvent.Breaking.Update>({ Int.MAX_VALUE }) { if (refusesForeign) it.cancel() }
 
 		return "Loaded Rotation Manager"
+	}
+
+	private fun SafeContext.overrideUserAction(event: ICancellable) {
+		if (refusesForeign) event.cancel()
+		else if (!pauseVanillaOverrides) activeRotation = player.rotation
+	}
+
+	override fun onLeased() {
+		yawRequest = null
+		pitchRequest = null
 	}
 
 	/**
@@ -154,10 +176,27 @@ object RotationManager : Manager<RotationRequest>(
 		setPlayerPitch(rotation.pitch)
 	}
 
-	fun withoutVanillaOverrides(block: () -> Unit) {
+	fun <T> withoutVanillaOverrides(block: () -> T): T {
 		pauseVanillaOverrides = true
-		block()
-		pauseVanillaOverrides = false
+		try {
+			return block()
+		} finally {
+			pauseVanillaOverrides = false
+		}
+	}
+
+	fun <T> SafeContext.withServerLook(block: () -> T): T {
+		if (BaritoneHandler.isActive) return block()
+		val yaw = player.yaw
+		val pitch = player.pitch
+		player.yaw = MathHelper.wrapDegrees(serverRotation.yawF)
+		player.pitch = serverRotation.pitchF
+		try {
+			return block()
+		} finally {
+			player.yaw = yaw
+			player.pitch = pitch
+		}
 	}
 
 	/**
@@ -170,7 +209,7 @@ object RotationManager : Manager<RotationRequest>(
 		if (requests.any { it != null }) activeThisTick = true
 
 		if (!changedThisTick) { // rebuild the rotation if the same context gets used again
-			requests.forEach { request -> request?.updateRotation() }
+			forEachRequest { request -> request.updateRotation() }
 			updateActiveRotation()
 		}
 	}
@@ -200,6 +239,11 @@ object RotationManager : Manager<RotationRequest>(
 	@JvmStatic fun onRotationSend() {
 		prevServerRotation = serverRotation
 		serverRotation = activeRotation
+		pendingStep?.let(hand::commit) ?: hand.rest()
+		pendingStep = null
+		forEachRequest { request ->
+			if (request.keepTicks-- <= 0) request.decayTicks--
+		}
 
 		if (yawRequest?.rotationConfig?.rotationMode == RotationMode.Lock)
 			mc.player?.yaw = serverRotation.yawF
@@ -208,35 +252,48 @@ object RotationManager : Manager<RotationRequest>(
 	}
 
 	/**
-	 * Updates the [activeRotation]. If [activeRequest] is null, the player's rotation is used.
-	 * Otherwise, the [serverRotation] is interpolated towards the [RotationRequest.target] rotation.
+	 * Updates the [activeRotation]: whole mouse counts from the [serverRotation] toward the requested rotation,
+	 * or the player's rotation while nothing is requested.
 	 */
 	private fun SafeContext.updateActiveRotation() {
-		val newYaw = yawRequest?.let { yawRequest ->
-			val toYaw =
-				if (yawRequest.keepTicks >= 0) yawRequest.yaw.value ?: activeRotation.yaw
-				else player.rotation.yaw
-			serverRotation.slerpYaw(toYaw, yawRequest.rotationConfig.turnSpeed)
-		} ?: player.rotation.yaw
-
-		val newPitch = pitchRequest?.let { pitchRequest ->
-			val toPitch =
-				if (pitchRequest.keepTicks >= 0) pitchRequest.pitch.value ?: activeRotation.pitch
-				else player.rotation.pitch
-			serverRotation.slerpPitch(toPitch, pitchRequest.rotationConfig.turnSpeed)
-		} ?: player.rotation.pitch
-
-		requests.forEach { request ->
-			if (request == null) return@forEach
-			if (request.keepTicks-- <= 0) {
-				request.decayTicks--
-			}
+		val yawRequest = yawRequest
+		val pitchRequest = pitchRequest
+		val config = (yawRequest ?: pitchRequest)?.rotationConfig
+		if (config == null) {
+			pendingStep = null
+			activeRotation = player.rotation
+			return
 		}
 
-		if (!newYaw.isNaN() && !newPitch.isNaN()) {
-			activeRotation = Rotation(newYaw, newPitch)
+		val toYaw = yawRequest?.let { if (it.keepTicks >= 0) it.yaw.value ?: activeRotation.yaw else player.rotation.yaw } ?: serverRotation.yaw
+		val toPitch = pitchRequest?.let { if (it.keepTicks >= 0) it.pitch.value ?: activeRotation.pitch else player.rotation.pitch } ?: serverRotation.pitch
+		if (toYaw.isNaN() || toPitch.isNaN()) return
+
+		val look = look
+		val target = Rotation(toYaw, toPitch)
+		val next = if (yawRequest.aimsExactly || pitchRequest.aimsExactly) {
+			pendingStep = null
+			look.nearest(serverRotation, target)
+		} else {
+			val limits = MouseHand.Limits(config.turnSpeed, config.turnAcceleration, config.turnNoise)
+			val step = hand.step(serverRotation, target, look, limits, mc.uptimeInTicks)
+			pendingStep = step
+			look.turn(serverRotation, step.dx, step.dy)
 		}
+		activeRotation = Rotation(
+			if (yawRequest != null) next.yaw else player.rotation.yaw,
+			if (pitchRequest != null) next.pitch else player.rotation.pitch,
+		)
 	}
+
+	private val IRotationRequest?.aimsExactly: Boolean get() = this != null && exact && keepTicks >= 0
+
+	val SafeContext.look: MouseLook
+		get() = MouseLook(
+			MouseLook.factor(mc.options.mouseSensitivity.value, mc.options.perspective.isFirstPerson && player.isUsingSpyglass),
+			mc.options.invertMouseX.value,
+			mc.options.invertMouseY.value,
+		)
 
 	@JvmStatic
 	fun resetYaw(yaw: Double, active: Boolean) {
@@ -259,13 +316,16 @@ object RotationManager : Manager<RotationRequest>(
 	}
 
 	@JvmStatic
-	val lockRotation: Rotation?
-		get() = runSafe {
-			val pitch = activeRotation.pitchF.takeIf { pitchRequest?.rotationConfig?.rotationMode == RotationMode.Lock }
-			val yaw = activeRotation.yawF.takeIf { yawRequest?.rotationConfig?.rotationMode == RotationMode.Lock }
-			if (pitch == null && yaw == null) return@runSafe null
-			Rotation(yaw ?: player.yaw, pitch ?: player.pitch)
-		}
+	fun lockRotationAt(tickProgress: Float): Rotation? = runSafe {
+		val yaw = yawRequest?.rotationConfig?.rotationMode == RotationMode.Lock
+		val pitch = pitchRequest?.rotationConfig?.rotationMode == RotationMode.Lock
+		if (!yaw && !pitch) return@runSafe null
+		val progress = tickProgress.toDouble()
+		Rotation(
+			if (yaw) lerp(progress, prevServerRotation.yaw, prevServerRotation.yaw + Rotation.wrap(serverRotation.yaw - prevServerRotation.yaw)) else player.getYaw(tickProgress).toDouble(),
+			if (pitch) lerp(progress, prevServerRotation.pitch, serverRotation.pitch) else player.getPitch(tickProgress).toDouble(),
+		)
+	}
 
 	@JvmStatic
 	val lockYaw: Double?
@@ -309,7 +369,8 @@ object RotationManager : Manager<RotationRequest>(
 		val pitch = activeRotation.pitchF.takeIf { pitchRequest != null && pitchRequest?.rotationConfig?.rotationMode != RotationMode.Silent }
 		if (yaw == null && pitch == null) return@runSafe null
 
-		val rot = lerp(deltaTime, serverRotation, Rotation(yaw ?: player.yaw, pitch ?: player.pitch))
+		val target = Rotation(yaw ?: player.yaw, pitch ?: player.pitch)
+		val rot = if (deltaTime == 1.0) target else lerp(deltaTime, serverRotation, target)
 		return Vec2d(rot.yaw, rot.pitch)
 	}
 }

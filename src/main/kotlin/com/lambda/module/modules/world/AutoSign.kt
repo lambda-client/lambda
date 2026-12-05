@@ -19,16 +19,14 @@ package com.lambda.module.modules.world
 
 import com.ibm.icu.util.Calendar
 import com.lambda.config.settings.comparable.boolSetting
-import com.lambda.config.settings.numeric.longSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.settings.stringSetting
 import com.lambda.event.events.GuiEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
-import com.lambda.threading.runConcurrent
-import com.lambda.threading.runSafeGameScheduled
+import com.lambda.threading.runSafeInTicks
 import com.lambda.util.PacketUtils.sendPacket
-import kotlinx.coroutines.delay
 import net.minecraft.block.entity.HangingSignBlockEntity
 import net.minecraft.client.gui.screen.ingame.AbstractSignEditScreen
 import net.minecraft.client.gui.screen.ingame.HangingSignEditScreen
@@ -62,7 +60,7 @@ object AutoSign : Module(
 	private var writeOnFront by boolSetting("Write Front", true, description = "Write on front side of the sign") { autoWrite }
 
 	private var autoClose by boolSetting("Auto Close", true)
-	var signWriteDelay by longSetting("Sign Write Delay", 400L, 100L..1000L, 50L, description = "Delay in milliseconds before sending the sign text to the server") { autoClose }
+	var signWriteDelay by intSetting("Sign Write Delay", 8, 2..20, 1, description = "Ticks to wait before sending the sign text to the server", unit = " ticks") { autoClose }
 
 	init {
 		listen<GuiEvent.SignEditorOpen> { event ->
@@ -96,16 +94,13 @@ object AutoSign : Module(
 			if (autoClose) {
 				val pos = event.sign.pos
 				val messages = editor.messages.copyOf()
-				runConcurrent {
-					delay(signWriteDelay)
-					runSafeGameScheduled {
-						connection.sendPacket {
-							UpdateSignC2SPacket(
-								pos,
-								writeOnFront,
-								messages[0], messages[1], messages[2], messages[3]
-							)
-						}
+				runSafeInTicks(signWriteDelay) {
+					connection.sendPacket {
+						UpdateSignC2SPacket(
+							pos,
+							writeOnFront,
+							messages[0], messages[1], messages[2], messages[3]
+						)
 					}
 				}
 			} else mc.setScreen(editor)

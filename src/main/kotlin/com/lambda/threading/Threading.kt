@@ -22,12 +22,17 @@ import com.lambda.context.Automated
 import com.lambda.context.AutomatedSafeContext
 import com.lambda.context.SafeContext
 import com.lambda.event.EventFlow
+import com.lambda.event.events.TickEvent
+import com.lambda.event.events.WorldEvent
+import com.lambda.event.listener.SafeListener.Companion.listen
+import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.launch
+import java.util.PriorityQueue
 import java.util.concurrent.CompletableFuture
 
 /**
@@ -146,3 +151,28 @@ inline fun runSafeGameScheduled(crossinline block: SafeContext.() -> Unit) {
  */
 suspend inline fun <T> awaitMainThread(noinline block: SafeContext.() -> T) =
     CompletableFuture.supplyAsync({ runSafe { block() } }, mc).await() ?: throw IllegalStateException("Unsafe")
+
+/**
+ * Runs the [block] on the main thread within a safe context after [ticks] client ticks.
+ *
+ * Pending blocks are dropped when the world is left.
+ */
+fun runSafeInTicks(ticks: Int, block: SafeContext.() -> Unit) = TickScheduler.schedule(ticks, block)
+
+private object TickScheduler {
+    private class Scheduled(val due: Long, val order: Long, val block: SafeContext.() -> Unit)
+
+    private val queue = PriorityQueue<Scheduled>(compareBy<Scheduled> { it.due }.thenBy { it.order })
+    private var order = 0L
+
+    init {
+        listen<TickEvent.Post>({ Int.MIN_VALUE }) {
+            while (queue.peek()?.let { it.due <= mc.uptimeInTicks } == true) queue.poll().block(this)
+        }
+        listenUnsafe<WorldEvent.Leave> { queue.clear() }
+    }
+
+    fun schedule(ticks: Int, block: SafeContext.() -> Unit) {
+        queue += Scheduled(mc.uptimeInTicks + ticks, order++, block)
+    }
+}

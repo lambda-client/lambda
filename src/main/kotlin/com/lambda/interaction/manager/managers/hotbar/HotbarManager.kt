@@ -28,7 +28,7 @@ import com.lambda.interaction.manager.managers.hotbar.HotbarManager.activeReques
 import com.lambda.interaction.manager.managers.hotbar.HotbarManager.setActiveRequest
 import com.lambda.interaction.manager.managers.hotbar.HotbarManager.setActiveSlot
 import com.lambda.threading.runSafe
-import net.minecraft.item.ItemStack
+import net.minecraft.item.Item
 
 /**
  * Manager responsible for handling the current selected hotbar index. It can be accessed from anywhere through a
@@ -38,7 +38,7 @@ import net.minecraft.item.ItemStack
  * set to 0, assuming the request is accepted, the manager will only swap for the duration of the current [tickStage].
  * After which, the manager will end the request and swap back to the player's selected slot.
  */
-object HotbarManager : Manager<HotbarRequest>(1) {
+object HotbarManager : Manager<HotbarRequest>(5) {
 	private var activeRequest: HotbarRequest? = null
 	@JvmStatic var activeSlot: Int = -1
 	private var activeRequestStage: Event? = null
@@ -47,7 +47,8 @@ object HotbarManager : Manager<HotbarRequest>(1) {
 		interaction.lastSelectedSlot
 	} ?: -1
 	//ToDo: something to manage stacks so the hotbar manager is strictly index based
-	private var previousStack: ItemStack? = null
+	private var previousSlot = -1
+	private var previousItem: Item? = null
 	private var swappedTicks = 0
 
 	private var swapsThisTick = 0
@@ -61,10 +62,12 @@ object HotbarManager : Manager<HotbarRequest>(1) {
             swapsThisTick = 0
             if (swapDelay > 0) swapDelay--
 
-			val currentStack = player.mainHandStack
-			if (previousStack != currentStack) swappedTicks = 1
+			val slot = serverSlot
+			val item = player.mainHandStack.item
+			if (slot != previousSlot || item != previousItem) swappedTicks = 1
 			else swappedTicks++
-			previousStack = currentStack
+			previousSlot = slot
+			previousItem = item
 
 			val activeInfo = activeRequest ?: return@listen
 			if (activeInfo.slot != activeSlot) return@listen
