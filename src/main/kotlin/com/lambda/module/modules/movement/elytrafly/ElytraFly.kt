@@ -240,10 +240,20 @@ object ElytraFly : Module(
         var near = Double.NEGATIVE_INFINITY
         var far = Double.POSITIVE_INFINITY
 	    repeat(3) { axis ->
-		    val origin = if (axis == 0) center.x else if (axis == 1) center.y else center.z
+		    val origin =
+			    when (axis) {
+				    0 -> center.x
+				    1 -> center.y
+				    else -> center.z
+			    }
 		    val min = bounds[axis]
 		    val max = bounds[axis + 3]
-		    val d = if (axis == 0) direction.x else if (axis == 1) direction.y else direction.z
+		    val d =
+			    when (axis) {
+				    0 -> direction.x
+				    1 -> direction.y
+				    else -> direction.z
+			    }
 		    if (abs(d) < 1e-12) {
 			    if (origin !in min..max) return null
 			    return@repeat
