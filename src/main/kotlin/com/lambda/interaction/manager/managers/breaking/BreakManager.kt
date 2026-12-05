@@ -809,6 +809,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 		}
 
 		if (player.isBlockBreakingRestricted(world, ctx.blockPos, gamemode)) return false
+		if (!player.mainHandStack.canMine(ctx.cachedState, world, ctx.blockPos, player)) return false
 		if (!world.worldBorder.contains(ctx.blockPos)) return false
 
 		if (gamemode.isCreative) {

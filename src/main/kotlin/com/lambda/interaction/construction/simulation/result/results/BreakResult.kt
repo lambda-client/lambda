@@ -19,7 +19,6 @@ package com.lambda.interaction.construction.simulation.result.results
 
 import baritone.api.pathing.goals.GoalBlock
 import baritone.api.pathing.goals.GoalInverted
-import com.lambda.context.Automated
 import com.lambda.graphics.mc.RenderBuilder
 import com.lambda.graphics.util.DirectionMask.mask
 import com.lambda.interaction.construction.simulation.context.BreakContext
@@ -30,14 +29,8 @@ import com.lambda.interaction.construction.simulation.result.Dependent
 import com.lambda.interaction.construction.simulation.result.Drawable
 import com.lambda.interaction.construction.simulation.result.Navigable
 import com.lambda.interaction.construction.simulation.result.Rank
-import com.lambda.interaction.construction.simulation.result.Resolvable
-import com.lambda.interaction.container.containers.HotbarContainer
-import com.lambda.interaction.container.selection.select
-import com.lambda.interaction.container.selection.stackSelection
 import com.lambda.interaction.handler.handlers.BaritoneHandler
-import com.lambda.task.tasks.transfer
 import net.minecraft.block.BlockState
-import net.minecraft.item.Item
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Box
 import net.minecraft.util.math.Direction
@@ -101,30 +94,6 @@ sealed class BreakResult : BuildResult() {
         override fun compareResult(other: ComparableResult<Rank>) =
             when (other) {
                 is NotExposed -> pos.compareTo(other.pos)
-                else -> super.compareResult(other)
-            }
-    }
-
-    /**
-     * The equipped item is not suitable for breaking blocks.
-     * @param blockState The block state that is being broken.
-     * @param badItem The item that is being used.
-     */
-    data class ItemCantMine(
-        override val pos: BlockPos,
-        val blockState: BlockState,
-        val badItem: Item
-    ) : Resolvable, BreakResult() {
-        override val rank = Rank.BreakItemCantMine
-
-        context(_: Automated)
-        override fun resolve() =
-            stackSelection { notItem(badItem) }
-                .transfer(toSelection = HotbarContainer.select())
-
-        override fun compareResult(other: ComparableResult<Rank>) =
-            when (other) {
-                is ItemCantMine -> badItem.name.string.compareTo(other.badItem.name.string)
                 else -> super.compareResult(other)
             }
     }
