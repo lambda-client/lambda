@@ -39,6 +39,20 @@ import kotlin.test.assertTrue
  */
 class LaunchSolverTest {
     @Test
+    fun `a long fall lands between its coasting and its fully held reach by releasing forward on the way down`() {
+        val from = Stance(0, 255, 0)
+        val to = Stance(10, 62, 10)
+        val drops = listOf(LaunchMode.SPRINT_DROP)
+        val ticks = FallReach.MAX_FALL_TICKS
+
+        assertTrue(LaunchSolver.solve(from, to, modes = drops, rise = -193.0, maxTicks = ticks).isEmpty(), "coasting falls short and holding forward overshoots")
+
+        val solution = assertNotNull(LaunchSolver.solve(from, to, modes = drops, rise = -193.0, maxTicks = ticks, partialHold = true).firstOrNull())
+        assertTrue(solution.holdForward)
+        assertTrue(solution.holdTicks in 1 until solution.airTicks, "held ${solution.holdTicks} of ${solution.airTicks} ticks")
+    }
+
+    @Test
     fun `the arc recurrence reproduces the vanilla constants it replaces`() {
         val profile = BallisticProfile.VANILLA
 

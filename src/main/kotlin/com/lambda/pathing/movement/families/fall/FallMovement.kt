@@ -76,6 +76,7 @@ object FallMovement : Movement {
 			preferredEntrySpeed = { entry },
 			rise = rise,
 			maxTicks = FallReach.MAX_FALL_TICKS,
+			partialHold = true,
 		).map { solution ->
 			val plunge = if (!water) null else FallReach.flight(solution.jumps, -rise)?.let { FallReach.plunge(it.impactSpeed, cells) }
 			FallDecision(to, solution, water, plunge?.depth ?: 0.0, plunge?.ticks ?: 0, swimOn = swimOn)

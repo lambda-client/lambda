@@ -112,6 +112,7 @@ object LaunchSolver {
 		launchable: (Double) -> Boolean = { true },
 		maxTicks: Int = BallisticProfile.MAX_ARC_TICKS,
 		everyLaunch: Boolean = false,
+		partialHold: Boolean = false,
 	): List<LaunchSolution> {
 		val dx = (to.x - from.x).toDouble()
 		val dz = (to.z - from.z).toDouble()
@@ -128,7 +129,7 @@ object LaunchSolver {
 		val nearEdge = window.start + if (rise > 0.0) RISING_NEAR_EDGE_INSET else 0.0
 
 		return modes.filter { it.supports(rise) }.flatMap { mode ->
-			val solve = ModeSolve(mode, rise, lateral, window, nearEdge, maxEntrySpeed(mode), preferredEntrySpeed(mode), exitSpeedWindow, headroom, launchable, maxTicks)
+			val solve = ModeSolve(mode, rise, lateral, window, nearEdge, maxEntrySpeed(mode), preferredEntrySpeed(mode), exitSpeedWindow, headroom, launchable, maxTicks, partialHold)
 			val solutions = if (everyLaunch) solve.every(catch) else listOfNotNull(solve.solve(catch))
 			solutions.map { if (via == null) it else it.copy(via = via, lateralOffset = landingShift) }
 		}.sortedWith(LaunchSolution.BEST_FIRST)
@@ -146,6 +147,7 @@ object LaunchSolver {
 		private val headroom: Double,
 		private val launchable: (Double) -> Boolean,
 		private val maxTicks: Int,
+		private val partialHold: Boolean,
 	) {
 		fun solve(catch: Boolean): LaunchSolution? {
 			var best: LaunchSolution? = null
@@ -160,13 +162,36 @@ object LaunchSolver {
 
 		private inline fun forEachCandidate(catch: Boolean, visit: (LaunchSolution) -> Unit) {
 			val policies = if (mode.drops || exitSpeedWindow != null) listOf(true, false) else listOf(true)
+			var found = false
 			for (holdForward in policies) {
 				val line = speedLine(mode, rise, holdForward, Int.MAX_VALUE, headroom, maxTicks) ?: continue
 				for (offset in launchOffsets(mode)) {
 					if (!launchable(offset)) continue
-					candidate(line, holdForward, Int.MAX_VALUE, offset, catch)?.let(visit)
+					candidate(line, holdForward, Int.MAX_VALUE, offset, catch)?.let {
+						found = true
+						visit(it)
+					}
 				}
 			}
+			if (found || !partialHold) return
+			for (offset in launchOffsets(mode)) {
+				if (launchable(offset)) partlyHeld(offset, catch)?.let(visit)
+			}
+		}
+
+		private fun partlyHeld(offset: Double, catch: Boolean): LaunchSolution? {
+			val held = speedLine(mode, rise, true, Int.MAX_VALUE, headroom, maxTicks) ?: return null
+			if (held.speedFor(window.endInclusive, offset) >= 0.0) return null
+			var low = 0
+			var high = ballistics.fly(mode, 0.0, rise, true, holdTicks = Int.MAX_VALUE, headroom = headroom, maxTicks = maxTicks)?.airTicks ?: return null
+			while (low <= high) {
+				val hold = (low + high) ushr 1
+				val line = speedLine(mode, rise, true, hold, headroom, maxTicks) ?: return null
+				if (line.speedFor(nearEdge, offset) > maxEntrySpeed) low = hold + 1
+				else if (line.speedFor(window.endInclusive, offset) < 0.0) high = hold - 1
+				else return candidate(line, true, hold, offset, catch)
+			}
+			return null
 		}
 
 		private fun candidate(line: SpeedLine, holdForward: Boolean, holdTicks: Int, offset: Double, catch: Boolean): LaunchSolution? {
