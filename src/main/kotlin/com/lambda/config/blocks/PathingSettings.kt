@@ -13,6 +13,7 @@ import com.lambda.config.Config
 import com.lambda.config.ConfigBlock
 import com.lambda.config.Group
 import com.lambda.pathing.core.ArrivalMode
+import com.lambda.pathing.core.PlannerThreads
 import com.lambda.pathing.movement.MotionConstraints
 import com.lambda.pathing.movement.SimpleMoveOptions
 import com.lambda.pathing.physics.Vanilla
@@ -233,9 +234,9 @@ class PathingSettings(override val c: Config) : PathingConfig, ConfigBlock {
 
     @Group(SEARCH_GROUP)
     override val plannerThreads by c.intSetting(
-        "Planner Threads", 4, 1..12, 1,
-        "Rollout workers for the trajectory search. The rollout kernel scales near-" +
-            "linearly to the physical core count; extra throughput buys deeper " +
+        "Planner Threads", minOf(4, PlannerThreads.available), 1..PlannerThreads.available, 1,
+        "Rollout workers for the trajectory search, up to the number of threads this CPU has. " +
+            "The rollout kernel scales near-linearly to the physical core count; extra throughput buys deeper " +
             "refinement of the tape ahead of the body. 1 runs the exact serial search.",
         unit = " threads",
     )

@@ -21,6 +21,7 @@ import com.lambda.config.blocks.PathingConfig
 import com.lambda.context.Automated
 import com.lambda.interaction.manager.managers.rotating.MouseHand
 import com.lambda.interaction.manager.managers.rotating.MouseLook
+import com.lambda.pathing.core.PlannerThreads
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.movement.CoarseMoveRates
 import com.lambda.pathing.movement.MotionConstraints
@@ -196,7 +197,7 @@ internal fun preparePlanning(
 				bootstrapDelayMillis = config.bootstrapDelayMillis.toLong(),
 			),
 			coarseExpansionBudget = config.coarseExpansionBudget,
-			plannerThreads = config.plannerThreads,
+			plannerThreads = config.plannerThreads.coerceIn(1, PlannerThreads.available),
 			dumpDirectory = dumpDirectory,
 			dumpAllPlans = config.dumpAllPlans,
 			liveImprover = config.liveImprover,

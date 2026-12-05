@@ -20,6 +20,8 @@ package com.lambda.pathing.core
 object PlannerThreads {
 	private const val PRIORITY = Thread.NORM_PRIORITY - 1
 
+	val available: Int = Runtime.getRuntime().availableProcessors()
+
 	fun thread(name: String, task: Runnable): Thread = Thread(task, name).apply {
 		isDaemon = true
 		priority = PRIORITY
