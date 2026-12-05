@@ -616,7 +616,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 		breaksThisTick++
 		if (info.type == Primary && !info.vanillaInstantBreakable) {
 			breakDelay = breakConfig.breakDelay
-			if (breakConfig.breakMode == BreakMode.OldGrim) oldGrimBreakDelay = 6
+			if (breakConfig.breakMode == BreakMode.OldGrim && !player.isCreative) oldGrimBreakDelay = 6
 			bypassingOldGrimBreakDelay = info.bypassedDelay
 		}
 		info.nullify()
@@ -722,7 +722,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 			info.breakingTicks++
 
 			val requiresDelayBypassing = info.type == Primary && breakConfig.breakMode == BreakMode.OldGrim && !info.bypassedDelay
-			if (requiresDelayBypassing && PacketLimitHandler.canSendPackets(22, PacketType.PlayerAction) && info.breakingTicks > 6) {
+			if (requiresDelayBypassing && PacketLimitHandler.canSendPackets(22, PacketType.PlayerAction) && oldGrimBreakDelay <= 0) {
 				repeat(22) { info.startBreakPacket(OLD_GRIM_Y_OFFSET) }
 				PacketLimitHandler.sentPackets(22, PacketType.PlayerAction)
 				info.bypassedDelay = true
@@ -756,7 +756,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 				if (info.swapInfo.swap && !swapped) return
 
 				if (info.type == Primary) {
-					if (breakConfig.breakMode == BreakMode.OldGrim && info.breakingTicks <= 6) return
+					if (breakConfig.breakMode == BreakMode.OldGrim && oldGrimBreakDelay > 0) return
 					if (!PacketLimitHandler.canSendPackets(1, PacketType.PlayerAction)) return
 				}
 
