@@ -54,7 +54,7 @@ class PathingSession internal constructor(
 ) {
 	val diagnostics = PlanningDiagnostics(object : PlanningDiagnostics.Wants {
 		private val render get() = request.pathingRenderConfig
-		override val planning get() = PathingManager.hudWatching || render.enabled && (render.renderPlanning || render.renderGraph)
+		override val planning get() = PathingManager.hudWatching || render.enabled && (render.renderPlanning || render.renderCandidates || render.renderGraph)
 		override val tree get() = render.enabled && render.renderSearchTree
 		override val graph get() = render.enabled && render.renderGraph
 		override val graphLimits get() = GraphViewLimits(render.graphRadius, render.graphCellBudget, render.graphEdgeBudget)
@@ -353,6 +353,7 @@ class PathingSession internal constructor(
 
 	internal fun SafeContext.fail(reason: String) {
 		if (active) dumpEvent("stopped", reason)
+		telemetry.record("stop", reason.headline(), player.pos)
 		val goal = if (active) this@PathingSession.goal else telemetry.published?.finalGoal
 		val position = player.blockPos.let { "(${it.x}, ${it.y}, ${it.z})" }
 		val destination = goal?.let { " toward $it" } ?: ""
@@ -398,6 +399,7 @@ class PathingSession internal constructor(
 		alignment.reset()
 		stand()
 		telemetry.countRecovery()
+		telemetry.record("replan", reason.headline(), player.pos)
 		state = State.Settling(goalLabel())
 		LOG.debug("Replanning after the certified environment changed: {}", reason)
 		warn("Replanning: ${reason.headline()}", PATHING_SOURCE)

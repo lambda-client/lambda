@@ -45,6 +45,22 @@ object LambdaVertexFormats {
         4
     )
     
+    val LINE_STYLE_ELEMENT: VertexFormatElement = VertexFormatElement.register(
+        18,
+        0,
+        VertexFormatElement.Type.FLOAT,
+        VertexFormatElement.Usage.GENERIC,
+        4
+    )
+
+    val LINE_TANGENT_ELEMENT: VertexFormatElement = VertexFormatElement.register(
+        17,
+        0,
+        VertexFormatElement.Type.FLOAT,
+        VertexFormatElement.Usage.GENERIC,
+        3
+    )
+
     val ANCHOR_ELEMENT: VertexFormatElement = VertexFormatElement.register(
         20,
         0,
@@ -67,6 +83,8 @@ object LambdaVertexFormats {
         .add("Normal", NORMAL_FLOAT)
         .add("LineWidth", LINE_WIDTH_FLOAT)
         .add("Dash", DASH_ELEMENT)
+        .add("Style", LINE_STYLE_ELEMENT)
+        .add("Tangent", LINE_TANGENT_ELEMENT)
         .build()
     
     val POSITION_TEXTURE_COLOR_ANCHOR: VertexFormat = VertexFormat.builder()

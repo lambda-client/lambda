@@ -17,12 +17,13 @@
 
 package com.lambda.pathing.search
 
+import com.lambda.pathing.core.Stance
 import com.lambda.pathing.search.tree.Frontier
 import com.lambda.pathing.search.tree.ValueAnchor
 import net.minecraft.util.math.Vec3d
 import java.util.*
 
-class CandidatePath(val points: List<Vec3d>, val best: Boolean)
+class CandidatePath(val points: List<Vec3d>, val best: Boolean, val end: Stance)
 
 enum class SearchNodeRole { SPINE, BEST, OPEN, PARKED, SPENT, INTERIOR }
 
@@ -83,8 +84,13 @@ internal fun searchTree(
 private const val MAX_TREE_NODES = 4096
 
 internal fun candidatePaths(pool: List<Frontier.OpenEntry>, tip: ValueAnchor?): List<CandidatePath> {
-	val shown = ArrayList<Frontier.OpenEntry>(MAX_SHOWN_CANDIDATES + 1)
+	val perStance = HashMap<Stance, Frontier.OpenEntry>()
 	for (entry in pool) {
+		val held = perStance[entry.anchor.stance]
+		if (held == null || entry.order < held.order) perStance[entry.anchor.stance] = entry
+	}
+	val shown = ArrayList<Frontier.OpenEntry>(MAX_SHOWN_CANDIDATES + 1)
+	for (entry in perStance.values) {
 		var at = shown.size
 		while (at > 0 && entry.order.compareTo(shown[at - 1].order) < 0) at--
 		if (at == MAX_SHOWN_CANDIDATES) continue
@@ -111,8 +117,8 @@ internal fun candidatePaths(pool: List<Frontier.OpenEntry>, tip: ValueAnchor?): 
 			points += branch[index].trace
 			points += branch[index].state.position
 		}
-		CandidatePath(points, entry === shown.first())
+		CandidatePath(points, entry === shown.first(), entry.anchor.stance)
 	}
 }
 
-private const val MAX_SHOWN_CANDIDATES = 12
+private const val MAX_SHOWN_CANDIDATES = 32

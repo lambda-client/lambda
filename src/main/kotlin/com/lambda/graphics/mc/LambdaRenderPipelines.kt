@@ -51,6 +51,25 @@ object LambdaRenderPipelines : Loadable {
 				.build()
 		)
 
+	val WORLD_TUBES: RenderPipeline =
+		RenderPipelines.register(
+			RenderPipeline.builder(LAMBDA_ESP_SNIPPET, RenderPipelines.GLOBALS_SNIPPET)
+				.withLocation(Identifier.of("lambda", "pipeline/world_tubes"))
+				.withVertexShader(Identifier.of("lambda", "core/world_tubes"))
+				.withFragmentShader(Identifier.of("lambda", "core/world_tubes"))
+				.withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER)
+				.withUniform("Projection", UniformType.UNIFORM_BUFFER)
+				.withBlend(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA)
+				.withDepthWrite(false)
+				.withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
+				.withCull(false)
+				.withVertexFormat(
+					LambdaVertexFormats.POSITION_COLOR_NORMAL_LINE_WIDTH_DASH,
+					VertexFormat.DrawMode.QUADS
+				)
+				.build()
+		)
+
 	val WORLD_QUADS: RenderPipeline =
 		RenderPipelines.register(
 			RenderPipeline.builder(LAMBDA_ESP_SNIPPET, RenderPipelines.GLOBALS_SNIPPET)
@@ -328,6 +347,22 @@ object LambdaRenderPipelines : Loadable {
 	val GUI_BLIT =
 		guiPass(
 			"gui_blit",
+			Identifier.ofVanilla("core/blit_screen"),
+			samplers = listOf("InSampler"),
+			blend = BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA
+		)
+
+	val WORLD_BLOOM =
+		guiPass(
+			"world_bloom",
+			Identifier.ofVanilla("core/blit_screen"),
+			samplers = listOf("InSampler"),
+			blend = BlendFunction.ADDITIVE
+		)
+
+	val WORLD_TUBE_LAYER =
+		guiPass(
+			"world_tube_layer",
 			Identifier.ofVanilla("core/blit_screen"),
 			samplers = listOf("InSampler"),
 			blend = BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA

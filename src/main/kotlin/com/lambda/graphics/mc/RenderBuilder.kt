@@ -198,6 +198,47 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		}
 	}
 
+	fun styledPolyline(
+		points: List<Vec3d>,
+		color: (index: Int) -> Color,
+		width: Float = -0.0005f,
+		dashStyle: LineDashStyle? = null,
+		style: LineStyle? = null,
+		widthAt: ((index: Int) -> Float)? = null,
+		time: ((index: Int) -> Double)? = null,
+	) {
+		if (points.size < 2) return
+		val joined = style != null
+		val directions = Array(points.size - 1) { points[it + 1].subtract(points[it]).normalize() }
+		fun joint(index: Int, own: Vec3d): Vec3d? {
+			if (!joined) return null
+			val incoming = directions.getOrNull(index - 1)
+			val outgoing = directions.getOrNull(index)
+			if (incoming == null || outgoing == null || incoming.dotProduct(outgoing) < SHARPEST_JOINT) return own
+			val bisector = incoming.add(outgoing)
+			return if (bisector.lengthSquared() < 1.0e-12) own else bisector.normalize()
+		}
+		var travelled = 0.0
+		for (i in 0 until points.size - 1) {
+			val from = points[i]
+			val to = points[i + 1]
+			val length = from.distanceTo(to)
+			if (length < 1.0e-9) continue
+			val dash = dashStyle?.let {
+				val cycles = it.offset + travelled / (it.dashLength + it.gapLength)
+				it.copy(offset = (cycles - kotlin.math.floor(cycles)).toFloat())
+			}
+			val start = time?.invoke(i) ?: travelled
+			val end = time?.invoke(i + 1) ?: (travelled + length)
+			val pace = if (end > start) (length / (end - start)).toFloat() else 0f
+			line(
+				from.x, from.y, from.z, to.x, to.y, to.z, color(i), color(i + 1), widthAt?.invoke(i) ?: width, dash, style, start.toFloat(), pace,
+				joint(i, directions[i]), joint(i + 1, directions[i]), widthAt?.invoke(i + 1) ?: width,
+			)
+			travelled += length
+		}
+	}
+
 	fun quadraticBezierLine(
 		p0: Vec3d,
 		p1: Vec3d,
@@ -1458,7 +1499,13 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		color1: Color,
 		color2: Color,
 		width: Float = -0.0005f,
-		dashStyle: LineDashStyle? = null
+		dashStyle: LineDashStyle? = null,
+		style: LineStyle? = null,
+		time: Float = 0f,
+		pace: Float = 0f,
+		startTangent: Vec3d? = null,
+		endTangent: Vec3d? = null,
+		endWidth: Float = width,
 	) {
 		val rx1 = (x1 - cameraPos.x).toFloat()
 		val ry1 = (y1 - cameraPos.y).toFloat()
@@ -1471,10 +1518,16 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		val dy = ry2 - ry1
 		val dz = rz2 - rz1
 
-		collector.addEdgeVertex(rx1, ry1, rz1, color1, dx, dy, dz, width, dashStyle, activeOutlineId)
-		collector.addEdgeVertex(rx1, ry1, rz1, color1, dx, dy, dz, width, dashStyle, activeOutlineId)
-		collector.addEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, width, dashStyle, activeOutlineId)
-		collector.addEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, width, dashStyle, activeOutlineId)
+		val sx = startTangent?.x?.toFloat() ?: 0f
+		val sy = startTangent?.y?.toFloat() ?: 0f
+		val sz = startTangent?.z?.toFloat() ?: 0f
+		val ex = endTangent?.x?.toFloat() ?: 0f
+		val ey = endTangent?.y?.toFloat() ?: 0f
+		val ez = endTangent?.z?.toFloat() ?: 0f
+		collector.addEdgeVertex(rx1, ry1, rz1, color1, dx, dy, dz, width, dashStyle, activeOutlineId, style, time, pace, sx, sy, sz)
+		collector.addEdgeVertex(rx1, ry1, rz1, color1, dx, dy, dz, width, dashStyle, activeOutlineId, style, time, pace, sx, sy, sz)
+		collector.addEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, endWidth, dashStyle, activeOutlineId, style, time, pace, ex, ey, ez)
+		collector.addEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, endWidth, dashStyle, activeOutlineId, style, time, pace, ex, ey, ez)
 	}
 
 	@Suppress("SameParameterValue")
@@ -1517,4 +1570,8 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		val glow: SDFGlow? = null,
 		val shadow: SDFShadow? = SDFShadow()
 	)
+
+	private companion object {
+		const val SHARPEST_JOINT = 0.2
+	}
 }

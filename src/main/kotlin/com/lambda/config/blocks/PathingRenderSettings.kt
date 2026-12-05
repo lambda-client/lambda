@@ -21,6 +21,7 @@ import com.lambda.config.Config
 import com.lambda.config.ConfigBlock
 import com.lambda.config.Group
 import java.awt.Color
+import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.complex.colorSetting
 import com.lambda.config.settings.numeric.doubleSetting
@@ -36,52 +37,115 @@ class PathingRenderSettings(override val c: Config) : PathingRenderConfig, Confi
     override val enabled by c.boolSetting("Render", true, "Draw the walk in the world. Numbers live in the Pathing HUD element.")
 
     @Group(LAYERS_GROUP)
-    override val depthTest by c.boolSetting("Depth Test", false, "Hide the drawing behind blocks.") { enabled }
+    override val preset by c.enumSetting(
+        "Preset", PathingRenderConfig.Preset.Explain,
+        "Clean draws the tape and the goal. Explain adds the route, the candidates, mobs and events. Debug adds the search tree, rollouts and trails. Custom picks every layer by hand.",
+    ) { enabled }
+
+    private val custom get() = preset == PathingRenderConfig.Preset.Custom
+
+    private fun layer(clean: Boolean, explain: Boolean, debug: Boolean, chosen: Boolean): Boolean = when (preset) {
+        PathingRenderConfig.Preset.Clean -> clean
+        PathingRenderConfig.Preset.Explain -> explain
+        PathingRenderConfig.Preset.Debug -> debug
+        PathingRenderConfig.Preset.Custom -> chosen
+    }
 
     @Group(LAYERS_GROUP)
-    override val renderCoarseRoute by c.boolSetting("Coarse Route", true, "The plan's skeleton: one colour per movement kind.") { enabled }
+    override val depthTest by c.boolSetting("Depth Test", false, "Hide the drawing behind blocks.") { enabled }
+
+    @Group(STYLE_GROUP)
+    override val renderOccluded by c.boolSetting("Show Occluded", true, "Keep the tape and the goal visible behind blocks as a dim dotted line.") { enabled && depthTest }
+
+    @Group(STYLE_GROUP)
+    override val glow by c.boolSetting("Glow", true, "A soft halo and a bright core on the certified tape.") { enabled && renderTrajectory }
+
+    @Group(STYLE_GROUP)
+    override val bloom by c.boolSetting("Bloom", true, "A second pass that blurs the tape's light into a soft glow. Turn it off if it clashes with a shader pack.") { enabled && renderTrajectory && glow }
+
+    @Group(STYLE_GROUP)
+    override val bloomRadius by c.intSetting("Bloom Reach", 9, 2..40, 1, "Reach of the glow in pixels on a 1080p screen.", unit = " px") { enabled && renderTrajectory && glow && bloom }
+
+    @Group(STYLE_GROUP)
+    override val pulses by c.boolSetting("Tempo Pulses", true, "Light running along the tape at the planned pace: pulses bunch up where the walk slows down.") { enabled && renderTrajectory }
+
+    @Group(STYLE_GROUP)
+    override val transitions by c.boolSetting("Transitions", true, "Draw a new tape on from where it differs, dissolve what it replaced and let dashes flow in walking direction.") { enabled }
+
+    @Group(STYLE_GROUP)
+    override val paceTint by c.boolSetting("Pace Tint", true, "Shade the tape toward the slow span colour where the plan loses speed.") { enabled && renderTrajectory }
+
+    @Group(LAYERS_GROUP)
+    private val renderCoarseRouteChoice by c.boolSetting("Coarse Route", true, "The plan's skeleton: one colour per movement kind.") { enabled && custom }
+
+    override val renderCoarseRoute: Boolean get() = layer(false, true, true, renderCoarseRouteChoice)
 
     @Group(LAYERS_GROUP)
     override val renderTrajectory by c.boolSetting("Trajectory", true, "The certified tape: dim behind the body, bright ahead of it.") { enabled }
 
     @Group(LAYERS_GROUP)
-    override val renderJumpMarkers by c.boolSetting("Jump Ticks", true, "A tick where the tape presses jump.") { enabled && renderTrajectory }
-
-    @Group(LAYERS_GROUP)
     override val renderUseMarkers by c.boolSetting("Use Marks", true, "Where the tape uses a block: the crosshair ray from the eye to the clicked point, and the block's shape after the click.") { enabled && renderTrajectory }
 
     @Group(LAYERS_GROUP)
-    override val renderSplices by c.boolSetting("Splice Marks", false, "Where one controller hands over to the next.") { enabled && renderTrajectory }
+    private val renderSplicesChoice by c.boolSetting("Splice Marks", false, "Where one controller hands over to the next.") { enabled && custom && renderTrajectory }
+
+    override val renderSplices: Boolean get() = layer(false, false, true, renderSplicesChoice)
 
     @Group(LAYERS_GROUP)
-    override val renderTrail by c.boolSetting("Live Trail", true, "Where the body actually went. Separation from the trajectory is simulator error.") { enabled }
+    private val renderTrailChoice by c.boolSetting("Live Trail", true, "Where the body actually went. Separation from the trajectory is simulator error.") { enabled && custom }
+
+    override val renderTrail: Boolean get() = layer(false, false, true, renderTrailChoice)
 
     @Group(LAYERS_GROUP)
     override val renderGoal by c.boolSetting("Goal", true, "A ring at the leg's goal and a beacon at the final one.") { enabled }
 
     @Group(LAYERS_GROUP)
-    override val renderImprovements by c.boolSetting(
+    private val renderEntitiesChoice by c.boolSetting("Entities", true, "A ring under every mob and player the planner simulates pushes from.") { enabled && custom }
+
+    override val renderEntities: Boolean get() = layer(false, true, true, renderEntitiesChoice)
+
+    @Group(LAYERS_GROUP)
+    private val renderEventsChoice by c.boolSetting("Event Marks", true, "Where the walk last replanned, held or kept its tape after a mismatch; fades after a few seconds.") { enabled && custom }
+
+    override val renderEvents: Boolean get() = layer(false, true, true, renderEventsChoice)
+
+    @Group(LAYERS_GROUP)
+    private val renderImprovementsChoice by c.boolSetting(
         "Improvements", true,
         "What the plan improver changed: every dropped stretch in red, older ones paler, and the latest new stretch in green.",
-    ) { enabled }
+    ) { enabled && custom }
+
+    override val renderImprovements: Boolean get() = layer(false, false, true, renderImprovementsChoice)
 
     @Group(LAYERS_GROUP)
-    override val renderPlanning by c.boolSetting(
+    private val renderPlanningChoice by c.boolSetting(
         "Live Planning", false,
         "The coarse route the moment D* converges and every rollout as the search tries it.",
-    ) { enabled }
+    ) { enabled && custom }
+
+    override val renderPlanning: Boolean get() = layer(false, false, true, renderPlanningChoice)
 
     @Group(LAYERS_GROUP)
-    override val renderCandidates by c.boolSetting(
+    private val renderCandidatesChoice by c.boolSetting(
         "Candidates", false,
-        "The continuations the horizon is choosing between: the best one bright, the rest faint.",
-    ) { enabled && renderPlanning }
+        "The distinct continuations the search is choosing between, as faint tubes: the best in the tape colour, the others fainter the lower they rank.",
+    ) { enabled && custom }
+
+    override val renderCandidates: Boolean get() = layer(false, true, true, renderCandidatesChoice)
 
     @Group(LAYERS_GROUP)
-    override val renderPlanGraph by c.boolSetting(
+    override val candidateCount by c.intSetting(
+        "Candidate Count", 6, 1..32, 1,
+        "How many of the best continuations to draw.",
+    ) { enabled && renderCandidates }
+
+    @Group(LAYERS_GROUP)
+    private val renderPlanGraphChoice by c.boolSetting(
         "Plan Graph", true,
         "The plan's decision graph: a diamond at every junction a repair may cut at, dotted alternates.",
-    ) { enabled }
+    ) { enabled && custom }
+
+    override val renderPlanGraph: Boolean get() = layer(false, false, true, renderPlanGraphChoice)
 
     @Group(LAYERS_GROUP)
     override val renderPlanGraphPace by c.boolSetting(
@@ -90,10 +154,12 @@ class PathingRenderSettings(override val c: Config) : PathingRenderConfig, Confi
     ) { enabled && renderPlanGraph }
 
     @Group(LAYERS_GROUP)
-    override val renderSearchTree by c.boolSetting(
+    private val renderSearchTreeChoice by c.boolSetting(
         "Search Tree", true,
         "What the search is weighing: open branches solid, the best rival dashed, parked ones dotted.",
-    ) { enabled }
+    ) { enabled && custom }
+
+    override val renderSearchTree: Boolean get() = layer(false, false, true, renderSearchTreeChoice)
 
     @Group(LAYERS_GROUP)
     override val renderSearchTreeNodes by c.boolSetting("Search Tree Nodes", true, "Mark the anchors themselves.") { enabled && renderSearchTree }
@@ -118,6 +184,9 @@ class PathingRenderSettings(override val c: Config) : PathingRenderConfig, Confi
 
     @Group(SIZE_GROUP)
     override val trajectoryWidth by c.intSetting("Trajectory Width", 64, 1..150, 1, unit = " px") { enabled && renderTrajectory }
+
+    @Group(SIZE_GROUP)
+    override val tapeWidth by c.doubleSetting("Ribbon Width", 0.045, 0.01..0.3, 0.005, unit = " blocks") { enabled && renderTrajectory }
 
     @Group(SIZE_GROUP)
     override val trailWidth by c.intSetting("Trail Width", 24, 1..150, 1, unit = " px") { enabled && renderTrail }
@@ -183,9 +252,6 @@ class PathingRenderSettings(override val c: Config) : PathingRenderConfig, Confi
     override val trailColor by c.colorSetting("Live Trail", Color(255, 255, 255, 235)) { enabled && renderTrail }
 
     @Group(TAPE_GROUP)
-    override val jumpMarkerColor by c.colorSetting("Jump Tick", Color(253, 224, 71, 240)) { enabled && renderJumpMarkers }
-
-    @Group(TAPE_GROUP)
     override val useMarkerColor by c.colorSetting("Use Mark", Color(96, 165, 250, 240)) { enabled && renderUseMarkers }
 
     @Group(TAPE_GROUP)
@@ -215,8 +281,6 @@ class PathingRenderSettings(override val c: Config) : PathingRenderConfig, Confi
     @Group(PLANNING_GROUP)
     override val rejectColor by c.colorSetting("Rejected", Color(248, 113, 113, 255)) { enabled }
 
-    @Group(PLANNING_GROUP)
-    override val bestCandidateColor by c.colorSetting("Best Candidate", Color(253, 224, 71, 240)) { enabled && renderCandidates }
 
     @Group(PLANNING_GROUP)
     override val candidateColor by c.colorSetting("Other Candidates", Color(167, 139, 250, 120)) { enabled && renderCandidates }
@@ -268,6 +332,7 @@ class PathingRenderSettings(override val c: Config) : PathingRenderConfig, Confi
 
     private companion object {
         const val LAYERS_GROUP = "Layers"
+        const val STYLE_GROUP = "Style"
         const val SIZE_GROUP = "Sizes"
         const val BUDGET_GROUP = "Graph Budgets"
         const val MOVEMENT_GROUP = "Movement Colors"

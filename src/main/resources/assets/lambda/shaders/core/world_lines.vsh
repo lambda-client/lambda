@@ -9,6 +9,8 @@ in vec4 Color;
 in vec3 Normal;
 in float LineWidth;
 in vec4 Dash;
+in vec4 Style;
+in vec3 Tangent;
 
 out vec4 v_Color;
 out vec2 v_TexCoord;
@@ -22,6 +24,9 @@ out float v_WorldPixelSize;
 flat out float v_SegmentLength;
 flat out float v_IsStart;
 flat out vec4 v_Dash;
+flat out vec4 v_Style;
+out float v_GlowRadius;
+flat out float v_Joined;
 
 void main() {
     int vertexIndex = gl_VertexID % 4;
@@ -65,29 +70,50 @@ void main() {
     } else actualLineWidth = LineWidth;
     
     float worldPixelSize = (viewDepth * tanHalfFov * 2.0) / ScreenSize.y;
+    if (LineWidth > 0.0 && (Style.x > 0.0 || Style.y > 0.0)) {
+        actualLineWidth = max(actualLineWidth, worldPixelSize * 2.5);
+    }
     
     float halfWidth = actualLineWidth * 0.5;
     float aaPadding = max(halfWidth, worldPixelSize * 3.0); 
-    float halfWidthPadded = halfWidth + aaPadding;
+    float glowRadius = Style.x > 0.0 ? max(Style.x * actualLineWidth, worldPixelSize * 2.0) : 0.0;
+    float halfWidthPadded = halfWidth + aaPadding + glowRadius;
     
+    bool joined = dot(Tangent, Tangent) > 0.0;
+    float edgeOn = 1.0;
     vec3 perpOffset = perpDir * side * halfWidthPadded;
     float longitudinal = isStart ? -1.0 : 1.0;
     vec3 longOffset = lineDir * longitudinal * halfWidthPadded;
+    if (joined) {
+        vec3 jointDir = normalize(Tangent);
+        vec3 jointPerp = cross(jointDir, toCamera);
+        float facing = length(jointPerp);
+        float miter = 1.0 / max(dot(jointDir, lineDir), 0.7);
+        float shown = smoothstep(0.03, 0.15, facing);
+        perpOffset = (jointPerp / max(facing, 0.0001)) * side * halfWidthPadded * miter * shown;
+        longOffset = vec3(0.0);
+        edgeOn = shown;
+    }
     
     vec3 expandedPos = thisPoint + perpOffset + longOffset;
     
     gl_Position = ProjMat * ModelViewMat * vec4(expandedPos, 1.0);
     
-    v_Color = Color;
+    v_Color = vec4(Color.rgb, Color.a * edgeOn);
     v_WorldPos = thisPoint;
     v_ExpandedPos = expandedPos;
     v_Normal = Normal;
-    v_LocalPos = vec2(side * halfWidthPadded, (isStart ? -halfWidthPadded : segmentLength + halfWidthPadded));
+    v_LocalPos = joined
+        ? vec2(side * halfWidthPadded, isStart ? 0.0 : segmentLength)
+        : vec2(side * halfWidthPadded, (isStart ? -halfWidthPadded : segmentLength + halfWidthPadded));
+    v_Joined = joined ? 1.0 : 0.0;
     v_LineCenter = lineCenter;
     v_LineWidth = actualLineWidth;
     v_WorldPixelSize = worldPixelSize;
     v_SegmentLength = segmentLength;
     v_IsStart = isStart ? 1.0 : 0.0;
     v_Dash = Dash;
+    v_Style = Style;
+    v_GlowRadius = glowRadius;
     v_TexCoord = vec2(0.0);
 }

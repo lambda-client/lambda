@@ -128,6 +128,16 @@ class PlanningDiagnostics(private val wants: Wants) : SearchProbe {
 		if (wants.planning) coarse = sample
 	}
 
+	class StartupSample(val routeMillis: Long, val sinceRequestMillis: Long, val entities: Int)
+
+	@Volatile
+	var startup: StartupSample? = null
+		private set
+
+	fun publishStartup(sample: StartupSample) {
+		startup = sample
+	}
+
 	fun publishExhaustion(report: SearchStats) {
 		lastExhaustion = report
 	}

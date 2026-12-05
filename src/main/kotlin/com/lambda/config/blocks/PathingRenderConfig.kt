@@ -29,22 +29,32 @@ import java.awt.Color
  */
 interface PathingRenderConfig {
     val enabled: Boolean
+    val preset: Preset
     val depthTest: Boolean
+    val renderOccluded: Boolean
+    val glow: Boolean
+    val bloom: Boolean
+    val bloomRadius: Int
+    val pulses: Boolean
+    val transitions: Boolean
+    val paceTint: Boolean
 
     // Layers, in the order a reader needs them.
     val renderCoarseRoute: Boolean
     val renderTrajectory: Boolean
-    val renderJumpMarkers: Boolean
     val renderUseMarkers: Boolean
     val renderSplices: Boolean
     val renderTrail: Boolean
     val renderGoal: Boolean
+    val renderEntities: Boolean
+    val renderEvents: Boolean
 
     val renderImprovements: Boolean
 
     /** Live planning view: the coarse route as it lands and every rollout as the search tries it. */
     val renderPlanning: Boolean
     val renderCandidates: Boolean
+    val candidateCount: Int
 
     /** The certified plan as its junction graph: spans shaded by pace, junctions where a repair may cut. */
     val renderPlanGraph: Boolean
@@ -63,6 +73,7 @@ interface PathingRenderConfig {
     /** Screen-space widths, in pixels, and marker sizes in blocks. */
     val coarseWidth: Int
     val trajectoryWidth: Int
+    val tapeWidth: Double
     val trailWidth: Int
     val searchTreeWidth: Int
     val graphEdgeWidth: Int
@@ -90,7 +101,6 @@ interface PathingRenderConfig {
     val trajectoryColor: Color
     val executedColor: Color
     val trailColor: Color
-    val jumpMarkerColor: Color
     val useMarkerColor: Color
     val spliceColor: Color
     val stopColor: Color
@@ -103,7 +113,6 @@ interface PathingRenderConfig {
     // Live planning.
     val attemptColor: Color
     val rejectColor: Color
-    val bestCandidateColor: Color
     val candidateColor: Color
 
     // The coarse graph.
@@ -126,4 +135,6 @@ interface PathingRenderConfig {
     val treeParkedColor: Color
     val treeSpentColor: Color
     val treeInteriorColor: Color
+
+    enum class Preset { Clean, Explain, Debug, Custom }
 }

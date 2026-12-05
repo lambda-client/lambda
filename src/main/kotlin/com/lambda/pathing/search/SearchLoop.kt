@@ -145,6 +145,7 @@ internal class SearchLoop(
 			execution.cursorFrame()?.let { executing -> horizon.followCursor(executing)?.let { return finish(it) } }
 			horizon.followPublication()
 			if (!frontier.hasOpen && expansion.idle) {
+				publishCandidates()
 				val drained = stalls.recoverFromDrain() ?: continue
 				return conclude(drained)
 			}
@@ -270,6 +271,7 @@ internal class SearchLoop(
 
 	private fun finish(solution: Solution): MotionPlanResult {
 		exit = SearchExit.SOLVED
+		if (probe.candidatesEnabled) probe.candidates(emptyList())
 		onConcluded?.invoke(stats())
 		return certifier.certify(solution)
 	}
@@ -277,7 +279,7 @@ internal class SearchLoop(
 	private fun publishCandidates() {
 		if (!publisher.enabled || !probe.candidatesEnabled) return
 		val pool = if (frontier.hasParked) frontier.parkedEntries else frontier.openEntries
-		if (pool.isNotEmpty()) probe.candidates(candidatePaths(pool, publications.tip))
+		probe.candidates(if (pool.isEmpty()) emptyList() else candidatePaths(pool, publications.tip))
 	}
 
 	private fun publishSearchView() {

@@ -14,6 +14,9 @@ in float v_WorldPixelSize;
 flat in float v_SegmentLength;
 flat in float v_IsStart;
 flat in vec4 v_Dash;
+flat in vec4 v_Style;
+in float v_GlowRadius;
+flat in float v_Joined;
 
 
 out vec4 fragColor;
@@ -22,8 +25,11 @@ void main() {
     float projLength = v_LocalPos.y;
     float perpDist = abs(v_LocalPos.x);
     
+    bool joined = v_Joined > 0.5;
     float dist3D;
-    if (projLength < 0.0) {
+    if (joined) {
+        dist3D = perpDist;
+    } else if (projLength < 0.0) {
         dist3D = length(v_LocalPos);
     } else if (projLength > v_SegmentLength) {
         dist3D = length(v_LocalPos - vec2(0.0, v_SegmentLength));
@@ -35,7 +41,9 @@ void main() {
     vec2 dL_dy = dFdy(v_LocalPos);
     
     vec2 localGrad;
-    if (projLength < 0.0) {
+    if (joined) {
+        localGrad = vec2(sign(v_LocalPos.x), 0.0);
+    } else if (projLength < 0.0) {
         localGrad = normalize(v_LocalPos);
     } else if (projLength > v_SegmentLength) {
         localGrad = normalize(v_LocalPos - vec2(0.0, v_SegmentLength));
@@ -57,9 +65,27 @@ void main() {
     float sdf = dist3D - effectiveRadius;
     
     float aaWidth = pixelSize;
-    float alpha = 1.0 - smoothstep(-aaWidth, aaWidth, sdf);
+    bool styled = v_GlowRadius > 0.0 || v_Style.y > 0.0;
+    if (styled && !joined && (projLength < 0.0 || projLength > v_SegmentLength)) {
+        discard;
+    }
     
-    alpha *= alphaScale;
+    float core = (1.0 - smoothstep(-aaWidth, aaWidth, sdf)) * alphaScale;
+    
+    float pulse = 0.0;
+    if (v_Style.y > 0.0) {
+        float along = v_Style.w > 0.0 ? clamp(projLength, 0.0, v_SegmentLength) / v_Style.w : 0.0;
+        float phase = fract((v_Style.z + along - GameTime * 1200.0) / v_Style.y);
+        pulse = phase * phase * phase;
+    }
+    
+    float halo = 0.0;
+    if (v_GlowRadius > 0.0) {
+        float reach = clamp(1.0 - (perpDist - effectiveRadius) / v_GlowRadius, 0.0, 1.0);
+        halo = reach * reach * reach * (0.3 + 0.1 * pulse);
+    }
+    
+    float alpha = max(core, halo);
     
     if (alpha < 0.004) {
         discard;
@@ -103,6 +129,10 @@ void main() {
     }
     
     vec4 color = v_Color * ColorModulator;
+    if (styled) {
+        float hot = 1.0 - smoothstep(0.0, effectiveRadius, dist3D);
+        color.rgb = mix(color.rgb, vec3(1.0), clamp(0.22 * hot * step(0.0001, v_GlowRadius) + 0.2 * pulse * core, 0.0, 0.6));
+    }
     color.a *= alpha;
     
     fragColor = color;

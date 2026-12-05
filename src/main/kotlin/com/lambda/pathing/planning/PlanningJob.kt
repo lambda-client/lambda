@@ -151,10 +151,13 @@ internal class PlanningJob(
 		if (frame == null) return noRoute().also { enter("no coarse route") }
 		enter("searching")
 		diagnostics()?.publishRoute(frame.route)
+		val routeMillis = (System.nanoTime() - began) / 1_000_000L
+		val sinceRequest = System.currentTimeMillis() - preparation.startedMillis
+		val entities = snapshot.entityBodies.all().size
+		diagnostics()?.publishStartup(PlanningDiagnostics.StartupSample(routeMillis, sinceRequest, entities))
 		LOG.debug(
 			"Planning startup {} -> {}: coarse route of {} nodes to {} after {} ms, since-request={} ms; terrain: {}; entities: {}; coarse: {}",
-			start, goal, frame.route.nodes.size, frame.route.goal, (System.nanoTime() - began) / 1_000_000L,
-			System.currentTimeMillis() - preparation.startedMillis, world.terrainLedger(), snapshot.entityBodies.all().size, coarse.startup(),
+			start, goal, frame.route.nodes.size, frame.route.goal, routeMillis, sinceRequest, world.terrainLedger(), entities, coarse.startup(),
 		)
 		if (rehearsal != null) return rehearse(frame).also { enter("finished: ${it::class.simpleName}") }
 		return CoarseFollower(coarse, world, snapshot, leg, frame, preparation.initial.air, preparation.profile.canDrown, keepsWalkedFrames = preparation.liveImprover, onRoute = ::routed).use { follower ->

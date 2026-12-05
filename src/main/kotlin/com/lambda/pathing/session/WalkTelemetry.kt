@@ -22,6 +22,8 @@ import com.lambda.pathing.planning.RehearsalView
 import com.lambda.pathing.search.plan.PublishedPath
 import net.minecraft.util.math.Vec3d
 
+data class WalkEvent(val kind: String, val detail: String, val atMillis: Long, val position: Vec3d? = null)
+
 data class Telemetry(
 	val published: PublishedPath?,
 	val maxDeviation: Double,
@@ -37,6 +39,8 @@ data class Telemetry(
 	val sessionRestarts: Int = 0,
 	val cadence: String = "",
 	val rehearsal: RehearsalView? = null,
+	val absorbed: Int = 0,
+	val events: List<WalkEvent> = emptyList(),
 ) {
 	companion object {
 		val EMPTY = Telemetry(
@@ -108,6 +112,13 @@ internal class WalkTelemetry {
 
 	fun countHold() = update { holds++ }
 
+	private val events = ArrayDeque<WalkEvent>()
+
+	fun record(kind: String, detail: String, position: Vec3d? = null) = update {
+		if (events.size == MAX_RETAINED_EVENTS) events.removeFirst()
+		events.addLast(WalkEvent(kind, detail, System.currentTimeMillis(), position))
+	}
+
 	@Volatile
 	var verifiedChanges: Int = 0
 		private set
@@ -141,6 +152,8 @@ internal class WalkTelemetry {
 				holds = holds,
 				repairs = repairs,
 				pushes = pushes,
+				absorbed = absorbed,
+				events = ArrayList(events),
 				cadence = cadence(),
 			).also { cached = it }
 		}
@@ -155,6 +168,7 @@ internal class WalkTelemetry {
 
 	companion object {
 		const val MAX_RETAINED_TRAIL_POINTS = 4_096
+		const val MAX_RETAINED_EVENTS = 8
 
 	}
 }

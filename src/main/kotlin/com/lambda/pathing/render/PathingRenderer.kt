@@ -17,6 +17,16 @@
 
 package com.lambda.pathing.render
 
+import kotlin.math.exp
+import com.lambda.util.extension.tickDelta
+import com.lambda.graphics.mc.renderer.BloomRenderer.Companion.bloomRenderer
+import com.lambda.graphics.mc.renderer.TubeRenderer.Companion.tubeRenderer
+import kotlin.math.ceil
+import kotlin.math.acos
+import com.lambda.graphics.mc.LineStyle
+import com.lambda.pathing.physics.Vanilla
+import net.minecraft.client.MinecraftClient
+import kotlin.math.abs
 import com.lambda.Lambda.mc
 import com.lambda.config.blocks.PathingRenderConfig
 import com.lambda.core.Loadable
@@ -52,10 +62,14 @@ object PathingRenderer : Loadable {
 			if (!config.enabled) return@immediateRenderer
 			telemetry = PathingService.telemetry
 			status = PathingService.status
+			glowCurve = emptyList()
+			glowColors = emptyList()
+			glowWidths = emptyList()
+			strokes.clear()
 
 			if (config.renderGraph) renderSearchGraph()
 			if (config.renderSearchTree) renderSearchTree()
-			if (config.renderPlanning) renderLivePlanning()
+			if (config.renderPlanning || config.renderCandidates) renderLivePlanning()
 			val path = telemetry.published
 			if (config.renderCoarseRoute) (path?.route ?: PathingService.diagnostics?.coarseRoute)?.let { renderCoarseRoute(it) }
 			if (path != null) {
@@ -65,7 +79,272 @@ object PathingRenderer : Loadable {
 			if (config.renderImprovements) renderImprovement()
 			if (config.renderTrail) renderLiveTrail()
 			if (config.renderGoal) renderGoal(path)
+			if (config.renderEntities) renderEntities()
+			if (config.renderEvents) renderEvents()
 		}
+		tubeRenderer("Pathing Tape", depthTest = { config.depthTest }) {
+			if (!config.enabled) return@tubeRenderer
+			for (stroke in strokes) {
+				styledPolyline(
+					stroke.points, { stroke.colors[it] }, stroke.width, style = stroke.style,
+					widthAt = stroke.widths?.let { widths -> { widths[it] } }, time = stroke.times?.let { times -> { times[it] } },
+				)
+			}
+		}
+		bloomRenderer("Pathing Bloom", depthTest = { config.depthTest }, radius = { config.bloomRadius * MinecraftClient.getInstance().window.framebufferHeight / BLOOM_REFERENCE_HEIGHT }) {
+			if (!config.enabled || !config.renderTrajectory || !config.glow || !config.bloom) return@bloomRenderer
+			val points = glowCurve
+			val colors = glowColors
+			val widths = glowWidths
+			if (points.size < 2 || colors.size != points.size || widths.size != points.size) return@bloomRenderer
+			styledPolyline(points, { colors[it].scaleAlpha(BLOOM_STRENGTH) }, (config.tapeWidth * BLOOM_WIDTHS).toFloat(), style = LineStyle(), widthAt = { widths[it] })
+		}
+		immediateRenderer("Pathing Occluded") {
+			if (!config.enabled || !config.depthTest || !config.renderOccluded) return@immediateRenderer
+			val path = PathingService.telemetry.published ?: return@immediateRenderer
+			if (config.renderTrajectory) renderOccludedTrajectory(path, PathingService.status)
+			if (config.renderGoal) ring(path.finalGoal.center(GOAL_Y), 0.5, config.goalColor.scaleAlpha(OCCLUDED_ALPHA), px(RING_WIDTH))
+		}
+	}
+
+	private class Ghost(val points: List<Vec3d>, val startedNanos: Long)
+
+	private class Stroke(
+		val points: List<Vec3d>,
+		val colors: List<Color>,
+		val width: Float,
+		val style: LineStyle?,
+		val widths: List<Float>?,
+		val times: List<Double>?,
+	)
+
+	private val strokes = ArrayList<Stroke>()
+
+	private fun stroke(
+		points: List<Vec3d>,
+		color: (Int) -> Color,
+		width: Float,
+		style: LineStyle?,
+		widthAt: ((Int) -> Float)? = null,
+		time: ((Int) -> Double)? = null,
+	) {
+		if (points.size < 2) return
+		strokes += Stroke(points, points.indices.map(color), width, style, widthAt?.let { points.indices.map(it) }, time?.let { points.indices.map(it) })
+	}
+
+	private var shownPath: PublishedPath? = null
+	private var shownCursor = 0
+
+	private var motionPlan: TrajectoryPlan? = null
+	private var motionBase = 0
+	private var placed = DoubleArray(0)
+	private var speed = DoubleArray(0)
+	private var changedAt = LongArray(0)
+	private var moving = false
+	private var motionNanos = 0L
+	private var ghost: Ghost? = null
+	private var front = Double.MAX_VALUE
+	private var frontSpeed = 0.0
+	private var frontNanos = 0L
+
+	private fun planned(plan: TrajectoryPlan, index: Int): Vec3d = if (index < 0) plan.initialState.position else plan.frames[index].state.position
+
+	private fun shown(plan: TrajectoryPlan, index: Int): Vec3d {
+		val slot = index - motionBase
+		if (!moving || plan !== motionPlan || slot !in changedAt.indices) return planned(plan, index)
+		return Vec3d(placed[slot * 3], placed[slot * 3 + 1], placed[slot * 3 + 2])
+	}
+
+	private fun firmness(plan: TrajectoryPlan, index: Int, now: Long): Double {
+		val slot = index - motionBase
+		if (plan !== motionPlan || slot !in changedAt.indices || changedAt[slot] == 0L) return 1.0
+		val settled = ((now - changedAt[slot]) / FIRM_NANOS.toDouble()).coerceIn(0.0, 1.0)
+		return settled * settled * (3.0 - 2.0 * settled)
+	}
+
+	private fun regrow(plan: TrajectoryPlan, from: Int, now: Long) {
+		front = minOf(front, from.toDouble())
+		frontSpeed = maxOf(MIN_FRONT_FRAMES_PER_SECOND, (plan.frames.size - from) / REGROW_SECONDS)
+		frontNanos = now
+	}
+
+	private fun appear(plan: TrajectoryPlan, cursor: Int, now: Long) {
+		val base = (cursor - 1).coerceAtLeast(0)
+		val count = (plan.frames.size - base).coerceAtLeast(0)
+		motionPlan = plan
+		motionBase = base
+		placed = DoubleArray(count * 3)
+		speed = DoubleArray(count * 3)
+		changedAt = LongArray(count) { now }
+		moving = false
+		front = Double.MAX_VALUE
+		regrow(plan, base, now)
+	}
+
+	private fun retarget(old: TrajectoryPlan, plan: TrajectoryPlan, cursor: Int, now: Long) {
+		val shift = if (cursor >= shownCursor && cursor - shownCursor <= TIMELINE_SLACK_FRAMES) 0 else shownCursor - cursor
+		val base = (cursor - 1).coerceAtLeast(0)
+		val count = (plan.frames.size - base).coerceAtLeast(0)
+		var fork = -1
+		var furthest = 0.0
+		for (slot in 0 until count) {
+			val oldIndex = base + slot + shift
+			if (oldIndex !in old.frames.indices) continue
+			val moved = shown(old, oldIndex).distanceTo(plan.frames[base + slot].state.position)
+			if (moved > SAME_BLOCKS && fork < 0) fork = base + slot
+			furthest = maxOf(furthest, moved)
+		}
+		val regrown = fork >= 0 && furthest > SLIDE_BLOCKS
+		val nextPlaced = DoubleArray(count * 3)
+		val nextSpeed = DoubleArray(count * 3)
+		val nextChanged = LongArray(count)
+		val dropped = ArrayList<Vec3d>()
+		var busy = false
+		for (slot in 0 until count) {
+			val index = base + slot
+			val target = plan.frames[index].state.position
+			val oldIndex = index + shift
+			var from = target
+			if (oldIndex !in old.frames.indices) {
+				nextChanged[slot] = now
+			} else {
+				val was = shown(old, oldIndex)
+				val oldSlot = oldIndex - motionBase
+				val tracked = old === motionPlan && oldSlot in changedAt.indices
+				if (regrown && index >= fork) {
+					dropped += was.add(0.0, TAPE_Y, 0.0)
+					nextChanged[slot] = now
+				} else {
+					from = was
+					if (tracked && moving) {
+						nextSpeed[slot * 3] = speed[oldSlot * 3]
+						nextSpeed[slot * 3 + 1] = speed[oldSlot * 3 + 1]
+						nextSpeed[slot * 3 + 2] = speed[oldSlot * 3 + 2]
+					}
+					nextChanged[slot] = if (was.distanceTo(target) > FIRM_KEEP_BLOCKS) now else if (tracked) changedAt[oldSlot] else 0L
+					if (was != target || tracked && moving) busy = true
+				}
+			}
+			nextPlaced[slot * 3] = from.x
+			nextPlaced[slot * 3 + 1] = from.y
+			nextPlaced[slot * 3 + 2] = from.z
+		}
+		if (front != Double.MAX_VALUE) front -= shift
+		if (regrown) {
+			if (dropped.size >= 2) ghost = Ghost(dropped, now)
+			regrow(plan, fork, now)
+		}
+		motionPlan = plan
+		motionBase = base
+		placed = nextPlaced
+		speed = nextSpeed
+		changedAt = nextChanged
+		moving = busy
+		motionNanos = now
+	}
+
+	private fun settle(plan: TrajectoryPlan, now: Long) {
+		if (plan !== motionPlan) return
+		if (moving) {
+			val step = ((now - motionNanos) / 1.0e9).coerceIn(0.0, MAX_STEP_SECONDS)
+			val omega = 2.0 / MORPH_SECONDS
+			val x = omega * step
+			val decay = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
+			var busy = false
+			for (slot in changedAt.indices) {
+				val target = plan.frames.getOrNull(motionBase + slot)?.state?.position ?: break
+				for (axis in 0..2) {
+					val goal = if (axis == 0) target.x else if (axis == 1) target.y else target.z
+					val at = slot * 3 + axis
+					val change = placed[at] - goal
+					val push = (speed[at] + omega * change) * step
+					speed[at] = (speed[at] - omega * push) * decay
+					placed[at] = goal + (change + push) * decay
+					if (abs(placed[at] - goal) > SETTLED_BLOCKS || abs(speed[at]) > SETTLED_SPEED) busy = true
+				}
+			}
+			moving = busy
+		}
+		motionNanos = now
+		if (front != Double.MAX_VALUE) {
+			front += ((now - frontNanos) / 1.0e9).coerceIn(0.0, MAX_STEP_SECONDS) * frontSpeed
+			if (front >= plan.frames.size) front = Double.MAX_VALUE
+		}
+		frontNanos = now
+	}
+
+	private fun track(path: PublishedPath, cursor: Int, now: Long) {
+		val plan = path.plan
+		val previous = shownPath
+		if (previous !== path) {
+			val old = previous?.plan
+			if (!config.transitions) {
+				moving = false
+				motionPlan = null
+				ghost = null
+				front = Double.MAX_VALUE
+			} else if (old == null) {
+				appear(plan, cursor, now)
+			} else {
+				retarget(old, plan, cursor, now)
+			}
+			shownPath = path
+			shownCursor = cursor
+			return
+		}
+		shownCursor = cursor
+	}
+
+	private var glowCurve: List<Vec3d> = emptyList()
+	private var glowColors: List<Color> = emptyList()
+	private var glowWidths: List<Float> = emptyList()
+	private var curvePlan: TrajectoryPlan? = null
+	private var curveHere = Int.MIN_VALUE
+	private var curve = ArrayList<Vec3d>()
+	private var curveFrames = ArrayList<Double>()
+	private var tail = ArrayList<Vec3d>()
+	private var tailFrames = ArrayList<Double>()
+
+	private fun turnDegrees(a: Vec3d, b: Vec3d, c: Vec3d): Double {
+		val first = b.subtract(a)
+		val second = c.subtract(b)
+		val lengths = first.length() * second.length()
+		if (lengths < 1.0e-12) return 0.0
+		return Math.toDegrees(acos((first.dotProduct(second) / lengths).coerceIn(-1.0, 1.0)))
+	}
+
+	private fun spline(before: Vec3d, from: Vec3d, to: Vec3d, after: Vec3d, t: Double): Vec3d {
+		val t2 = t * t
+		val t3 = t2 * t
+		fun axis(a: Double, b: Double, c: Double, d: Double): Double =
+			0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2 + (3.0 * b - a - 3.0 * c + d) * t3)
+		return Vec3d(axis(before.x, from.x, to.x, after.x), axis(before.y, from.y, to.y, after.y), axis(before.z, from.z, to.z, after.z))
+	}
+
+	private inline fun smoothInto(points: ArrayList<Vec3d>, stamps: ArrayList<Double>, first: Int, last: Int, lastIndex: Int, at: (Int) -> Vec3d) {
+		for (frame in first until last) {
+			val from = at(frame)
+			val to = at(frame + 1)
+			val before = at(maxOf(frame - 1, -1)).takeIf { turnDegrees(it, from, to) < CUSP_DEGREES } ?: from
+			val after = at(minOf(frame + 2, lastIndex)).takeIf { turnDegrees(from, to, it) < CUSP_DEGREES } ?: to
+			val steps = ceil(maxOf(turnDegrees(before, from, to), turnDegrees(from, to, after)) / SMOOTH_DEGREES).toInt().coerceIn(1, SMOOTH_STEPS)
+			for (step in 0 until steps) {
+				val t = step / steps.toDouble()
+				points += if (step == 0) from else spline(before, from, to, after, t)
+				stamps += frame + t
+			}
+		}
+	}
+
+	private fun RenderBuilder.renderOccludedTrajectory(path: PublishedPath, status: State) {
+		val plan = path.plan
+		val frames = plan.frames
+		if (frames.isEmpty()) return
+		val here = ((status as? State.Executing)?.frame?.coerceIn(0, frames.size) ?: 0) - 1
+		if (here >= frames.lastIndex) return
+		val ahead = keptBetween(outlineOf(plan), here, frames.lastIndex)
+		val points = ahead.map { index -> (if (index < 0) plan.initialState.position else frames[index].state.position).add(0.0, TAPE_Y, 0.0) }
+		styledPolyline(points, { config.trajectoryColor.scaleAlpha(OCCLUDED_ALPHA) }, px(maxOf(config.trajectoryWidth / 2, 1)), OPTIMISTIC_DOTS)
 	}
 
 	private fun RenderBuilder.renderCoarseRoute(route: CoarseRoutePlan) {
@@ -83,12 +362,12 @@ object PathingRenderer : Loadable {
 				while (end + 1 < edges.size && edges[end + 1].movement == MovementId.SWIM) end++
 				val stroke = simplified((index..end + 1).map { (if (it <= end) edges[it].from else edges[end].to).center(COARSE_Y) })
 				val tail = truncated && end == edges.lastIndex
-				polyline(stroke, if (tail) color.scaleAlpha(0.7) else color, width, if (tail) TAIL_DOTS else SKELETON_DASHES)
+				polyline(stroke, if (tail) color.scaleAlpha(0.7) else color, width, if (tail) TAIL_DOTS else skeleton())
 				index = end + 1
 				continue
 			}
 			val tail = truncated && index == edges.lastIndex
-			line(edge.from.center(COARSE_Y), edge.to.center(COARSE_Y), if (tail) color.scaleAlpha(0.7) else color, width, if (tail) TAIL_DOTS else SKELETON_DASHES)
+			line(edge.from.center(COARSE_Y), edge.to.center(COARSE_Y), if (tail) color.scaleAlpha(0.7) else color, width, if (tail) TAIL_DOTS else skeleton())
 			index++
 		}
 	}
@@ -126,29 +405,107 @@ object PathingRenderer : Loadable {
 		if (frames.isEmpty()) return
 		val cursor = executedFrame(plan)
 		val outline = outlineOf(plan)
-		fun at(index: Int): Vec3d = (if (index < 0) plan.initialState.position else frames[index].state.position).add(0.0, TAPE_Y, 0.0)
+		val now = System.nanoTime()
+		track(path, cursor, now)
+		settle(plan, now)
+		val morphing = moving
+		fun at(index: Int): Vec3d = shown(plan, index).add(0.0, TAPE_Y, 0.0)
+		ghost?.let { fading ->
+			val age = ((now - fading.startedNanos) / RETRACT_NANOS.toDouble()).coerceIn(0.0, 1.0)
+			val kept = (fading.points.size * (1.0 - age) * (1.0 - age)).toInt()
+			if (age >= 1.0 || kept < 2) ghost = null
+			else stroke(
+				fading.points.subList(0, kept),
+				{ config.trajectoryColor.scaleAlpha(GHOST_ALPHA * (1.0 - age) * (1.0 - it / kept.toDouble())) },
+				(config.tapeWidth * GHOST_WIDTHS).toFloat(), style = LineStyle(),
+			)
+		}
 		val here = cursor - 1
 		val from = (cursor - EXECUTED_TAIL_FRAMES).coerceAtLeast(0) - 1
 
-		if (here > from) polyline(keptBetween(outline, from, here).map(::at), config.executedColor, px(config.trajectoryWidth / 2))
-
 		val width = px(config.trajectoryWidth)
-		val ahead = if (here < frames.lastIndex) keptBetween(outline, here, frames.lastIndex) else IntArray(0)
-		val span = (frames.lastIndex - here).coerceAtLeast(1).toDouble()
-		for (i in 0 until ahead.size - 1) {
-			lineGradient(
-				at(ahead[i]), config.trajectoryColor.fade((ahead[i] - here) / span),
-				at(ahead[i + 1]), config.trajectoryColor.fade((ahead[i + 1] - here) / span),
-				width,
-			)
-		}
-
-		if (config.renderJumpMarkers) {
-			for (index in cursor until frames.size) {
-				if (plan.tape[index].jump) tick(frames[index].state.position.add(0.0, TAPE_Y, 0.0), JUMP_TICK_HEIGHT, config.jumpMarkerColor)
+		if (morphing || curvePlan !== plan || curveHere != here) {
+			curvePlan = if (morphing) null else plan
+			curveHere = here
+			curve = ArrayList()
+			curveFrames = ArrayList()
+			tail = ArrayList()
+			tailFrames = ArrayList()
+			smoothInto(tail, tailFrames, from, minOf(here, frames.lastIndex), frames.lastIndex, ::at)
+			if (here < frames.lastIndex) {
+				val smoothUntil = minOf(frames.lastIndex, here + SMOOTH_FRAMES)
+				smoothInto(curve, curveFrames, maxOf(here - 1, -1), smoothUntil, frames.lastIndex, ::at)
+				curve += at(smoothUntil)
+				curveFrames += smoothUntil.toDouble()
+				for (index in keptBetween(outline, smoothUntil, frames.lastIndex)) {
+					if (index <= smoothUntil) continue
+					curve += at(index)
+					curveFrames += index.toDouble()
+				}
 			}
 		}
-
+		val span = (frames.lastIndex - here).coerceAtLeast(1).toDouble()
+		val body = if (status is State.Executing) (here - 1 + mc.tickDelta).coerceAtLeast(-1.0) else here.toDouble()
+		var curve: List<Vec3d> = curve
+		var curveFrames: List<Double> = curveFrames
+		val ahead = curveFrames.indexOfFirst { it > body }
+		val bodyPoint = when {
+			ahead > 0 -> {
+				val t = ((body - curveFrames[ahead - 1]) / (curveFrames[ahead] - curveFrames[ahead - 1])).coerceIn(0.0, 1.0)
+				curve[ahead - 1].lerp(curve[ahead], t)
+			}
+			else -> at(here)
+		}
+		if (ahead > 0) {
+			curve = listOf(bodyPoint) + curve.subList(ahead, curve.size)
+			curveFrames = listOf(body) + curveFrames.subList(ahead, curveFrames.size)
+		} else if (ahead < 0) {
+			curve = emptyList()
+			curveFrames = emptyList()
+		}
+		var walked = tailFrames.size
+		while (walked > 0 && tailFrames[walked - 1] >= body) walked--
+		if (walked > 0) {
+			val start = tailFrames[0]
+			val behind = (body - start).coerceAtLeast(1.0)
+			val stamps = tailFrames
+			stroke(
+				tail.subList(0, walked) + bodyPoint,
+				{ config.executedColor.scaleAlpha((((if (it < walked) stamps[it] else body) - start) / behind).coerceIn(0.0, 1.0)) },
+				config.tapeWidth.toFloat(), style = LineStyle(),
+			)
+		}
+		val slow = config.segmentSlowColor
+		fun colorAt(position: Int): Color {
+			val frame = curveFrames[position]
+			var color = config.trajectoryColor
+			if (config.paceTint) {
+				val pace = (frames[frame.toInt().coerceIn(0, frames.lastIndex)].state.velocity.horizontalLength() / FULL_PACE).coerceIn(0.0, 1.0)
+				val lost = (1.0 - pace) * (1.0 - pace) * PACE_TINT
+				color = Color(
+					(color.red + (slow.red - color.red) * lost).toInt(), (color.green + (slow.green - color.green) * lost).toInt(),
+					(color.blue + (slow.blue - color.blue) * lost).toInt(), color.alpha,
+				)
+			}
+			color = color.fade((frame - body) / span).scaleAlpha(((frame - body) / START_FADE_FRAMES).coerceIn(0.0, 1.0))
+			val firm = firmness(plan, frame.toInt(), now)
+			val grown = ((front - frame) / FRONT_SOFT_FRAMES).coerceIn(0.0, 1.0)
+			val capped = if (path.partial) ((frames.lastIndex - frame) / END_TAPER_FRAMES).coerceIn(0.0, 1.0) else 1.0
+			return color.scaleAlpha((FAINT_ALPHA + (1.0 - FAINT_ALPHA) * firm) * grown * capped)
+		}
+		fun widthAt(position: Int): Float =
+			(config.tapeWidth * (FAINT_WIDTHS + (1.0 - FAINT_WIDTHS) * firmness(plan, curveFrames[position].toInt(), now))).toFloat()
+		val style = if (!config.glow && !config.pulses) null else LineStyle(
+			glow = if (!config.glow) 0f else if (config.bloom) BLOOMED_GLOW_WIDTHS else GLOW_WIDTHS,
+			pulsePeriod = if (config.pulses) (PULSE_SPACING_SECONDS / PULSE_RATE).toFloat() else 0f,
+		)
+		val worldTicks = (MinecraftClient.getInstance().world?.time ?: 0L) % TICKS_PER_DAY
+		stroke(curve, ::colorAt, config.tapeWidth.toFloat(), style = style, widthAt = ::widthAt) { position ->
+			(worldTicks - cursor + curveFrames[position] + 1) / Vanilla.TICKS_PER_SECOND.toDouble() / PULSE_RATE
+		}
+		glowCurve = curve
+		glowColors = curve.indices.map(::colorAt)
+		glowWidths = curve.indices.map { widthAt(it) * BLOOM_WIDTHS.toFloat() }
 		if (config.renderUseMarkers) {
 			for (index in cursor until frames.size) {
 				val use = plan.tape[index].use ?: continue
@@ -178,12 +535,7 @@ object PathingRenderer : Loadable {
 		}
 
 		val end = at(frames.lastIndex)
-		if (path.partial) {
-			ring(end, 0.42, config.partialStopColor, px(RING_WIDTH), SKELETON_DASHES)
-			ring(end, 0.26, config.partialStopColor.setAlpha(0.6), px(RING_WIDTH * 2 / 3))
-		} else {
-			ring(end, 0.38, config.stopColor, px(RING_WIDTH))
-		}
+		if (!path.partial) ring(end, 0.38, config.stopColor, px(RING_WIDTH))
 	}
 
 	private var outlinedPlan: TrajectoryPlan? = null
@@ -267,13 +619,38 @@ object PathingRenderer : Loadable {
 	}
 
 
+	private fun RenderBuilder.renderEntities() {
+		val bodies = PathingService.world?.snapshot?.entityBodies?.all() ?: return
+		val around = telemetry.trail.lastOrNull() ?: telemetry.published?.plan?.initialState?.position ?: return
+		bodies.forEach { body ->
+			if (abs(body.x - around.x) > ENTITY_VIEW_BLOCKS || abs(body.z - around.z) > ENTITY_VIEW_BLOCKS) return@forEach
+			val feet = Vec3d(body.x, body.box.minY + GOAL_Y, body.z)
+			ring(feet, body.box.lengthX / 2, config.candidateColor.setAlpha(0.7), px(RING_WIDTH * 2 / 3))
+			tick(feet, body.box.lengthY, config.candidateColor.setAlpha(0.35))
+		}
+	}
+
+	private fun RenderBuilder.renderEvents() {
+		val now = System.currentTimeMillis()
+		telemetry.events.forEach { event ->
+			val at = event.position ?: return@forEach
+			val age = (now - event.atMillis) / EVENT_FADE_MILLIS
+			if (age >= 1.0) return@forEach
+			val color = when (event.kind) {
+				"replan", "stop", "hold" -> config.rejectColor
+				else -> config.attemptColor
+			}.setAlpha(1.0 - age)
+			ring(at.add(0.0, GOAL_Y, 0.0), 0.25 + 0.35 * age, color, px(RING_WIDTH))
+		}
+	}
+
 	private fun RenderBuilder.renderGoal(path: PublishedPath?) {
 		val goal = path?.finalGoal ?: return
 		val at = goal.center(GOAL_Y)
 		ring(at, 0.5, config.goalColor, px(RING_WIDTH + 4))
 		ring(at, 0.34, config.goalColor.setAlpha(0.45), px(RING_WIDTH * 2 / 3))
 		lineGradient(at, config.goalColor, at.add(0.0, BEACON_HEIGHT, 0.0), config.goalColor.setAlpha(0.0), px(RING_WIDTH))
-		if (path.route.goal != goal) {
+		if (path.route.goal != goal && config.renderPlanGraph) {
 			ring(path.route.goal.center(GOAL_Y), 0.3, config.partialStopColor.setAlpha(0.8), px(RING_WIDTH * 2 / 3), SKELETON_DASHES)
 		}
 	}
@@ -281,21 +658,61 @@ object PathingRenderer : Loadable {
 	private fun RenderBuilder.renderLivePlanning() {
 		val refining = telemetry.published != null
 		val width = px(maxOf(config.trajectoryWidth / 4, 1))
-		PathingService.diagnostics?.attempts.orEmpty().forEach { attempt ->
+		if (config.renderPlanning) PathingService.diagnostics?.attempts.orEmpty().forEach { attempt ->
 			if (attempt.points.size < 2) return@forEach
 			val color = if (attempt.certified) config.attemptColor else config.rejectColor.setAlpha(0.3)
 			polyline(attempt.points.map { it.add(0.0, ATTEMPT_Y, 0.0) }, if (refining) color.scaleAlpha(0.5) else color, width)
 		}
-		if (config.renderCandidates) {
-			PathingService.diagnostics?.candidateLines.orEmpty().forEach { candidate ->
-				if (candidate.points.size < 2) return@forEach
-				polyline(
-					candidate.points.map { it.add(0.0, ATTEMPT_Y + 0.05, 0.0) },
-					if (candidate.best) config.bestCandidateColor else config.candidateColor,
-					px(if (candidate.best) maxOf(config.trajectoryWidth / 2, 1) else maxOf(config.trajectoryWidth / 5, 1)),
-					if (candidate.best) null else OPTIMISTIC_DOTS,
-				)
+		renderOptions()
+	}
+
+	private class Option(var points: List<Vec3d>, var best: Boolean, var standing: Double, var shown: Double, var live: Boolean)
+
+	private val options = HashMap<Stance, Option>()
+	private var optionsNanos = 0L
+
+	private fun renderOptions() {
+		if (!config.renderCandidates) return options.clear()
+		val now = System.nanoTime()
+		val elapsed = ((now - optionsNanos) / 1.0e9).coerceIn(0.0, OPTION_FADE_OUT_SECONDS)
+		optionsNanos = now
+		val lines = PathingService.diagnostics?.candidateLines.orEmpty().take(config.candidateCount)
+		options.values.forEach { it.live = false }
+		lines.forEachIndexed { rank, candidate ->
+			if (candidate.points.size < 2) return@forEachIndexed
+			val option = options.getOrPut(candidate.end) { Option(candidate.points, candidate.best, 0.0, 0.0, true) }
+			option.points = candidate.points
+			option.best = candidate.best
+			option.standing = if (lines.size > 1) 1.0 - rank.toDouble() / (lines.size - 1) else 1.0
+			option.live = true
+		}
+		val each = options.values.iterator()
+		while (each.hasNext()) {
+			val option = each.next()
+			val step = elapsed / (if (option.live) OPTION_FADE_IN_SECONDS else OPTION_FADE_OUT_SECONDS)
+			option.shown = if (!config.transitions) (if (option.live) 1.0 else 0.0) else (option.shown + if (option.live) step else -step).coerceIn(0.0, 1.0)
+			if (!option.live && option.shown <= 0.0) {
+				each.remove()
+				continue
 			}
+			val raw = option.points
+			val smooth = ArrayList<Vec3d>()
+			val stamps = ArrayList<Double>()
+			smoothInto(smooth, stamps, 0, raw.lastIndex, raw.lastIndex) { raw[it.coerceIn(0, raw.lastIndex)].add(0.0, TAPE_Y, 0.0) }
+			smooth += raw.last().add(0.0, TAPE_Y, 0.0)
+			stamps += raw.lastIndex.toDouble()
+			val last = raw.lastIndex.coerceAtLeast(1).toDouble()
+			val tint = if (option.best) config.trajectoryColor else config.candidateColor
+			val strength = option.shown * if (option.best) PREVIEW_ALPHA else LOWEST_CANDIDATE_ALPHA + (1.0 - LOWEST_CANDIDATE_ALPHA) * option.standing
+			stroke(
+				smooth,
+				{ index ->
+					val along = stamps[index] / last
+					tint.scaleAlpha(strength * (along / PREVIEW_FADE_IN).coerceIn(0.0, 1.0) * ((1.0 - along) / PREVIEW_FADE_OUT).coerceIn(0.0, 1.0))
+				},
+				(config.tapeWidth * if (option.best) PREVIEW_WIDTHS else OPTION_WIDTHS).toFloat(),
+				style = LineStyle(),
+			)
 		}
 	}
 
@@ -491,6 +908,51 @@ object PathingRenderer : Loadable {
 	)
 
 	private val SKELETON_DASHES = LineDashStyle(dashLength = 0.45f, gapLength = 0.2f)
+	private val FLOWING_DASHES = LineDashStyle(dashLength = 0.45f, gapLength = 0.2f, animated = true, animationSpeed = 1.2f)
+
+	private fun skeleton(): LineDashStyle = if (config.transitions) FLOWING_DASHES else SKELETON_DASHES
+
+	private const val TICKS_PER_DAY = 24_000L
+	private const val TIMELINE_SLACK_FRAMES = 3
+	private const val MORPH_SECONDS = 0.16
+	private const val SAME_BLOCKS = 1.0e-6
+	private const val SLIDE_BLOCKS = 0.5
+	private const val FIRM_KEEP_BLOCKS = 0.05
+	private const val FIRM_NANOS = 600_000_000L
+	private const val FAINT_ALPHA = 0.4
+	private const val FAINT_WIDTHS = 0.6
+	private const val REGROW_SECONDS = 0.3
+	private const val MIN_FRONT_FRAMES_PER_SECOND = 160.0
+	private const val FRONT_SOFT_FRAMES = 8.0
+	private const val END_TAPER_FRAMES = 5.0
+	private const val RETRACT_NANOS = 280_000_000L
+	private const val MAX_STEP_SECONDS = 0.05
+	private const val SETTLED_BLOCKS = 0.002
+	private const val SETTLED_SPEED = 0.01
+	private const val GHOST_ALPHA = 0.45
+	private const val GHOST_WIDTHS = 0.7
+	private const val PREVIEW_ALPHA = 0.4
+	private const val PREVIEW_WIDTHS = 0.6
+	private const val OPTION_WIDTHS = 0.4
+	private const val OPTION_FADE_IN_SECONDS = 0.15
+	private const val OPTION_FADE_OUT_SECONDS = 0.35
+	private const val PREVIEW_FADE_IN = 0.15
+	private const val PREVIEW_FADE_OUT = 0.5
+	private const val OCCLUDED_ALPHA = 0.28
+	private const val GLOW_WIDTHS = 1.6f
+	private const val BLOOMED_GLOW_WIDTHS = 0.5f
+	private const val BLOOM_WIDTHS = 1.0
+	private const val BLOOM_STRENGTH = 0.6
+	private const val BLOOM_REFERENCE_HEIGHT = 1080f
+	private const val PULSE_SPACING_SECONDS = 3.0
+	private const val PULSE_RATE = 1.5
+	private const val SMOOTH_FRAMES = 600
+	private const val SMOOTH_STEPS = 8
+	private const val SMOOTH_DEGREES = 2.0
+	private const val CUSP_DEGREES = 50.0
+	private const val START_FADE_FRAMES = 5.0
+	private const val FULL_PACE = 0.26
+	private const val PACE_TINT = 0.75
 	private val TAIL_DOTS = LineDashStyle(dashLength = 0.15f, gapLength = 0.2f)
 	private val OPTIMISTIC_DOTS = LineDashStyle(dashLength = 0.2f, gapLength = 0.2f)
 	private val RIVAL_DASHES = LineDashStyle(dashLength = 0.3f, gapLength = 0.15f)
@@ -515,7 +977,6 @@ object PathingRenderer : Loadable {
 	private const val SPLICE_MARK = 0.12
 	private const val USE_MARK = 0.16
 	private const val USE_FILL_ALPHA = 0.18
-	private const val JUMP_TICK_HEIGHT = 0.4
 	private const val BEACON_HEIGHT = 6.0
 	private const val ANCHOR_BEACON_HEIGHT = 1.5
 
@@ -523,6 +984,9 @@ object PathingRenderer : Loadable {
 	private const val GRAPH_EDGE_Y = 0.04
 	private const val TREE_Y = 0.06
 	private const val ATTEMPT_Y = 0.08
+	private const val LOWEST_CANDIDATE_ALPHA = 0.25
+	private const val ENTITY_VIEW_BLOCKS = 48.0
+	private const val EVENT_FADE_MILLIS = 8_000.0
 	private const val COARSE_Y = 0.07
 	private const val PLAN_GRAPH_Y = 0.16
 	private const val TAPE_Y = 0.11

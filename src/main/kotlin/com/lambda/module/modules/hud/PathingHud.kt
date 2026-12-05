@@ -34,6 +34,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.numeric.intSetting
@@ -65,12 +67,16 @@ object PathingHud : HudModule(
     private val showSearch by boolSetting("Search", true, "Expansions and the open, parked and spent nodes of the trajectory search.")
     private val showCoarse by boolSetting("Coarse", true, "Frames, graph and frontier anchors of the coarse planner.")
     private val showWorld by boolSetting("World", false, "Captured terrain and pending capture interest.")
+    private val showTiming by boolSetting("Timing", true, "How long the route and the running tape took to plan, and how much planned tape lies ahead over time.")
+    private val showEvents by boolSetting("Events", true, "The latest replans, kept tapes, holds and stops with their cause.")
     private val showIdle by boolSetting("Show When Idle", false, "Keep the element visible while nothing is being walked.")
     private val panelWidth by intSetting("Width", 340, 200..2000, 10, "Width of the card.", " px")
 
     private var rateExpansions = -1
     private var rateNanos = 0L
     private var expansionsPerSecond = 0.0
+    private val runwayHistory = ArrayDeque<Float>()
+    private var runwaySampledNanos = 0L
 
     private sealed interface Item {
         data class Header(val label: String, val color: Color, val legs: String) : Item
@@ -78,6 +84,7 @@ object PathingHud : HudModule(
         data class Line(val cells: List<Cell>) : Item
         data class Bar(val fraction: Float, val color: Color) : Item
         data class Spark(val values: List<Int?>, val best: Int?) : Item
+        data class Graph(val values: List<Float>, val warning: Float, val color: Color) : Item
         data class Mix(val parts: List<Pair<Color, Float>>, val legend: String) : Item
         data class Message(val text: String, val color: Color) : Item
         data class Idle(val text: String) : Item
@@ -140,6 +147,21 @@ object PathingHud : HudModule(
                             drawRect(color.toCompose(), Offset(left, height * (1f - share)), Size(slot * BAR_FILL, height * share))
                         }
                     })
+                    is Item.Graph -> Box(Modifier.fillMaxWidth().height(26.dp).drawBehind {
+                        drawRect(Palette.TRACK.toCompose())
+                        if (item.values.size < 2) return@drawBehind
+                        val high = maxOf(item.values.max(), item.warning * 2f, 1f)
+                        fun y(value: Float) = size.height - 1f - (size.height - 2f) * (value / high).coerceIn(0f, 1f)
+                        drawLine(Palette.WARNING.toCompose().copy(alpha = 0.5f), Offset(0f, y(item.warning)), Offset(size.width, y(item.warning)), 1f)
+                        val step = size.width / (GRAPH_SAMPLES - 1)
+                        val offset = (GRAPH_SAMPLES - item.values.size) * step
+                        val line = Path()
+                        item.values.forEachIndexed { index, value ->
+                            val x = offset + index * step
+                            if (index == 0) line.moveTo(x, y(value)) else line.lineTo(x, y(value))
+                        }
+                        drawPath(line, item.color.toCompose(), style = Stroke(1.5.dp.toPx()))
+                    })
                     is Item.Mix -> {
                         Box(Modifier.fillMaxWidth().height(6.dp).drawBehind {
                             var x = 0f
@@ -166,6 +188,8 @@ object PathingHud : HudModule(
             header(status, telemetry)
             telemetry.rehearsal?.let { rehearsal(it) }
             if (showTape) telemetry.published?.let { tape(it, status, telemetry) }
+            if (showTiming) timing(status, telemetry)
+            if (showEvents) events(telemetry)
             if (showSearch) search(status)
             if (showCoarse) coarse()
             if (showWorld) world()
@@ -206,12 +230,56 @@ object PathingHud : HudModule(
         row(Cell("frame", "$cursor/$frames"), Cell("runway", if (path.partial) "$runway" else "$runway to goal", runwayColor))
         row(Cell("adopted", "${telemetry.adopted}/${telemetry.adopted + telemetry.rejectedImprovements}"), Cell("repairs", telemetry.repairs))
         row(Cell("holds", telemetry.holds), Cell("recovered", telemetry.recoveries))
-        row(Cell("pushes", telemetry.pushes))
+        row(Cell("pushes", telemetry.pushes), Cell("absorbed", telemetry.absorbed))
         row(
             Cell("ratio", if (!path.partial && path.excessRatio.isFinite()) "%.2fx".format(path.excessRatio) else "-"),
             Cell("deviation", if (telemetry.maxDeviation > 0.0) "%.0e".format(telemetry.maxDeviation) else "0"),
         )
         movementMix(path.plan.segments.map { it.movement to it.frameCount })
+    }
+
+    private fun MutableList<Item>.timing(status: State, telemetry: Telemetry) {
+        val path = telemetry.published
+        val startup = PathingService.diagnostics?.startup
+        if (path == null && startup == null) return
+        section("TIMING")
+        row(
+            Cell("route", startup?.let { "${it.routeMillis} ms" } ?: "-"),
+            Cell("tape", path?.let { "${it.planMillis} ms" } ?: "-"),
+        )
+        row(
+            Cell("since request", startup?.let { "${it.sinceRequestMillis} ms" } ?: "-"),
+            Cell("entities", startup?.entities?.toString() ?: "-"),
+        )
+        val runway = path?.let { tape ->
+            val frames = tape.plan.tape.frameCount
+            frames - ((status as? State.Executing)?.frame ?: if (status is State.Complete) frames else 0)
+        }
+        val now = System.nanoTime()
+        if (runway != null && now - runwaySampledNanos >= GRAPH_SAMPLE_NANOS) {
+            runwaySampledNanos = now
+            if (runwayHistory.size == GRAPH_SAMPLES) runwayHistory.removeFirst()
+            runwayHistory.addLast(runway.toFloat())
+        }
+        if (runwayHistory.size >= 2) {
+            val starving = runway != null && path?.partial == true && runway < STARVING_RUNWAY_FRAMES
+            add(Item.Graph(runwayHistory.toList(), STARVING_RUNWAY_FRAMES.toFloat(), if (starving) Palette.DANGER else Palette.OK))
+            add(Item.Message("planned frames ahead, last ${GRAPH_SAMPLES * GRAPH_SAMPLE_NANOS / 1_000_000_000L} s", Palette.MUTED))
+        }
+    }
+
+    private fun MutableList<Item>.events(telemetry: Telemetry) {
+        if (telemetry.events.isEmpty()) return
+        section("EVENTS")
+        val now = System.currentTimeMillis()
+        telemetry.events.takeLast(SHOWN_EVENTS).asReversed().forEach { event ->
+            val color = when (event.kind) {
+                "replan", "hold" -> Palette.WARNING
+                "stop" -> Palette.DANGER
+                else -> Palette.TEXT
+            }
+            add(Item.Message("%-8s %3d s  %s".format(event.kind, (now - event.atMillis) / 1000, event.detail.take(MAX_EVENT_CHARS)), color))
+        }
     }
 
     private fun MutableList<Item>.rehearsal(view: RehearsalView) {
@@ -345,6 +413,10 @@ object PathingHud : HudModule(
     }
 
     private const val SPARK_ROUNDS = 20
+    private const val GRAPH_SAMPLES = 240
+    private const val GRAPH_SAMPLE_NANOS = 50_000_000L
+    private const val SHOWN_EVENTS = 5
+    private const val MAX_EVENT_CHARS = 64
     private const val BAR_FILL = 0.7f
     private const val MAX_MESSAGE_CHARS = 200
     private const val MIX_LEGEND_ENTRIES = 4

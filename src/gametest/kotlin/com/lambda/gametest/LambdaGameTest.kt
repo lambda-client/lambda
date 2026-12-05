@@ -28,6 +28,7 @@ import com.lambda.gametest.pathing.DoorTests
 import com.lambda.gametest.pathing.GroundMovementTests
 import com.lambda.gametest.pathing.JumpTests
 import com.lambda.gametest.pathing.PhysicsFidelityTests
+import com.lambda.gametest.pathing.RenderShots
 import com.lambda.gametest.pathing.SessionTests
 import com.lambda.gametest.pathing.StreamingTests
 import com.lambda.gametest.pathing.WaterTests
@@ -53,7 +54,7 @@ object LambdaGameTest : FabricClientGameTest {
 	private val suites = listOf(
 		UtilityTests, PhysicsFidelityTests, ManagerTests,
 		GroundMovementTests, JumpTests, WaterTests, DoorTests, SessionTests, DistanceTests, StreamingTests,
-	)
+	) + if (System.getProperty("lambda.gametest.filter")?.contains("shots/") == true) listOf(RenderShots) else emptyList()
 
 	override fun runTest(context: ClientGameTestContext) {
 		System.setProperty("lambda.pathing.dumpFailures", "true")

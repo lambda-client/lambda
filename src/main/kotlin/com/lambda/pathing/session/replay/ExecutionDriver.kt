@@ -184,6 +184,7 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 			replay.heldSince = System.currentTimeMillis()
 			walk.heartbeat.soon()
 			walk.telemetry.countHold()
+			walk.telemetry.record("hold", "waiting for the planner after ${path.plan.tape.frameCount} frames", player.pos)
 			walk.dumpEvent("hold", "holding at the tape terminal after ${path.plan.tape.frameCount} frames toward ${path.finalGoal}")
 			info("Waiting for the planner at the end of the planned path.", PATHING_SOURCE)
 		}
@@ -296,6 +297,16 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 		walk.replay = Replay(bridge, TrajectoryExecutionCursor(bridge.plan), bridged = true)
 		walk.telemetry.published = bridge
 		if (pushed) walk.telemetry.countPush() else walk.telemetry.countAbsorbed()
+		walk.telemetry.record(
+			when {
+				pushed -> "push"
+				deviation is ExecutionDeviation.WorldChanged -> "world"
+				deviation is ExecutionDeviation.PhysicsProfile -> "effect"
+				else -> "mismatch"
+			},
+			"kept the tape at frame $frame (${deviation::class.simpleName})",
+			player.pos,
+		)
 		if (!explained) walk.absorbedUnexplained(player.age)
 		LOG.debug("Left the tape at frame {} ({}); replaying the remaining {} frames from the observed state", frame, deviation, bridge.plan.tape.frameCount)
 		return if (explained) Continued.EXPLAINED else Continued.UNEXPLAINED

@@ -87,7 +87,14 @@ class RegionVertexCollector {
 		val dashLength: Float = 0f,
 		val gapLength: Float = 0f,
 		val dashOffset: Float = 0f,
-		val animationSpeed: Float = 0f
+		val animationSpeed: Float = 0f,
+		val glow: Float = 0f,
+		val pulsePeriod: Float = 0f,
+		val arc: Float = 0f,
+		val pulseSpeed: Float = 0f,
+		val tx: Float = 0f,
+		val ty: Float = 0f,
+		val tz: Float = 0f,
 	)
 
 	data class ScreenFaceVertex(
@@ -234,19 +241,30 @@ class RegionVertexCollector {
 		nz: Float,
 		lineWidth: Float,
 		dashStyle: LineDashStyle?,
-		outlineId: Int? = null
+		outlineId: Int? = null,
+		style: LineStyle? = null,
+		time: Float = 0f,
+		pace: Float = 0f,
+		tx: Float = 0f,
+		ty: Float = 0f,
+		tz: Float = 0f,
 	) {
-		if (dashStyle == null) addEdgeVertex(x, y, z, color, nx, ny, nz, lineWidth, outlineId)
+		if (dashStyle == null && style == null) addEdgeVertex(x, y, z, color, nx, ny, nz, lineWidth, outlineId)
 		else {
 			val v = EdgeVertex(
 				x, y, z,
 				color.red, color.green, color.blue, color.alpha,
 				nx, ny, nz,
 				lineWidth,
-				dashStyle.dashLength,
-				dashStyle.gapLength,
-				dashStyle.offset,
-				if (dashStyle.animated) dashStyle.animationSpeed else 0f
+				dashStyle?.dashLength ?: 0f,
+				dashStyle?.gapLength ?: 0f,
+				dashStyle?.offset ?: 0f,
+				if (dashStyle?.animated == true) dashStyle.animationSpeed else 0f,
+				style?.glow ?: 0f,
+				style?.pulsePeriod ?: 0f,
+				time,
+				pace,
+				tx, ty, tz,
 			)
 			if (outlineId == null) edgeVertices.add(v)
 			else edgeVerticesOutlined.getOrPut(outlineId) { ConcurrentLinkedDeque() }.add(v)
@@ -356,7 +374,7 @@ class RegionVertexCollector {
 		edgeVertices.clear()
 
 		var result: BuiltBatch? = null
-		BufferAllocator(vertices.size * 48).use { allocator ->
+		BufferAllocator(vertices.size * 76).use { allocator ->
 			val builder = BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, LambdaVertexFormats.POSITION_COLOR_NORMAL_LINE_WIDTH_DASH)
 			vertices.forEach { v ->
 				builder.vertex(v.x, v.y, v.z).color(v.r, v.g, v.b, v.a)
@@ -371,6 +389,16 @@ class RegionVertexCollector {
 				builder.beginElement(LambdaVertexFormats.DASH_ELEMENT).let { p ->
 					if (p != -1L) {
 						MemoryUtil.memPutFloat(p, v.dashLength); MemoryUtil.memPutFloat(p + 4, v.gapLength); MemoryUtil.memPutFloat(p + 8, v.dashOffset); MemoryUtil.memPutFloat(p + 12, v.animationSpeed)
+					}
+				}
+				builder.beginElement(LambdaVertexFormats.LINE_STYLE_ELEMENT).let { p ->
+					if (p != -1L) {
+						MemoryUtil.memPutFloat(p, v.glow); MemoryUtil.memPutFloat(p + 4, v.pulsePeriod); MemoryUtil.memPutFloat(p + 8, v.arc); MemoryUtil.memPutFloat(p + 12, v.pulseSpeed)
+					}
+				}
+				builder.beginElement(LambdaVertexFormats.LINE_TANGENT_ELEMENT).let { p ->
+					if (p != -1L) {
+						MemoryUtil.memPutFloat(p, v.tx); MemoryUtil.memPutFloat(p + 4, v.ty); MemoryUtil.memPutFloat(p + 8, v.tz)
 					}
 				}
 			}
@@ -718,7 +746,7 @@ class RegionVertexCollector {
 		edgeVerticesOutlined.remove(id)
 
 		var result: BuiltBatch? = null
-		BufferAllocator(vertices.size * 48).use { allocator ->
+		BufferAllocator(vertices.size * 76).use { allocator ->
 			val builder = BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, LambdaVertexFormats.POSITION_COLOR_NORMAL_LINE_WIDTH_DASH)
 			vertices.forEach { v ->
 				builder.vertex(v.x, v.y, v.z).color(v.r, v.g, v.b, v.a)
@@ -731,6 +759,16 @@ class RegionVertexCollector {
 				builder.beginElement(LambdaVertexFormats.DASH_ELEMENT).let { p ->
 					if (p != -1L) {
 						MemoryUtil.memPutFloat(p, v.dashLength); MemoryUtil.memPutFloat(p + 4, v.gapLength); MemoryUtil.memPutFloat(p + 8, v.dashOffset); MemoryUtil.memPutFloat(p + 12, v.animationSpeed)
+					}
+				}
+				builder.beginElement(LambdaVertexFormats.LINE_STYLE_ELEMENT).let { p ->
+					if (p != -1L) {
+						MemoryUtil.memPutFloat(p, v.glow); MemoryUtil.memPutFloat(p + 4, v.pulsePeriod); MemoryUtil.memPutFloat(p + 8, v.arc); MemoryUtil.memPutFloat(p + 12, v.pulseSpeed)
+					}
+				}
+				builder.beginElement(LambdaVertexFormats.LINE_TANGENT_ELEMENT).let { p ->
+					if (p != -1L) {
+						MemoryUtil.memPutFloat(p, v.tx); MemoryUtil.memPutFloat(p + 4, v.ty); MemoryUtil.memPutFloat(p + 8, v.tz)
 					}
 				}
 			}
