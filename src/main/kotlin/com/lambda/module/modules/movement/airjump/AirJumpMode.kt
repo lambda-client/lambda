@@ -24,7 +24,8 @@ import com.lambda.event.Muteable
 abstract class AirJumpMode(
 	private val mode: AirJump.Mode
 ) : Muteable, Automated by AirJump, ConfigBlock {
-	override val isMuted get() = AirJump.isDisabled || AirJump.mode != mode
+	val isEnabled get() = AirJump.isEnabled && AirJump.mode == mode
+	override val isMuted get() = !isEnabled
 
 	open fun reset() {}
 }

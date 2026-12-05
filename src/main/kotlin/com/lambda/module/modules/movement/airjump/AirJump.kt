@@ -17,11 +17,13 @@
 
 package com.lambda.module.modules.movement.airjump
 
+import com.lambda.config.Tab
 import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.editSetting
 import com.lambda.config.entries.onValueChangeUnsafe
 import com.lambda.config.forEachSetting
 import com.lambda.config.hideAllExcept
+import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.withEdits
 import com.lambda.event.events.TickEvent
@@ -37,9 +39,15 @@ object AirJump : Module(
 	val mode by enumSetting("Mode", Mode.GhostBlock)
 		.onValueChangeUnsafe { from, _ -> from.airJump.reset() }
 
+	val affectBounce by boolSetting("Affect Bounce ElytraFly", true, "Allows Bounce ElytraFly to bounce on air")
+	val holdingOnly by boolSetting("Holding Only", false, "Only air jumps while jump has been held since the last time you were on the ground")
+	val allowGlide by boolSetting("Allow Glide", true, "Prevents AirJump from jumping if the player would end up gliding instead")
+
+	private const val GHOST_BLOCKS_TAB = "Ghost Blocks"
+
 //	private val standardMode by configBlock(StandardAirJump(this))
 //		.withEdits { forEachSetting { visibility { old -> old() && mode == Mode.Standard } } }
-	private val ghostBlockMode by configBlock(GhostBlockAirJump(this))
+	@Tab(GHOST_BLOCKS_TAB) val ghostBlockMode by configBlock(GhostBlockAirJump(this))
 		.withEdits { forEachSetting { visibility { old -> { old() && mode == Mode.GhostBlock } } } }
 
 	enum class Mode(private val airJumpGetter: () -> AirJumpMode) {

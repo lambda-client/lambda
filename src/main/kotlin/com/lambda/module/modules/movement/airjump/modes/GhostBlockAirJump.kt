@@ -18,7 +18,8 @@
 package com.lambda.module.modules.movement.airjump.modes
 
 import com.lambda.config.Config
-import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.context.SafeContext
+import com.lambda.event.events.MovementEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.events.WorldEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
@@ -29,8 +30,11 @@ import com.lambda.interaction.handler.handlers.ContainerHandler.findSlot
 import com.lambda.interaction.manager.managers.hotbar.hotbarRequest
 import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.module.modules.movement.airjump.AirJump
+import com.lambda.module.modules.movement.airjump.AirJump.affectBounce
 import com.lambda.module.modules.movement.airjump.AirJumpMode
+import com.lambda.module.modules.movement.elytrafly.ElytraFly
 import com.lambda.util.BlockUtils.blockState
+import com.lambda.util.player.PlayerUtils.canStartGliding
 import net.minecraft.item.BlockItem
 import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket
 import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket
@@ -60,19 +64,47 @@ class GhostBlockAirJump(
 			}
 	}
 
-	private val holdingOnly by c.boolSetting("Holding Only", false, "Only air jumps while jump has been held since the last time you were on the ground")
-
 	private var held = false
+	//onGround gets set later on in the tick causing held to only be set after jumping off ground for a second time
+	private var prevOnGround = false
 	private val ghostBlocks = HashSet<BlockPos>()
+	private var jumpQueued = false
+	private var prevPressed = false
+	private var prevGliding = false
+	private var glidePress = false
+
+	val affectingBounce
+		get() = isEnabled && ElytraFly.bounceMode.isEnabled && affectBounce && ElytraFly.bounceMode.jump
+
+	context(safeContext: SafeContext)
+	val onGhostBlock: Boolean
+		get() {
+			if (!isEnabled || ghostBlocks.isEmpty() || !safeContext.player.isOnGround) return false
+			val box = safeContext.player.boundingBox
+			val below = box.minY - 0.01
+			return BlockPos.iterate(
+				BlockPos.ofFloored(box.minX, below, box.minZ),
+				BlockPos.ofFloored(box.maxX, below, box.maxZ)
+			).any { it in ghostBlocks }
+		}
 
 	init {
 		listen<TickEvent.Pre> {
 			ghostBlocks.removeIf { !it.isWithinDistance(player.pos, KEEP_DISTANCE) }
 
-			val jumping = player.input.playerInput.jump
-			held = jumping && (held || player.isOnGround)
+			val bounce = affectingBounce
+			val pressed = player.input.playerInput.jump
+			val jumping = pressed || bounce
+			if (!pressed) glidePress = false
+			else if (!prevPressed && !prevOnGround && !prevGliding && (player.isGliding || player.canStartGliding)) glidePress = true
+			prevPressed = pressed
+			prevGliding = player.isGliding
+			held = jumping && (held || prevOnGround || bounce)
+			prevOnGround = player.isOnGround
 			if (player.isOnGround || player.velocity.y > 0) return@listen
-			if (!jumping || (holdingOnly && !held)) return@listen
+			if (!jumping || (AirJump.holdingOnly && !held) || (!affectBounce && ElytraFly.bounceMode.isEnabled)) return@listen
+
+			if (AirJump.allowGlide && (glidePress || (bounce && player.canStartGliding))) return@listen
 
 			val pos = player.blockPos.down()
 			if (pos in ghostBlocks || !blockState(pos).getCollisionShape(world, pos).isEmpty) return@listen
@@ -91,6 +123,13 @@ class GhostBlockAirJump(
 				PlayerInteractBlockC2SPacket(Hand.MAIN_HAND, hit, sequence)
 			}
 			ghostBlocks += pos
+			if (!bounce) jumpQueued = true
+		}
+
+		listen<MovementEvent.InputUpdate> { event ->
+			if (!jumpQueued || !player.isOnGround) return@listen
+			jumpQueued = false
+			event.input.jump()
 		}
 
 		listen<WorldEvent.Collision> { event ->
@@ -100,6 +139,8 @@ class GhostBlockAirJump(
 
 	override fun reset() {
 		held = false
+		jumpQueued = false
+		glidePress = false
 		ghostBlocks.clear()
 	}
 }

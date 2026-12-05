@@ -26,6 +26,7 @@ import com.lambda.config.settings.numeric.intSetting
 import com.lambda.context.SafeContext
 import com.lambda.interaction.handler.handlers.BaritoneHandler
 import com.lambda.module.modules.hud.Speedometer
+import com.lambda.module.modules.movement.airjump.AirJump
 import com.lambda.module.modules.movement.elytrafly.ElytraFly.FlyMode
 import com.lambda.threading.runGameScheduled
 import com.lambda.util.BlockUtils.blockState
@@ -192,7 +193,9 @@ abstract class ObstaclePassingMode(
 		if (!isLoaded) false
 		else {
 			blockPos.down().let { downPos ->
-				!safeContext.blockState(downPos).isSolidBlock(safeContext.world, downPos)
+				!safeContext.blockState(downPos).isSolidBlock(safeContext.world, downPos) &&
+						!AirJump.ghostBlockMode.affectingBounce &&
+						!with(safeContext) { AirJump.ghostBlockMode.onGhostBlock }
 			} ||
 					if (add(0.0, passerConfig.minObstacleHeight, 0.0).rayCastObstructed(direction)) true
 					else if (passerConfig.headHitters) {

@@ -74,7 +74,7 @@ class BounceElytraFly(
 	private val autoPitch by c.boolSetting("Auto Pitch", true, "Automatically pitches the players rotation down to bounce at faster speeds")
 	private val smartPitch by c.boolSetting("Smart", true, "Calculates the best pitch for bounce") { autoPitch }
 	private val pitch by c.doubleSetting("Pitch", 72.0, -90.0..90.0, 0.000001) { autoPitch && !smartPitch }
-	private val jump by c.boolSetting("Jump", true, "Automatically jumps")
+	val jump by c.boolSetting("Jump", true, "Automatically jumps")
 	private val flagPause by c.intSetting("FlagPause Pause", 5, 0..100, 1, "How long to pause if the server flags you for a movement check", "ticks")
 	private val minimizePackets by c.boolSetting("Minimize Packets", true, "Shrinks the amount of start fly packets sent to the server as much as possible")
 	private val fakeLag by c.boolSetting("Fake Lag", true, "Emulates the player lagging to allow flying in 1x2 tunnels")
