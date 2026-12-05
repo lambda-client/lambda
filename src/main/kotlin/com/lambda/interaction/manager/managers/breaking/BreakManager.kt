@@ -102,7 +102,7 @@ import kotlin.math.max
  * different requests. Each break will be handled using its own config, and just like the other managers, priority is a first-come, first-served
  * style system.
  */
-object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
+object BreakManager : Manager<BreakRequest>(2), PositionBlocking {
 	private val breakInfos = arrayOfNulls<BreakInfo>(2)
 
 	private val activeInfos

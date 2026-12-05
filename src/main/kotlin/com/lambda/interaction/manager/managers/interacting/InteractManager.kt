@@ -44,8 +44,7 @@ import com.lambda.interaction.manager.managers.interacting.InteractManager.popul
 import com.lambda.interaction.manager.managers.interacting.InteractManager.potentialInteractions
 import com.lambda.interaction.manager.managers.inventory.inventoryRequest
 import com.lambda.module.modules.world.AutoSign
-import com.lambda.threading.runConcurrent
-import com.lambda.threading.runSafeGameScheduled
+import com.lambda.threading.runSafeInTicks
 import com.lambda.threading.withSafeAutomated
 import com.lambda.util.BlockUtils.blockState
 import com.lambda.util.PacketUtils.sendPacket
@@ -54,7 +53,6 @@ import com.lambda.util.player.MovementUtils.sneaking
 import com.lambda.util.player.PlayerUtils.gamemode
 import com.lambda.util.player.PlayerUtils.isItemOnCooldown
 import com.lambda.util.player.PlayerUtils.swingHand
-import kotlinx.coroutines.delay
 import net.minecraft.block.AbstractSignBlock
 import net.minecraft.block.BlockState
 import net.minecraft.block.pattern.CachedBlockPosition
@@ -70,9 +68,14 @@ import net.minecraft.util.Hand
 import net.minecraft.util.hit.BlockHitResult
 import net.minecraft.util.math.BlockPos
 import net.minecraft.world.GameMode
-import kotlin.time.Duration.Companion.milliseconds
+import com.lambda.interaction.manager.managers.rotating.RotationManager
+import com.lambda.util.BlockUtils.matches
+import net.minecraft.util.hit.HitResult
+import net.minecraft.util.math.Direction
+import net.minecraft.util.math.Vec3d
+import net.minecraft.world.RaycastContext
 
-object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
+object InteractManager : Manager<InteractRequest>(1), PositionBlocking {
 	private var activeRequest: InteractRequest? = null
 	private var potentialInteractions = mutableListOf<InteractContext>()
 
@@ -129,6 +132,45 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 		}
 	}
 
+	sealed interface Scheduled {
+		data object Applied : Scheduled
+
+		data class Refused(val reason: String) : Scheduled
+	}
+
+	override fun onLeased() {
+		activeRequest = null
+		potentialInteractions = mutableListOf()
+	}
+
+	/**
+	 * Uses the block under the server look for the lease [owner], exactly as vanilla's right click would send it.
+	 * Runs only at [TickEvent.Input.Post], where the server judges the use with the look of the last movement packet.
+	 */
+	fun AutomatedSafeContext.useScheduled(owner: Any, pos: BlockPos, side: Direction, hit: Vec3d): Scheduled {
+		if (!holdsLease(owner)) return Scheduled.Refused("the interact lease is not held")
+		if (tickStage != TickEvent.Input.Post) return Scheduled.Refused("a scheduled use runs at Input.Post, not $tickStage")
+		if (!PacketLimitHandler.canSendPackets(1, PacketType.Interaction)) return Scheduled.Refused("the packet limit is reached")
+		val look = RotationManager.serverRotation
+		val eye = player.eyePos
+		val end = eye.add(player.getRotationVector(look.pitchF, look.yawF).multiply(player.blockInteractionRange))
+		val target = world.raycast(RaycastContext(eye, end, RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, player))
+		if (target.type != HitResult.Type.BLOCK || target.blockPos != pos || target.side != side || target.pos.squaredDistanceTo(hit) > HIT_TOLERANCE * HIT_TOLERANCE) {
+			return Scheduled.Refused("$pos ($side) is not under the server look: ${target.type} ${target.blockPos} ${target.side} at ${target.pos}")
+		}
+		mc.itemUseCooldown = VANILLA_USE_COOLDOWN
+		val result = actingAs(owner) {
+			RotationManager.actingAs(owner) {
+				with(RotationManager) { withServerLook { withoutVanillaOverrides { interaction.interactBlock(player, Hand.MAIN_HAND, target) } } }
+			}
+		}
+		PacketLimitHandler.sentPackets(1, PacketType.Interaction)
+		interactionsThisTick++
+		activeThisTick = true
+		if (result is ActionResult.Success && result.swingSource() == ActionResult.SwingSource.CLIENT) player.swingHand(Hand.MAIN_HAND)
+		return if (result.isAccepted) Scheduled.Applied else Scheduled.Refused("the client refused the use of $pos: $result")
+	}
+
 	/**
 	 * Accepts, and processes the request, as long as the current [activeRequest] is null, and the [com.lambda.interaction.manager.managers.breaking.BreakManager] has not
 	 * been active this tick. If nowOrNothing is true, the request is cleared after the first process.
@@ -156,6 +198,7 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 	 * @see populateFrom
 	 */
 	fun AutomatedSafeContext.processRequest(request: InteractRequest)  {
+		if (tickStage !in interactConfig.tickStageMask) return
 		if (request.fresh) populateFrom(request)
 
 		if (potentialInteractions.isNotEmpty()) {
@@ -188,7 +231,7 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 		val iterator = potentialInteractions.iterator()
 		while (iterator.hasNext()) {
 			val ctx = iterator.next()
-			if (ctx.blockPos in lockedPositions) {
+			if (ctx.blockPos in lockedPositions || blockState(ctx.blockPos).matches(ctx.expectedState)) {
 				iterator.remove()
 				continue
 			}
@@ -201,13 +244,16 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 			if (tickStage !in interactConfig.tickStageMask) return InteractResult.CompleteFailure
 
 			val hand = if (interactConfig.airPlace == InteractConfig.AirPlaceMode.Grim) Hand.OFF_HAND else Hand.MAIN_HAND
-			val actionResult =
-				if (ctx.preProcessingInfo.placing) placeBlock(ctx, request, hand)
-				else interaction.interactBlock(player, if (ctx.preProcessingInfo.item != null) hand else Hand.MAIN_HAND, ctx.hitResult)
+			val actionResult = with(RotationManager) {
+				withServerLook {
+					if (ctx.preProcessingInfo.placing) placeBlock(ctx, request, hand)
+					else withoutVanillaOverrides { interaction.interactBlock(player, if (ctx.preProcessingInfo.item != null) hand else Hand.MAIN_HAND, ctx.hitResult) }
+				}
+			}
 
+			PacketLimitHandler.sentPackets(1, PacketType.Interaction)
 			if (actionResult.isAccepted) {
 				lockedPositions += ctx.linkedPositions
-				PacketLimitHandler.sentPackets(1, PacketType.Interaction)
 				if (interactConfig.swing) {
 					swingHand(interactConfig.swingType, Hand.MAIN_HAND)
 
@@ -220,12 +266,9 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 				val expectedState = ctx.expectedState
 				if (ctx.preProcessingInfo.placing && expectedState.block is AbstractSignBlock) {
 					cancellingSignScreens++
-					runConcurrent {
-						delay(AutoSign.signWriteDelay.milliseconds)
-						runSafeGameScheduled {
-							connection.sendPacket {
-								UpdateSignC2SPacket(ctx.blockPos, true, "", "", "", "")
-							}
+					runSafeInTicks(AutoSign.signWriteDelay) {
+						connection.sendPacket {
+							UpdateSignC2SPacket(ctx.blockPos, true, "", "", "", "")
 						}
 					}
 				}
@@ -271,7 +314,16 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 		val hitResult = interactContext.hitResult
 		if (!world.worldBorder.contains(hitResult.blockPos)) return ActionResult.FAIL
 		if (gamemode == GameMode.SPECTATOR) return ActionResult.PASS
-		return interactBlockInternal(interactContext, request, hand, hitResult)
+		var placed = false
+		var result: ActionResult = ActionResult.PASS
+		interaction.sendSequencedPacket(world) { sequence: Int ->
+			result = interactBlockInternal(interactContext, request, hand, hitResult) { placed = true }
+			PlayerInteractBlockC2SPacket(hand, hitResult, sequence)
+		}
+		if (placed && interactConfig.interactConfirmation == InteractConfig.InteractConfirmationMode.None) {
+			request.onInteract.invoke(interactContext.blockPos)
+		}
+		return result
 	}
 
 	/**
@@ -283,10 +335,11 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 		interactContext: InteractContext,
 		request: InteractRequest,
 		hand: Hand,
-		hitResult: BlockHitResult
+		hitResult: BlockHitResult,
+		onPlaced: () -> Unit
 	): ActionResult {
-		val handNotEmpty = player.getStackInHand(hand).isEmpty.not()
-		val cantInteract = player.shouldCancelInteraction() && handNotEmpty
+		val handsNotEmpty = !player.mainHandStack.isEmpty || !player.offHandStack.isEmpty
+		val cantInteract = player.shouldCancelInteraction() && handsNotEmpty
 		if (!cantInteract) {
 			val blockState = blockState(hitResult.blockPos)
 			if (!connection.hasFeature(blockState.block.requiredFeatures)) return ActionResult.FAIL
@@ -306,9 +359,9 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 			val itemUsageContext = ItemUsageContext(player, hand, hitResult)
 			return if (gamemode.isCreative) {
 				val i = stack.count
-				useOnBlock(interactContext, request, hand, hitResult, stack, itemUsageContext)
+				useOnBlock(interactContext, request, stack, itemUsageContext, onPlaced)
 					.also { stack.count = i }
-			} else useOnBlock(interactContext, request, hand, hitResult, stack, itemUsageContext)
+			} else useOnBlock(interactContext, request, stack, itemUsageContext, onPlaced)
 		}
 		return ActionResult.PASS
 	}
@@ -321,10 +374,9 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 	private fun AutomatedSafeContext.useOnBlock(
 		interactContext: InteractContext,
 		request: InteractRequest,
-		hand: Hand,
-		hitResult: BlockHitResult,
 		itemStack: ItemStack,
-		context: ItemUsageContext
+		context: ItemUsageContext,
+		onPlaced: () -> Unit
 	): ActionResult {
 		val blockPos = context.blockPos
 		return if (!player.abilities.allowModifyWorld &&
@@ -333,7 +385,7 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 			ActionResult.PASS
 		} else {
 			val item = itemStack.blockItem ?: return ActionResult.FAIL
-			place(interactContext, request, hand, hitResult, item, ItemPlacementContext(context))
+			place(interactContext, request, item, ItemPlacementContext(context), onPlaced)
 		}
 	}
 
@@ -345,18 +397,15 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 	private fun AutomatedSafeContext.place(
 		interactContext: InteractContext,
 		request: InteractRequest,
-		hand: Hand,
-		hitResult: BlockHitResult,
 		item: BlockItem,
-		context: ItemPlacementContext
+		context: ItemPlacementContext,
+		onPlaced: () -> Unit
 	): ActionResult {
 		if (!item.block.isEnabled(world.enabledFeatures)) return ActionResult.FAIL
 		if (!context.canPlace()) return ActionResult.FAIL
 
 		val itemPlacementContext = item.getPlacementContext(context) ?: return ActionResult.FAIL
 		val blockState = item.getPlacementState(itemPlacementContext) ?: return ActionResult.FAIL
-
-		sendInteractPacket(hand, hitResult)
 
 		if (interactConfig.interactConfirmation != InteractConfig.InteractConfirmationMode.None) {
 			InteractInfo(interactContext, request.pendingInteractions, request.onInteract, interactConfig).startPending()
@@ -382,21 +431,10 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 		}
 
 		if (interactConfig.sounds) placeSound(state, blockPos)
-
-		if (interactConfig.interactConfirmation == InteractConfig.InteractConfirmationMode.None) {
-			request.onInteract.invoke(interactContext.blockPos)
-		}
+		onPlaced()
 
 		return ActionResult.SUCCESS
 	}
-
-	/**
-	 * sends the block placement packet using the given [hand] and [hitResult].
-	 */
-	private fun SafeContext.sendInteractPacket(hand: Hand, hitResult: BlockHitResult) =
-		interaction.sendSequencedPacket(world) { sequence: Int ->
-			PlayerInteractBlockC2SPacket(hand, hitResult, sequence)
-		}
 
 	/**
 	 * Plays the block placement sound at a given [pos].
@@ -418,4 +456,8 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 		WrongSlot,
 		CompleteFailure
 	}
+
+	private const val HIT_TOLERANCE = 1e-4
+
+	private const val VANILLA_USE_COOLDOWN = 4
 }

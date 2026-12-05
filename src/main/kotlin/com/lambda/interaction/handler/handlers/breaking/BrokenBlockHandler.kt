@@ -17,6 +17,7 @@
 
 package com.lambda.interaction.handler.handlers.breaking
 
+import com.lambda.Lambda.mc
 import com.lambda.config.ClientConfig.verboseDebug
 import com.lambda.config.automation.AutomationConfig.Companion.DEFAULT
 import com.lambda.config.blocks.BreakConfig.BreakConfirmationMode
@@ -52,7 +53,7 @@ import java.util.*
  */
 internal object BrokenBlockHandler : PostActionHandler<BreakInfo>() {
 	override val pendingActions = LimitedDecayQueue<BreakInfo>(
-		DEFAULT.buildConfig.maxPendingActions, DEFAULT.buildConfig.actionTimeout * 50L
+		DEFAULT.buildConfig.maxPendingActions, DEFAULT.buildConfig.actionTimeout.toLong(), { mc.uptimeInTicks }
 	) { info ->
 		runSafe {
 			val pos = info.context.blockPos

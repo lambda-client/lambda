@@ -25,7 +25,6 @@ import com.lambda.interaction.manager.Request
 import com.lambda.interaction.manager.managers.rotating.IRotationRequest.Full
 import com.lambda.interaction.manager.managers.rotating.IRotationRequest.Pitch
 import com.lambda.interaction.manager.managers.rotating.IRotationRequest.Yaw
-import com.lambda.interaction.manager.managers.rotating.Rotation.Companion.dist
 import com.lambda.interaction.manager.managers.rotating.Rotation.Companion.rotation
 import com.lambda.interaction.manager.managers.rotating.Rotation.Companion.wrap
 import com.lambda.threading.runSafe
@@ -64,6 +63,7 @@ interface IRotationRequest : Automated {
 	var keepTicks: Int
 	var decayTicks: Int
 	var age: Int
+	val exact: Boolean
 
 	val done: Boolean
 
@@ -71,6 +71,7 @@ interface IRotationRequest : Automated {
 
 	class Yaw(
 		automated: Automated,
+		override val exact: Boolean = false,
 		val buildYaw: SafeContext.() -> Double
 	) : RotationRequest(automated), YawRot {
 		override val yaw = updatableLazy { runSafe { buildYaw() } }
@@ -83,9 +84,7 @@ interface IRotationRequest : Automated {
 				val rot =
 					if (BaritoneHandler.isActive) player.rotation
 					else match
-				val delta = rot.yaw - (yaw.value ?: return@runSafe false)
-				val wrappedDelta = ((delta + 180) % 360 + 360) % 360 - 180
-				abs(wrappedDelta) <= 0.001
+				abs(wrap((yaw.value ?: return@runSafe false) - rot.yaw)) <= tolerance()
 			} == true
 
 		override fun dist(rotation: Rotation): Double {
@@ -97,6 +96,7 @@ interface IRotationRequest : Automated {
 
 	class Pitch(
 		automated: Automated,
+		override val exact: Boolean = false,
 		val buildPitch: SafeContext.() -> Double
 	) : RotationRequest(automated), PitchRot {
 		override val pitch = updatableLazy { runSafe { buildPitch() } }
@@ -109,7 +109,7 @@ interface IRotationRequest : Automated {
 				val rot =
 					if (BaritoneHandler.isActive) player.rotation
 					else match
-				abs(rot.pitch - (pitch.value ?: return@runSafe false)) <= 0.001
+				abs(rot.pitch - (pitch.value ?: return@runSafe false)) <= tolerance()
 			} == true
 
 		override fun dist(rotation: Rotation): Double {
@@ -121,6 +121,7 @@ interface IRotationRequest : Automated {
 
 	class Full(
 		automated: Automated,
+		override val exact: Boolean = false,
 		val buildRotation: SafeContext.() -> Rotation
 	) : RotationRequest(automated), FullRot {
 		override val rotation = updatableLazy { runSafe { buildRotation() } }
@@ -135,7 +136,8 @@ interface IRotationRequest : Automated {
 				val rot =
 					if (BaritoneHandler.isActive) player.rotation
 					else match
-				rot.dist(rotation.value ?: return@runSafe false) <= 0.001
+				val target = rotation.value ?: return@runSafe false
+				abs(wrap(target.yaw - rot.yaw)) <= tolerance() && abs(target.pitch - rot.pitch) <= tolerance()
 			} == true
 
 		override fun dist(rotation: Rotation) =
@@ -159,6 +161,9 @@ class RotationRequestBuilder internal constructor() {
 	private var pitchBuilder: (SafeContext.() -> Double)? = null
 	private var yawBuilder: (SafeContext.() -> Double)? = null
 	private var rotationBuilder: (SafeContext.() -> Rotation)? = null
+	private var exact = false
+
+	fun exact() { exact = true }
 
 	@JvmName("yawBuilder1")
 	fun yaw(builder: SafeContext.() -> Double) { yawBuilder = builder }
@@ -194,11 +199,13 @@ class RotationRequestBuilder internal constructor() {
 		val pitchBuilder = pitchBuilder
 		val rotationBuilder = rotationBuilder
 		return when {
-			rotationBuilder != null -> Full(automated, rotationBuilder)
-			yawBuilder != null && pitchBuilder != null -> Full(automated) { Rotation(yawBuilder(), pitchBuilder()) }
-			yawBuilder != null -> Yaw(automated, yawBuilder)
-			pitchBuilder != null -> Pitch(automated, pitchBuilder)
+			rotationBuilder != null -> Full(automated, exact, rotationBuilder)
+			yawBuilder != null && pitchBuilder != null -> Full(automated, exact) { Rotation(yawBuilder(), pitchBuilder()) }
+			yawBuilder != null -> Yaw(automated, exact, yawBuilder)
+			pitchBuilder != null -> Pitch(automated, exact, pitchBuilder)
 			else -> throw IllegalArgumentException("Must specify at least one rotation value to build a rotation request")
 		}
 	}
 }
+
+private fun SafeContext.tolerance(): Double = with(RotationManager) { look.degreesPerCount / 2 }

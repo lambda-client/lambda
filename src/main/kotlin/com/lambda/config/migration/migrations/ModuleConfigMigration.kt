@@ -26,7 +26,7 @@ import tools.jackson.databind.node.ObjectNode
 @Suppress("unused")
 object ModuleConfigMigration : StepConfigMigration() {
 	override val category = ModuleCategory
-	override val latestVersion = 5
+	override val latestVersion = 6
 
 	init {
 		step(1, 2) { root ->
@@ -68,6 +68,11 @@ object ModuleConfigMigration : StepConfigMigration() {
 			val nametags = root.get("Nametags")?.get("Settings")?.get("General") as? ObjectNode
 			nametags?.remove("Text Size")
 			LOG.info("Migrated Module config category schema v4 -> v5: TaskFlowHud renamed to TaskFlow, Nametags Text Size reset")
+		}
+
+		step(5, 6) { root ->
+			val count = MigrationUtils.millisToTicks(root, "Sign Write Delay", 2..20)
+			LOG.info("Migrated Module config category schema v5 -> v6: $count settings converted to ticks")
 		}
 	}
 }

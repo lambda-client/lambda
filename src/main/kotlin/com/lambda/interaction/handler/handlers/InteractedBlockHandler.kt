@@ -17,6 +17,7 @@
 
 package com.lambda.interaction.handler.handlers
 
+import com.lambda.Lambda.mc
 import com.lambda.config.ClientConfig
 import com.lambda.config.automation.AutomationConfig
 import com.lambda.config.blocks.InteractConfig
@@ -26,7 +27,6 @@ import com.lambda.interaction.handler.PostActionHandler
 import com.lambda.interaction.manager.Request.Companion.invoke
 import com.lambda.interaction.manager.managers.interacting.InteractInfo
 import com.lambda.interaction.manager.managers.interacting.InteractManager.placeSound
-import com.lambda.threading.runSafe
 import com.lambda.util.BlockUtils.matches
 import com.lambda.util.CommunicationUtils.warn
 import com.lambda.util.collections.LimitedDecayQueue
@@ -34,14 +34,10 @@ import com.lambda.util.collections.LimitedDecayQueue
 internal object InteractedBlockHandler : PostActionHandler<InteractInfo>() {
 	override val pendingActions = LimitedDecayQueue<InteractInfo>(
 		AutomationConfig.DEFAULT.buildConfig.maxPendingActions,
-		AutomationConfig.DEFAULT.buildConfig.actionTimeout * 50L
+		AutomationConfig.DEFAULT.buildConfig.actionTimeout.toLong(),
+		{ mc.uptimeInTicks },
 	) {
 		if (ClientConfig.verboseDebug) warn("${it::class.simpleName} at ${it.context.blockPos.toShortString()} timed out")
-		if (it.interactConfig.interactConfirmation != InteractConfig.InteractConfirmationMode.AwaitThenPlace) {
-			runSafe {
-				world.setBlockState(it.context.blockPos, it.context.cachedState)
-			}
-		}
 		it.pendingInteractionsList.remove(it.context)
 	}
 

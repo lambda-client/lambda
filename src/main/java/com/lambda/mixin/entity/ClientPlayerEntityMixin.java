@@ -173,6 +173,12 @@ public abstract class ClientPlayerEntityMixin extends AbstractClientPlayerEntity
         return BaritoneHandler.isActive() ? original.call(instance) : Objects.requireNonNullElse(RotationManager.getHandYaw(), original.call(instance));
     }
 
+    @WrapOperation(method = "hasCollidedSoftly", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/network/ClientPlayerEntity;getYaw()F"))
+    float wrapCollidedSoftlyYaw(ClientPlayerEntity instance, Operation<Float> original) {
+        if (BaritoneHandler.isActive()) return original.call(instance);
+        return Objects.requireNonNullElse(RotationManager.getMovementYaw(), original.call(instance));
+    }
+
     @WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/network/ClientPlayerEntity;getPitch()F"))
     float wrapGetPitch(ClientPlayerEntity instance, Operation<Float> original) {
         return BaritoneHandler.isActive() ? original.call(instance) : Objects.requireNonNullElse(RotationManager.getHandPitch(), original.call(instance));
