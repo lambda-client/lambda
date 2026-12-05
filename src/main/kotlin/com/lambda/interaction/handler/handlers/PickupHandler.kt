@@ -51,8 +51,11 @@ object PickupHandler : Loadable {
 		val landed get() = slots.values.sumOf { it.amount }
 		val settled get() = landed >= stack.count || ticksLeft <= 0
 
-		fun land(slot: SlotIdentity, after: ItemStack, left: Int, opened: Boolean): Int {
-			if (!stack.itemAndComponentsEqual(after)) return 0
+		fun land(slot: SlotIdentity, after: ItemStack, left: Int, opened: Boolean, exact: Boolean = true): Int {
+			val matches =
+				if (exact) stack.itemAndComponentsEqual(after)
+				else ItemStack.areItemsEqual(stack, after)
+			if (!matches) return 0
 			val take = minOf(left, stack.count - landed)
 			if (take <= 0) return 0
 			val existing = slots[slot]
@@ -133,7 +136,7 @@ object PickupHandler : Loadable {
 					else -> 0
 				}
 			var left = grown
-			fun Pending.landHere() = land(slot, after, left, before.isEmpty && left == grown)
+			fun Pending.landHere(exact: Boolean = true) = land(slot, after, left, before.isEmpty && left == grown, exact)
 
 			pending.forEach { if (left > 0) left -= it.landHere() }
 			if (left > 0) partialSourcesOf(after).forEach { source ->
@@ -144,6 +147,7 @@ object PickupHandler : Loadable {
 				source.stack.decrement(taken)
 				left -= taken
 			}
+			pending.forEach { if (left > 0) left -= it.landHere(exact = false) }
 		}
 		inventory = now
 	}
