@@ -25,6 +25,7 @@ import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.pathing.core.Stance
+import com.lambda.pathing.goal.BlockGoal
 import com.lambda.pathing.find.AccessStances.liveSection
 import com.lambda.pathing.find.AccessStances.liveView
 import com.lambda.pathing.physics.Vanilla
@@ -254,7 +255,7 @@ object BlockFinder : Loadable {
 		private fun route(next: Choice) {
 			choice = next
 			verified = next.block.source == BlockSource.LOADED
-			request = PathingManager.route(AutomationConfig.DEFAULT, listOf(next.stance))
+			request = PathingManager.route(AutomationConfig.DEFAULT, listOf(next.stance), display = BlockGoal(next.block.pos))
 		}
 
 		fun SafeContext.tick(): Boolean {

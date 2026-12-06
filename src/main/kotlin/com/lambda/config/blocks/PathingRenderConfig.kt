@@ -46,6 +46,7 @@ interface PathingRenderConfig {
     val renderSplices: Boolean
     val renderTrail: Boolean
     val renderGoal: Boolean
+    val renderGoalEta: Boolean
     val renderEntities: Boolean
     val renderEvents: Boolean
 
@@ -67,7 +68,6 @@ interface PathingRenderConfig {
     /** The coarse search graph: every cell D* touched, shaded by cost to the goal. */
     val renderGraph: Boolean
     val renderFlow: Boolean
-    val renderContours: Boolean
     val fieldRadius: Double
     val renderGraphFrontier: Boolean
     val renderGraphEdges: Boolean
@@ -106,9 +106,10 @@ interface PathingRenderConfig {
     val trailColor: Color
     val useMarkerColor: Color
     val spliceColor: Color
-    val stopColor: Color
     val partialStopColor: Color
     val goalColor: Color
+    val flowDownstreamColor: Color
+    val flowUpstreamColor: Color
     val improvementAddedColor: Color
     val improvementRemovedColor: Color
     val improvementOldestRemovedColor: Color

@@ -38,6 +38,7 @@ internal class CoarsePlanningState(
 	private val memory: RememberedTerrain? = null,
 	private val alternatives: List<Stance> = emptyList(),
 	private val shared: SharedEdges? = null,
+	private val heading: Heading? = null,
 ) {
 	private val moves = libraryFor(moveOptions)
 
@@ -46,7 +47,7 @@ internal class CoarsePlanningState(
 	var goal: Stance = goal
 		private set
 
-	var planner = CoarsePlanner(view, moves, start, goal, alternatives, shared = sharing(goal))
+	var planner = CoarsePlanner(view, moves, start, goal, alternatives, shared = sharing(goal), heading = heading)
 		private set
 
 	val edges: SharedEdges? get() = planner.sharedEdges
@@ -54,12 +55,12 @@ internal class CoarsePlanningState(
 	fun retarget(goal: Stance, from: Stance, speed: SpeedClass) {
 		this.goal = goal
 		planner.leaveShared()
-		planner = CoarsePlanner(view, moves, from, goal, alternatives, reuse = planner, shared = sharing(goal)).apply { updateStart(from, speed) }
+		planner = CoarsePlanner(view, moves, from, goal, alternatives, reuse = planner, shared = sharing(goal), heading = heading).apply { updateStart(from, speed) }
 	}
 
 	fun rebuild(from: Stance, speed: SpeedClass) {
 		planner.leaveShared()
-		planner = CoarsePlanner(view, moves, from, goal, alternatives, shared = sharing(goal)).apply { updateStart(from, speed) }
+		planner = CoarsePlanner(view, moves, from, goal, alternatives, shared = sharing(goal), heading = heading).apply { updateStart(from, speed) }
 	}
 
 	fun repairFrom(start: Stance) {

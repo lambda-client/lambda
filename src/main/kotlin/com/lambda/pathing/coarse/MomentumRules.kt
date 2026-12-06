@@ -67,6 +67,8 @@ internal class MomentumRules(templates: List<MotionTemplate>) {
 
 	private val deferredBounds = DoubleArrayList()
 
+	fun progress(blocks: Double): Double = searchCaps.progress(blocks)
+
 	fun heuristic(from: Long, to: Long, grounded: Boolean): Double = (if (grounded) groundCaps else searchCaps).estimate(
 		PackedStance.unpackX(to) - PackedStance.unpackX(from),
 		PackedStance.unpackY(to) - PackedStance.unpackY(from),

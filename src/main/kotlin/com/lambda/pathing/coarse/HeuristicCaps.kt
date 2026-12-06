@@ -29,6 +29,8 @@ internal class HeuristicCaps private constructor(
 	private val descentTicksPerBlock: Double,
 	private val straightTicksPerBlock: Double,
 ) {
+	fun progress(blocks: Double): Double = blocks * straightTicksPerBlock
+
 	fun estimate(offsetX: Int, offsetY: Int, offsetZ: Int): Double {
 		val dx = abs(offsetX)
 		val dz = abs(offsetZ)

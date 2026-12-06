@@ -17,6 +17,7 @@
 
 package com.lambda.graphics.mc.renderer
 
+import com.lambda.graphics.mc.LambdaRenderPipelines
 import com.lambda.graphics.mc.RegionRenderer
 import com.lambda.graphics.outline.OutlineRenderer
 import com.lambda.graphics.outline.OutlineStyle
@@ -51,6 +52,18 @@ abstract class AbstractRenderer(val name: String, var depthTest: () -> Boolean) 
 			chunks.forEach { (renderer, transform) ->
 				pass.setUniform("DynamicTransforms", transform)
 				renderer.renderEdges(pass)
+			}
+		}
+
+		val styledChunks = chunks.filter { (renderer, _) -> renderer.hasStyledEdgeData() }
+		if (styledChunks.isNotEmpty()) {
+			RegionRenderer.createRenderPass("$name Styled Edges", depth)?.use { pass ->
+				pass.setPipeline(LambdaRenderPipelines.WORLD_STYLED_LINES)
+				RenderSystem.bindDefaultUniforms(pass)
+				styledChunks.forEach { (renderer, transform) ->
+					pass.setUniform("DynamicTransforms", transform)
+					renderer.renderStyledEdges(pass)
+				}
 			}
 		}
 

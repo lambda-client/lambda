@@ -33,6 +33,7 @@ import java.util.*
 class RegionRenderer {
 	private var faceVertexBuffer: GpuBuffer? = null
 	private var edgeVertexBuffer: GpuBuffer? = null
+	private var styledEdgeVertexBuffer: GpuBuffer? = null
 	private var textVertexBuffer: GpuBuffer? = null
 
 	private var screenFaceVertexBuffer: GpuBuffer? = null
@@ -46,6 +47,7 @@ class RegionRenderer {
 
 	private var faceIndexCount = 0
 	private var edgeIndexCount = 0
+	private var styledEdgeIndexCount = 0
 	private var textIndexCount = 0
 
 	private var screenFaceIndexCount = 0
@@ -90,6 +92,10 @@ class RegionRenderer {
 		val edgeRes = uploadBatch(result.edges, "Lambda World Edge Buffer", edgeVertexBuffer)
 		edgeVertexBuffer = edgeRes.buffer
 		edgeIndexCount = edgeRes.indexCount
+
+		val styledEdgeRes = uploadBatch(result.styledEdges, "Lambda World Styled Edge Buffer", styledEdgeVertexBuffer)
+		styledEdgeVertexBuffer = styledEdgeRes.buffer
+		styledEdgeIndexCount = styledEdgeRes.indexCount
 
 		val textRes = uploadBatch(result.text, "Lambda World Text Buffer", textVertexBuffer)
 		textVertexBuffer = textRes.buffer
@@ -136,7 +142,7 @@ class RegionRenderer {
 
 		customOutlineStyles = result.customOutlineStyles
 
-		hasWorldData = faceVertexBuffer != null || edgeVertexBuffer != null || textVertexBuffer != null || worldImageBatches.isNotEmpty() || modelBatches.isNotEmpty() || outlinedBatches.isNotEmpty()
+		hasWorldData = faceVertexBuffer != null || edgeVertexBuffer != null || styledEdgeVertexBuffer != null || textVertexBuffer != null || worldImageBatches.isNotEmpty() || modelBatches.isNotEmpty() || outlinedBatches.isNotEmpty()
 		hasScreenData = screenFaceVertexBuffer != null || screenEdgeVertexBuffer != null || screenTextVertexBuffer != null || screenImageBatches.isNotEmpty() || screenModelBatches.isNotEmpty()
 	}
 
@@ -232,6 +238,20 @@ class RegionRenderer {
 		renderPass.setIndexBuffer(indexBuffer, shapeIndexBuffer.indexType)
 		renderPass.drawIndexed(0, 0, edgeIndexCount, 1)
 	}
+
+	fun renderStyledEdges(renderPass: RenderPass) {
+		val vb = styledEdgeVertexBuffer ?: return
+		if (styledEdgeIndexCount == 0) return
+
+		renderPass.setVertexBuffer(0, vb)
+		val shapeIndexBuffer = RenderSystem.getSequentialBuffer(VertexFormat.DrawMode.QUADS)
+		val indexBuffer = shapeIndexBuffer.getIndexBuffer(styledEdgeIndexCount)
+
+		renderPass.setIndexBuffer(indexBuffer, shapeIndexBuffer.indexType)
+		renderPass.drawIndexed(0, 0, styledEdgeIndexCount, 1)
+	}
+
+	fun hasStyledEdgeData(): Boolean = styledEdgeVertexBuffer != null && styledEdgeIndexCount > 0
 
 	fun renderText(renderPass: RenderPass) {
 		val vb = textVertexBuffer ?: return
@@ -383,9 +403,11 @@ class RegionRenderer {
 	fun clearData() {
 		faceVertexBuffer?.close(); faceVertexBuffer = null
 		edgeVertexBuffer?.close(); edgeVertexBuffer = null
+		styledEdgeVertexBuffer?.close(); styledEdgeVertexBuffer = null
 		textVertexBuffer?.close(); textVertexBuffer = null
 		faceIndexCount = 0
 		edgeIndexCount = 0
+		styledEdgeIndexCount = 0
 		textIndexCount = 0
 		hasWorldData = false
 

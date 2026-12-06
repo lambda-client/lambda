@@ -72,7 +72,7 @@ class TubeRenderer(
 	}
 
 	private fun render() {
-		if (!renderer.hasData()) return
+		if (!renderer.hasStyledEdgeData()) return
 		val framebuffer = mc.framebuffer ?: return
 		val layer = target(framebuffer.textureWidth, framebuffer.textureHeight)
 		val depthView = if (depthTest()) framebuffer.depthAttachmentView else RendererUtils.getXrayDepthView()
@@ -90,7 +90,7 @@ class TubeRenderer(
 					RenderSystem.bindDefaultUniforms(pass)
 					pass.setUniform("DynamicTransforms", transform)
 					GL14.glBlendEquation(GL14.GL_MAX)
-					renderer.renderEdges(pass)
+					renderer.renderStyledEdges(pass)
 				}
 		} finally {
 			GL14.glBlendEquation(GL14.GL_FUNC_ADD)

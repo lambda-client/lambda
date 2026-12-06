@@ -61,9 +61,9 @@ internal object AccessStances {
 			.firstOrNull { it.y in view.simulableStanceY && Footing.standsAt(view, it) }
 			?: choose(view, target, player)
 
-	fun SafeContext.liveView(target: BlockPos): CoarseVoxelView {
+	fun SafeContext.liveView(target: BlockPos, reach: Int = READ_REACH, below: Int = READ_BELOW, above: Int = READ_ABOVE): CoarseVoxelView {
 		val table = BlockPhysicsTable.of(AutomationConfig.DEFAULT.pathingConfig.hazards)
-		return view(target, world.bottomY, world.bottomY + world.height - 1) { liveSection(table, it) }
+		return view(target, world.bottomY, world.bottomY + world.height - 1, reach, below, above) { liveSection(table, it) }
 	}
 
 	fun SafeContext.liveSection(table: BlockPhysicsTable, sectionKey: Long): ImmutableSnapshotSection? {
@@ -76,11 +76,19 @@ internal object AccessStances {
 		return SectionDerivation.derive(chunk.getSection(index).blockStateContainer, table, baseX, baseY, baseZ, world)
 	}
 
-	fun view(target: BlockPos, minY: Int, maxY: Int, section: (Long) -> ImmutableSnapshotSection?): CoarseVoxelView {
+	fun view(
+		target: BlockPos,
+		minY: Int,
+		maxY: Int,
+		reach: Int = READ_REACH,
+		below: Int = READ_BELOW,
+		above: Int = READ_ABOVE,
+		section: (Long) -> ImmutableSnapshotSection?,
+	): CoarseVoxelView {
 		val sections = HashMap<Long, ImmutableSnapshotSection>()
-		for (sectionX in ((target.x - READ_REACH) shr 4)..((target.x + READ_REACH) shr 4)) {
-			for (sectionZ in ((target.z - READ_REACH) shr 4)..((target.z + READ_REACH) shr 4)) {
-				for (sectionY in (maxOf(target.y - READ_BELOW, minY) shr 4)..(minOf(target.y + READ_ABOVE, maxY) shr 4)) {
+		for (sectionX in ((target.x - reach) shr 4)..((target.x + reach) shr 4)) {
+			for (sectionZ in ((target.z - reach) shr 4)..((target.z + reach) shr 4)) {
+				for (sectionY in (maxOf(target.y - below, minY) shr 4)..(minOf(target.y + above, maxY) shr 4)) {
 					val key = ChunkSectionPos.asLong(sectionX, sectionY, sectionZ)
 					section(key)?.let { sections[key] = it }
 				}

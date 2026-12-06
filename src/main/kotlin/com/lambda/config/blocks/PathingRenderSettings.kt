@@ -100,6 +100,9 @@ class PathingRenderSettings(override val c: Config) : PathingRenderConfig, Confi
     override val renderGoal by c.boolSetting("Goal", true, "A ring at the leg's goal and a beacon at the final one.") { enabled }
 
     @Group(LAYERS_GROUP)
+    override val renderGoalEta by c.boolSetting("Goal ETA", true, "Time and distance left, shown above the goal.") { enabled && renderGoal }
+
+    @Group(LAYERS_GROUP)
     private val renderEntitiesChoice by c.boolSetting("Entities", true, "A ring under every mob and player the planner simulates pushes from.") { enabled && custom }
 
     override val renderEntities: Boolean get() = layer(false, true, true, renderEntitiesChoice)
@@ -172,13 +175,6 @@ class PathingRenderSettings(override val c: Config) : PathingRenderConfig, Confi
 
     override val renderFlow: Boolean get() = layer(false, true, true, renderFlowChoice)
 
-    @Group(LAYERS_GROUP)
-    private val renderContoursChoice by c.boolSetting(
-        "Field Contours", true,
-        "Lines of equal travel time to the goal on the ground, one per second, over a faint tint.",
-    ) { enabled && custom }
-
-    override val renderContours: Boolean get() = layer(false, true, true, renderContoursChoice)
 
     @Group(LAYERS_GROUP)
     override val renderGraph by c.boolSetting(
@@ -223,7 +219,7 @@ class PathingRenderSettings(override val c: Config) : PathingRenderConfig, Confi
     override val junctionSize by c.doubleSetting("Junction Size", 0.18, 0.02..0.6, 0.01) { enabled && renderPlanGraph }
 
     @Group(BUDGET_GROUP)
-    override val fieldRadius by c.doubleSetting("Field Radius", 32.0, 8.0..96.0, 1.0, unit = " blocks") { enabled && (renderFlow || renderContours) }
+    override val fieldRadius by c.doubleSetting("Field Radius", 64.0, 8.0..256.0, 1.0, unit = " blocks") { enabled && renderFlow }
 
     @Group(BUDGET_GROUP)
     override val graphRadius by c.doubleSetting("Graph View Radius", 96.0, 8.0..256.0, 1.0, unit = " blocks") { enabled && renderGraph }
@@ -286,9 +282,6 @@ class PathingRenderSettings(override val c: Config) : PathingRenderConfig, Confi
     override val spliceColor by c.colorSetting("Splice Mark", Color(125, 211, 252, 220)) { enabled && renderSplices }
 
     @Group(TAPE_GROUP)
-    override val stopColor by c.colorSetting("Certified Stop", Color(52, 211, 153, 255)) { enabled && renderTrajectory }
-
-    @Group(TAPE_GROUP)
     override val partialStopColor by c.colorSetting("Partial Tape End", Color(251, 191, 36, 255)) { enabled && renderTrajectory }
 
     @Group(TAPE_GROUP)
@@ -305,10 +298,16 @@ class PathingRenderSettings(override val c: Config) : PathingRenderConfig, Confi
     override val candidateColor by c.colorSetting("Other Candidates", Color(167, 139, 250, 120)) { enabled && renderCandidates }
 
     @Group(GRAPH_GROUP)
-    override val graphNearColor by c.colorSetting("Near Goal", Color(52, 211, 153, 170)) { enabled && (renderGraph || renderFlow || renderContours) }
+    override val graphNearColor by c.colorSetting("Near Goal", Color(52, 211, 153, 170)) { enabled && renderGraph }
 
     @Group(GRAPH_GROUP)
-    override val graphFarColor by c.colorSetting("Far From Goal", Color(67, 56, 202, 160)) { enabled && (renderGraph || renderFlow || renderContours) }
+    override val graphFarColor by c.colorSetting("Far From Goal", Color(67, 56, 202, 160)) { enabled && renderGraph }
+
+    @Group(GRAPH_GROUP)
+    override val flowDownstreamColor by c.colorSetting("Flow Near Goal", Color(244, 114, 182, 210)) { enabled && renderFlow }
+
+    @Group(GRAPH_GROUP)
+    override val flowUpstreamColor by c.colorSetting("Flow Far From Goal", Color(91, 33, 182, 150)) { enabled && renderFlow }
 
     @Group(GRAPH_GROUP)
     override val graphUnreachableColor by c.colorSetting("Unreachable", Color(60, 60, 70, 120)) { enabled && renderGraph }

@@ -47,6 +47,7 @@ class CoarsePlanner(
 	alternatives: Collection<Stance> = emptyList(),
 	reuse: CoarsePlanner? = null,
 	private val shared: SharedEdges? = null,
+	private val heading: Heading? = null,
 ) {
 	private val goalNode: Long = PackedStance.pack(goalStance, SpeedClass.STOPPED)
 
@@ -62,10 +63,10 @@ class CoarsePlanner(
 
 	private val momentum = MomentumRules(moves.templates)
 
-	private val anchors: FrontierIndex = shared?.let { FrontierIndex(view, moves, goalStance, it.frontier(view, moves)) }
-		?: FrontierIndex(view, moves, goalStance, reuse?.takeIf { it.shared == null && it.view === view }?.anchors?.cells, maintains = true)
+	private val anchors: FrontierIndex = shared?.let { FrontierIndex(view, moves, goalStance, it.frontier(view, moves), heading = heading) }
+		?: FrontierIndex(view, moves, goalStance, reuse?.takeIf { it.shared == null && it.view === view }?.anchors?.cells, maintains = true, heading = heading)
 
-	private var goalKnown = FrontierAnchors.goalResolved(view, goalStance)
+	private var goalKnown = heading == null && FrontierAnchors.goalResolved(view, goalStance)
 
 	private fun anchorSuccessors(node: Long, sink: EdgeList) {
 		val cost = anchors.cost(node)
@@ -141,7 +142,7 @@ class CoarsePlanner(
 		graph = graph,
 		start = start,
 		goal = goalNode,
-		heuristic = { a, b -> momentum.heuristic(a, b, grounded && b != goalNode) },
+		heuristic = { a, b -> headingBound(a, b) ?: momentum.heuristic(a, b, grounded && b != goalNode) },
 		describe = PackedStance::describe,
 	)
 
@@ -410,10 +411,21 @@ class CoarsePlanner(
 		return null
 	}
 
+	private fun headingBound(a: Long, b: Long): Double? {
+		val heading = heading ?: return null
+		val other = when (goalNode) {
+			b -> a
+			a -> b
+			else -> return null
+		}
+		return momentum.progress(heading.remaining(PackedStance.unpackX(other), PackedStance.unpackZ(other)))
+	}
+
 	fun valueField(): CoarseValueField = CoarseValueField(
 		view = view,
 		moves = moves,
 		goal = goalStance,
+		heading = heading,
 		labelAt = ::nodeLabel,
 		edgeProvider = edgeCache::edgesFrom,
 		labelRevision = search::revision,
@@ -462,7 +474,7 @@ class CoarsePlanner(
 	}
 
 	internal fun worldChanged(changed: List<CellBox>) {
-		goalKnown = FrontierAnchors.goalResolved(view, goalStance)
+		goalKnown = heading == null && FrontierAnchors.goalResolved(view, goalStance)
 		anchors.refresh(changed)
 		restart()
 	}

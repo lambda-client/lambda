@@ -33,7 +33,9 @@ import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.interaction.manager.Manager
 import com.lambda.interaction.manager.managers.interacting.InteractManager
 import com.lambda.interaction.manager.managers.rotating.RotationManager
+import com.lambda.pathing.coarse.Heading
 import com.lambda.pathing.core.Stance
+import com.lambda.pathing.goal.Goal
 import com.lambda.pathing.debug.PlanningDiagnostics
 import com.lambda.pathing.debug.ServerCorrections
 import com.lambda.pathing.planning.PathingWorlds
@@ -98,13 +100,17 @@ object PathingManager : Manager<PathingRequest>(0) {
 		else -> session?.takeIf { it.request === request }?.state
 	}
 
-	fun route(automated: Automated, waypoints: List<Stance>): PathingRequest? {
+	val displayGoal: Goal? get() = session?.request?.display
+
+	val requestedGoal: Stance? get() = session?.takeIf { it.active }?.request?.goal
+
+	fun route(automated: Automated, waypoints: List<Stance>, display: Goal? = null, heading: Heading? = null): PathingRequest? {
 		val rehearsed = session?.takeIf { it.active && it.rehearsal?.waypoints == waypoints }
 		if (rehearsed != null) {
 			rehearsed.performPending = true
 			return rehearsed.request
 		}
-		return waypointRoute.start(automated, waypoints)
+		return waypointRoute.start(automated, waypoints, display = display, heading = heading)
 	}
 
 	fun rehearse(automated: Automated, waypoints: List<Stance>): PathingRequest? =

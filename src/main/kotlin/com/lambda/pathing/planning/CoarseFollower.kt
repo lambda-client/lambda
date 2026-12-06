@@ -70,7 +70,9 @@ internal class CoarseFollower(
 
 	private val walked = HashMap<Int, MutableList<CoarseService.Frame>>()
 
-	val field = SwitchableValueField(edges.field(first.goal, first.labels, first.sequence))
+	private fun headingFor(goal: Stance) = coarse.finalHeading?.takeIf { goal == coarse.goal(coarse.legCount - 1) }
+
+	val field = SwitchableValueField(edges.field(first.goal, first.labels, first.sequence, headingFor(first.goal)))
 
 	init {
 		walked[leg] = arrayListOf(first)
@@ -192,7 +194,7 @@ internal class CoarseFollower(
 		return (from until coarse.legCount).map { leg ->
 			val frames = walked[leg]?.takeIf { it.isNotEmpty() } ?: listOf(coarse.frame(leg) ?: return null)
 			val entry = frames.first()
-			PlanLeg(entry.route, edges.field(entry.goal, FieldLabels.union(frames.map { it.labels }), frames.last().sequence))
+			PlanLeg(entry.route, edges.field(entry.goal, FieldLabels.union(frames.map { it.labels }), frames.last().sequence, headingFor(entry.goal)))
 		}
 	}
 
@@ -240,7 +242,7 @@ internal class CoarseFollower(
 			if (frames.size >= MAX_WALKED_FRAMES) frames.removeAt(1)
 			frames += next
 		}
-		field.current = edges.field(next.goal, next.labels, next.sequence)
+		field.current = edges.field(next.goal, next.labels, next.sequence, headingFor(next.goal))
 		adopted++
 		onRoute(next.route)
 	}

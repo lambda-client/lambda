@@ -21,6 +21,7 @@ import com.lambda.Lambda
 import com.lambda.pathing.coarse.CoarsePlanner
 import com.lambda.pathing.coarse.CoarsePlanningState
 import com.lambda.pathing.coarse.CoarseRoutePlan
+import com.lambda.pathing.coarse.Heading
 import com.lambda.pathing.coarse.SharedEdges
 import com.lambda.pathing.coarse.SimpleMoveLibrary
 import com.lambda.pathing.coarse.SpeedClass
@@ -46,6 +47,7 @@ internal class CoarseService(
 	starts: List<Stance>,
 	val expansionBudget: Int,
 	private val expandsField: Boolean = true,
+	val finalHeading: Heading? = null,
 ) : AutoCloseable {
 	constructor(
 		world: PathingWorld?,

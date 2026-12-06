@@ -37,7 +37,7 @@ object PathingWaypoints {
         }
     }
 
-    private fun coordinate(token: String, origin: Int): Int? = when {
+    fun coordinate(token: String, origin: Int): Int? = when {
         token == "~" -> origin
         token.startsWith("~") -> token.drop(1).toIntOrNull()?.let { origin + it }
         else -> token.toIntOrNull()

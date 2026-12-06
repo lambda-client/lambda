@@ -17,7 +17,9 @@
 
 package com.lambda.pathing.render
 
+import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.sin
 import java.util.Collections
 import java.util.IdentityHashMap
 import kotlin.math.floor
@@ -46,6 +48,9 @@ import com.lambda.pathing.api.PathingService
 import com.lambda.pathing.coarse.CoarseRoutePlan
 import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.core.Stance
+import com.lambda.pathing.movement.CoarseMoveRates
+import com.lambda.pathing.goal.GoalScene
+import com.lambda.pathing.goal.StanceGoal
 import com.lambda.pathing.search.SearchNodeRole
 import com.lambda.pathing.search.plan.PublishedPath
 import com.lambda.pathing.search.plan.TrajectoryPlan
@@ -75,8 +80,10 @@ object PathingRenderer : Loadable {
 			glowColors = emptyList()
 			glowWidths = emptyList()
 			strokes.clear()
+			bloomStrokes.clear()
+			tapeEndTime = null
 
-			if (config.renderFlow || config.renderContours) renderField()
+			if (config.renderFlow) renderField()
 			if (config.renderGraph) renderSearchGraph()
 			if (config.renderSearchTree) renderSearchTree()
 			if (config.renderPlanning || config.renderCandidates) renderLivePlanning()
@@ -96,13 +103,15 @@ object PathingRenderer : Loadable {
 			if (!config.enabled) return@tubeRenderer
 			for (stroke in strokes) {
 				styledPolyline(
-					stroke.points, { stroke.colors[it] }, stroke.width, style = stroke.style,
+					stroke.points, { stroke.colors[it] }, stroke.width, style = stroke.style ?: LineStyle(),
 					widthAt = stroke.widths?.let { widths -> { widths[it] } }, time = stroke.times?.let { times -> { times[it] } },
 				)
 			}
 		}
 		bloomRenderer("Pathing Bloom", depthTest = { config.depthTest }, radius = { config.bloomRadius * MinecraftClient.getInstance().window.framebufferHeight / BLOOM_REFERENCE_HEIGHT }) {
-			if (!config.enabled || !config.renderTrajectory || !config.glow || !config.bloom) return@bloomRenderer
+			if (!config.enabled || !config.glow || !config.bloom) return@bloomRenderer
+			for (stroke in bloomStrokes) styledPolyline(stroke.points, { stroke.colors[it] }, stroke.width, style = stroke.style)
+			if (!config.renderTrajectory) return@bloomRenderer
 			val points = glowCurve
 			val colors = glowColors
 			val widths = glowWidths
@@ -113,7 +122,7 @@ object PathingRenderer : Loadable {
 			if (!config.enabled || !config.depthTest || !config.renderOccluded) return@immediateRenderer
 			val path = PathingService.telemetry.published ?: return@immediateRenderer
 			if (config.renderTrajectory) renderOccludedTrajectory(path, PathingService.status)
-			if (config.renderGoal) ring(path.finalGoal.center(GOAL_Y), 0.5, config.goalColor.scaleAlpha(OCCLUDED_ALPHA), px(RING_WIDTH))
+			if (config.renderGoal) ring(path.finalGoal.center(GOAL_Y), GOAL_RADIUS, config.goalColor.scaleAlpha(OCCLUDED_ALPHA), px(RING_WIDTH))
 		}
 	}
 
@@ -129,6 +138,8 @@ object PathingRenderer : Loadable {
 	)
 
 	private val strokes = ArrayList<Stroke>()
+
+	private val bloomStrokes = ArrayList<Stroke>()
 
 	private fun stroke(
 		points: List<Vec3d>,
@@ -486,9 +497,14 @@ object PathingRenderer : Loadable {
 			)
 		}
 		val slow = config.segmentSlowColor
+		val goalCenter = path.finalGoal.center(TAPE_Y)
 		fun colorAt(position: Int): Color {
 			val frame = curveFrames[position]
 			var color = config.trajectoryColor
+			if (config.renderGoal && !path.partial) {
+				val toGoal = 1.0 - smoothstep(0.0, GOAL_BLEND_BLOCKS, curve[position].distanceTo(goalCenter))
+				color = color.mix(config.goalColor, toGoal)
+			}
 			if (config.paceTint) {
 				val pace = (frames[frame.toInt().coerceIn(0, frames.lastIndex)].state.velocity.horizontalLength() / FULL_PACE).coerceIn(0.0, 1.0)
 				val lost = (1.0 - pace) * (1.0 - pace) * PACE_TINT
@@ -510,9 +526,9 @@ object PathingRenderer : Loadable {
 			pulsePeriod = if (config.pulses) (PULSE_SPACING_SECONDS / PULSE_RATE).toFloat() else 0f,
 		)
 		val worldTicks = (MinecraftClient.getInstance().world?.time ?: 0L) % TICKS_PER_DAY
-		stroke(curve, ::colorAt, config.tapeWidth.toFloat(), style = style, widthAt = ::widthAt) { position ->
-			(worldTicks - cursor + curveFrames[position] + 1) / Vanilla.TICKS_PER_SECOND.toDouble() / PULSE_RATE
-		}
+		fun pulseTime(position: Int): Double = (worldTicks - cursor + curveFrames[position] + 1) / Vanilla.TICKS_PER_SECOND.toDouble() / PULSE_RATE
+		stroke(curve, ::colorAt, config.tapeWidth.toFloat(), style = style, widthAt = ::widthAt, time = ::pulseTime)
+		if (config.pulses && !path.partial && curve.isNotEmpty() && curve.last().distanceTo(goalCenter) < GOAL_BLEND_BLOCKS) tapeEndTime = pulseTime(curve.lastIndex)
 		glowCurve = curve
 		glowColors = curve.indices.map(::colorAt)
 		glowWidths = curve.indices.map { widthAt(it) * BLOOM_WIDTHS.toFloat() }
@@ -543,9 +559,6 @@ object PathingRenderer : Loadable {
 				}
 			}
 		}
-
-		val end = at(frames.lastIndex)
-		if (!path.partial) ring(end, 0.38, config.stopColor, px(RING_WIDTH))
 	}
 
 	private var outlinedPlan: TrajectoryPlan? = null
@@ -654,15 +667,117 @@ object PathingRenderer : Loadable {
 		}
 	}
 
+	private var goalShown: Vec3d? = null
+	private var goalKey: Any? = null
+	private var goalBornNanos = 0L
+	private var tapeEndTime: Double? = null
+	private var arrival: Vec3d? = null
+	private var arrivalNanos = 0L
+	private val animationOrigin = System.nanoTime()
+
 	private fun RenderBuilder.renderGoal(path: PublishedPath?) {
-		val goal = path?.finalGoal ?: return
-		val at = goal.center(GOAL_Y)
-		ring(at, 0.5, config.goalColor, px(RING_WIDTH + 4))
-		ring(at, 0.34, config.goalColor.setAlpha(0.45), px(RING_WIDTH * 2 / 3))
-		lineGradient(at, config.goalColor, at.add(0.0, BEACON_HEIGHT, 0.0), config.goalColor.setAlpha(0.0), px(RING_WIDTH))
-		if (path.route.goal != goal && config.renderPlanGraph) {
+		val now = System.nanoTime()
+		if (status is State.Complete) {
+			goalShown?.let { arrival = it; arrivalNanos = now }
+			goalShown = null
+		}
+		if (status is State.Complete || status is State.Idle || status is State.Failed) goalKey = null
+		renderArrival(now)
+		if (status is State.Complete) return
+		val target = path?.finalGoal ?: PathingService.requestedGoal ?: return
+		val goal = PathingService.displayGoal ?: StanceGoal(target)
+		val key: Any = (goal as? StanceGoal)?.stance ?: goal
+		if (key != goalKey) {
+			goalKey = key
+			goalBornNanos = now
+		}
+		val grow = easeOut(((now - goalBornNanos) / 1e9 / GOAL_GROW_SECONDS).coerceIn(0.0, 1.0))
+		val at = GoalScene.center(target)
+		goalShown = at
+		val seconds = (now - animationOrigin) / 1e9
+		val arrivedPulse = pulseAge()
+		val flash = arrivedPulse?.let { (1.0 - it) * (1.0 - it) * (1.0 - it) } ?: 0.0
+		val ripples = arrivedPulse?.let { listOf(it) } ?: (0 until GOAL_RIPPLES).map { (seconds / GOAL_RIPPLE_SECONDS + it.toDouble() / GOAL_RIPPLES) % 1.0 }
+		val scene = GoalScene(
+			this, at, mc.player?.getLerpedPos(mc.tickDelta.toFloat()), config, grow, flash, seconds, ripples, path?.let(::eta),
+			tube = { points, colors, width, style, widthAt, time -> stroke(points, colors, width, style, widthAt, time) },
+			bloom = { points, colors, width -> bloomStrokes += Stroke(points, colors, width, LineStyle(), null, null) },
+		)
+		with(goal) { scene.draw() }
+		if (path != null && path.route.goal != path.finalGoal && config.renderPlanGraph) {
 			ring(path.route.goal.center(GOAL_Y), 0.3, config.partialStopColor.setAlpha(0.8), px(RING_WIDTH * 2 / 3), SKELETON_DASHES)
 		}
+	}
+
+	private fun eta(path: PublishedPath): String {
+		val tapeTicks = when (val state = status) {
+			is State.Executing -> (state.frames - state.frame - mc.tickDelta).coerceAtLeast(0.0)
+			else -> path.plan.tape.frameCount.toDouble()
+		}
+		return if (!path.partial) formatEta(tapeTicks / Vanilla.TICKS_PER_SECOND)
+		else "~" + formatEta((tapeTicks + coarseTicksAfterTape(path)) / Vanilla.TICKS_PER_SECOND)
+	}
+
+	private fun coarseTicksAfterTape(path: PublishedPath): Double {
+		val route = path.route
+		val end = path.plan.frames.lastOrNull()?.state?.position ?: path.plan.initialState.position
+		val nearest = route.nodes.indices.minByOrNull { index ->
+			val node = route.nodes[index]
+			end.squaredDistanceTo(node.x + 0.5, node.y.toDouble(), node.z + 0.5)
+		} ?: return 0.0
+		val known = route.edges.drop(nearest).sumOf { it.lowerBoundTicks }
+		val goal = path.finalGoal
+		val beyond = if (route.goal == goal) 0.0 else hypot((goal.x - route.goal.x).toDouble(), (goal.z - route.goal.z).toDouble()) / SPRINT_JUMP_BLOCKS_PER_TICK
+		return known + beyond
+	}
+
+	private fun formatEta(seconds: Double): String =
+		if (seconds < 10.0) "%.1f s".format(seconds)
+		else if (seconds < 60.0) "%.0f s".format(seconds)
+		else if (seconds < 3_600.0) "%d:%02d".format(seconds.toInt() / 60, seconds.toInt() % 60)
+		else "%d:%02d:%02d".format(seconds.toInt() / 3_600, seconds.toInt() / 60 % 60, seconds.toInt() % 60)
+
+	private fun RenderBuilder.renderArrival(now: Long) {
+		val at = arrival ?: return
+		val age = (now - arrivalNanos) / 1e9 / GOAL_ARRIVAL_SECONDS
+		if (age >= 1.0) {
+			arrival = null
+			return
+		}
+		val eased = 1.0 - (1.0 - age) * (1.0 - age) * (1.0 - age)
+		val width = (config.tapeWidth * GOAL_RING_WIDTHS).toFloat()
+		tubeRing(at, GOAL_RADIUS + GOAL_ARRIVAL_REACH * eased, config.goalColor.scaleAlpha((1.0 - age) * (1.0 - age)), width, LineStyle(glow = if (config.glow) GOAL_GLOW_WIDTHS else 0f))
+	}
+
+	private fun tubeRing(center: Vec3d, radius: Double, color: Color, width: Float, style: LineStyle) {
+		val points = (0..GOAL_SEGMENTS).map { i ->
+			val angle = 2.0 * Math.PI * i / GOAL_SEGMENTS
+			Vec3d(center.x + cos(angle) * radius, center.y, center.z + sin(angle) * radius)
+		}
+		stroke(points, { color }, width, style)
+	}
+
+	private fun pulseAge(): Double? {
+		val end = tapeEndTime ?: return null
+		val world = mc.world ?: return null
+		val game = ((world.time % TICKS_PER_DAY) + mc.tickDelta) / Vanilla.TICKS_PER_SECOND
+		val period = PULSE_SPACING_SECONDS / PULSE_RATE
+		return 1.0 - ((end - game) / period).mod(1.0)
+	}
+
+	private fun easeOut(t: Double): Double = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t)
+
+	private fun Color.mix(other: Color, amount: Double): Color {
+		val t = amount.coerceIn(0.0, 1.0)
+		return Color(
+			(red + (other.red - red) * t).toInt(), (green + (other.green - green) * t).toInt(),
+			(blue + (other.blue - blue) * t).toInt(), alpha,
+		)
+	}
+
+	private fun smoothstep(edge0: Double, edge1: Double, x: Double): Double {
+		val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0.0, 1.0)
+		return t * t * (3.0 - 2.0 * t)
 	}
 
 	private fun RenderBuilder.renderLivePlanning() {
@@ -815,28 +930,18 @@ object PathingRenderer : Loadable {
 
 	private class River(val points: List<Vec3d>, val colors: List<Color>, val widths: List<Double>, val times: List<Double>)
 
-	private class Contour(val from: Vec3d, val to: Vec3d, val color: Color, val major: Boolean)
 
-	private class Tint(val at: Vec3d, val color: Color)
 
 	private var fieldSample: GraphSample? = null
 	private var rivers: List<River> = emptyList()
-	private var contours: List<Contour> = emptyList()
-	private var tints: List<Tint> = emptyList()
 
 	private fun RenderBuilder.renderField() {
 		val sample = PathingService.diagnostics?.graph ?: return
 		if (sample !== fieldSample) {
 			fieldSample = sample
 			rivers = riversOf(sample)
-			contours = contoursOf(sample)
-			tints = sample.nodes.filter { it.cost.isFinite() }.map { Tint(it.pos.add(0.0, GRAPH_Y, 0.0), fieldShade(sample, it.cost)) }
 		}
-		if (config.renderContours) {
-			tints.forEach { tile(it.at, 1.0, it.color, FIELD_TINT_ALPHA) }
-			contours.forEach { line(it.from, it.to, it.color, px(if (it.major) CONTOUR_MAJOR_WIDTH else CONTOUR_WIDTH)) }
-		}
-		if (config.renderFlow) {
+		run {
 			val style = LineStyle(pulsePeriod = if (config.pulses) RIVER_PULSE_SECONDS else 0f)
 			rivers.forEach { river ->
 				stroke(
@@ -847,9 +952,9 @@ object PathingRenderer : Loadable {
 		}
 	}
 
-	private fun fieldShade(sample: GraphSample, cost: Double): Color {
+	private fun flowShade(sample: GraphSample, cost: Double): Color {
 		val span = sample.dearest - sample.cheapest
-		return if (span <= 0.0) config.graphNearColor else lerp(((cost - sample.cheapest) / span).coerceIn(0.0, 1.0), config.graphNearColor, config.graphFarColor)
+		return if (span <= 0.0) config.flowDownstreamColor else lerp(((cost - sample.cheapest) / span).coerceIn(0.0, 1.0), config.flowDownstreamColor, config.flowUpstreamColor)
 	}
 
 	private fun columnsOf(sample: GraphSample): HashMap<Long, MutableList<GraphNode>> {
@@ -863,7 +968,9 @@ object PathingRenderer : Loadable {
 	private fun columnKey(x: Int, z: Int) = (x.toLong() shl 32) or (z.toLong() and 0xFFFFFFFFL)
 
 	private fun HashMap<Long, MutableList<GraphNode>>.beside(x: Int, z: Int, y: Double): GraphNode? =
-		this[columnKey(x, z)]?.minByOrNull { abs(it.pos.y - y) }?.takeIf { abs(it.pos.y - y) <= CONTOUR_STEP_HEIGHT }
+		this[columnKey(x, z)]?.minByOrNull { abs(it.pos.y - y) }?.takeIf { abs(it.pos.y - y) <= RIVER_STEP_HEIGHT }
+
+	private val riverStepTicks = maxOf(RIVER_STEP_TICKS, RIVER_SWIM_MARGIN / CoarseMoveRates.SWIM_BLOCKS_PER_TICK)
 
 	private fun riversOf(sample: GraphSample): List<River> {
 		val columns = columnsOf(sample)
@@ -885,7 +992,7 @@ object PathingRenderer : Loadable {
 				if (dx == 0 && dz == 0) continue
 				val neighbour = columns.beside(x + dx, z + dz, node.pos.y) ?: continue
 				val slope = (node.cost - neighbour.cost) / hypot(dx.toDouble(), dz.toDouble())
-				if (slope > steepest && slope <= RIVER_STEP_TICKS) {
+				if (slope > steepest && slope <= riverStepTicks) {
 					steepest = slope
 					best = neighbour
 				}
@@ -974,52 +1081,11 @@ object PathingRenderer : Loadable {
 			val cost = costs[index] + (costs[next] - costs[index]) * t
 			val strong = strength(flows[index] + (flows[next] - flows[index]) * t)
 			val rise = (stamp / RIVER_FADE_IN_NODES).coerceIn(0.0, 1.0)
-			colors += fieldShade(sample, cost).setAlpha((RIVER_FAINT_ALPHA + (1.0 - RIVER_FAINT_ALPHA) * strong) * rise)
+			colors += flowShade(sample, cost).setAlpha((RIVER_FAINT_ALPHA + (1.0 - RIVER_FAINT_ALPHA) * strong) * rise)
 			widths += RIVER_FAINT_WIDTHS + (RIVER_WIDTHS - RIVER_FAINT_WIDTHS) * strong
 			times += -cost / Vanilla.TICKS_PER_SECOND
 		}
 		return River(points, colors, widths, times)
-	}
-
-	private fun contoursOf(sample: GraphSample): List<Contour> {
-		val span = sample.dearest - sample.cheapest
-		if (span <= 0.0) return emptyList()
-		val step = if (span / CONTOUR_TICKS > CONTOUR_LEVELS) CONTOUR_TICKS * CONTOUR_COARSER else CONTOUR_TICKS
-		val columns = columnsOf(sample)
-
-		val lines = ArrayList<Contour>()
-		val crossings = ArrayList<Vec3d>(4)
-		sample.nodes.forEach { node ->
-			if (!node.cost.isFinite()) return@forEach
-			val x = floor(node.pos.x).toInt()
-			val z = floor(node.pos.z).toInt()
-			val corners = arrayOf(
-				node, columns.beside(x + 1, z, node.pos.y) ?: return@forEach,
-				columns.beside(x + 1, z + 1, node.pos.y) ?: return@forEach, columns.beside(x, z + 1, node.pos.y) ?: return@forEach,
-			)
-			val low = corners.minOf { it.cost }
-			val high = corners.maxOf { it.cost }
-			if (high - low > step * CONTOUR_BREAK_STEPS) return@forEach
-			var level = ceil(low / step) * step
-			while (level < high) {
-				crossings.clear()
-				for (corner in 0 until 4) {
-					val a = corners[corner]
-					val b = corners[(corner + 1) % 4]
-					if ((a.cost < level) == (b.cost < level)) continue
-					crossings += a.pos.lerp(b.pos, (level - a.cost) / (b.cost - a.cost)).add(0.0, GRAPH_EDGE_Y, 0.0)
-				}
-				val major = Math.floorMod(Math.round(level / step), CONTOUR_MAJOR_EVERY.toLong()) == 0L
-				val color = lerp(CONTOUR_LIGHTEN, fieldShade(sample, level), Color.WHITE).setAlpha(if (major) CONTOUR_MAJOR_ALPHA else CONTOUR_ALPHA)
-				var index = 0
-				while (index + 1 < crossings.size) {
-					lines += Contour(crossings[index], crossings[index + 1], color, major)
-					index += 2
-				}
-				level += step
-			}
-		}
-		return lines
 	}
 
 	private fun RenderBuilder.renderSearchGraph() {
@@ -1196,11 +1262,9 @@ object PathingRenderer : Loadable {
 	private const val SPLICE_MARK = 0.12
 	private const val USE_MARK = 0.16
 	private const val USE_FILL_ALPHA = 0.18
-	private const val BEACON_HEIGHT = 6.0
 	private const val ANCHOR_BEACON_HEIGHT = 1.5
 
 	private const val GRAPH_Y = 0.02
-	private const val FIELD_TINT_ALPHA = 0.14
 	private const val FIELD_DETAIL_BLOCKS = 10.0
 	private const val FIELD_DETAIL_FALLOFF_BLOCKS = 8.0
 	private const val RIVER_PULSE_SECONDS = 3f
@@ -1213,17 +1277,8 @@ object PathingRenderer : Loadable {
 	private const val RIVER_FAINT_ALPHA = 0.4
 	private const val RIVER_FAINT_WIDTHS = 0.35
 	private const val RIVER_WIDTHS = 1.3
-	private const val CONTOUR_TICKS = 20.0
-	private const val CONTOUR_COARSER = 5.0
-	private const val CONTOUR_LEVELS = 80.0
-	private const val CONTOUR_BREAK_STEPS = 3.0
-	private const val CONTOUR_STEP_HEIGHT = 1.01
-	private const val CONTOUR_MAJOR_EVERY = 5
-	private const val CONTOUR_ALPHA = 0.7
-	private const val CONTOUR_LIGHTEN = 0.35
-	private const val CONTOUR_MAJOR_ALPHA = 1.0
-	private const val CONTOUR_WIDTH = 22
-	private const val CONTOUR_MAJOR_WIDTH = 40
+	private const val RIVER_STEP_HEIGHT = 1.01
+	private const val RIVER_SWIM_MARGIN = 1.2
 	private const val GRAPH_EDGE_Y = 0.04
 	private const val TREE_Y = 0.06
 	private const val ATTEMPT_Y = 0.08
@@ -1236,6 +1291,17 @@ object PathingRenderer : Loadable {
 	private const val TRAIL_Y = 0.13
 	private const val IMPROVEMENT_Y = 0.12
 	private const val GOAL_Y = 0.03
+	private const val SPRINT_JUMP_BLOCKS_PER_TICK = 0.356
+	private const val GOAL_RADIUS = 0.45
+	private const val GOAL_SEGMENTS = 48
+	private const val GOAL_GLOW_WIDTHS = 1.2f
+	private const val GOAL_RIPPLES = 2
+	private const val GOAL_RING_WIDTHS = 0.9
+	private const val GOAL_RIPPLE_SECONDS = 2.4
+	private const val GOAL_ARRIVAL_SECONDS = 0.7
+	private const val GOAL_ARRIVAL_REACH = 1.1
+	private const val GOAL_BLEND_BLOCKS = 1.5
+	private const val GOAL_GROW_SECONDS = 0.6
 }
 
 internal fun PathingRenderConfig.movementColor(movement: MovementId): Color = when (movement) {

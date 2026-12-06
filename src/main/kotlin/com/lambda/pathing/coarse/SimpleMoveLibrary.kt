@@ -73,6 +73,8 @@ class SimpleMoveLibrary private constructor(val catalog: MovementCatalog) {
 
 	fun heuristic(from: Stance, to: Stance): Double = heuristic(from.x, from.y, from.z, to.x, to.y, to.z)
 
+	fun progress(blocks: Double): Double = heuristicCaps.progress(blocks)
+
 	fun heuristic(fromX: Int, fromY: Int, fromZ: Int, toX: Int, toY: Int, toZ: Int): Double =
 		heuristicCaps.estimate(toX - fromX, toY - fromY, toZ - fromZ)
 

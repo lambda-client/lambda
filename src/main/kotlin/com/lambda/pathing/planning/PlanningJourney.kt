@@ -58,13 +58,15 @@ internal class PlanningJourney private constructor(
 		val shared = SharedEdges(goals)
 		return goals.indices.map { index ->
 			val alternatives = if (index == goals.lastIndex) origin.alternatives else emptyList()
-			CoarsePlanningState(memory ?: coarseView, origin.moveOptions, starts[index], goals[index], memory = memory, alternatives = alternatives, shared = shared.takeIf { alternatives.isEmpty() })
+			val heading = if (index == goals.lastIndex) origin.heading else null
+			CoarsePlanningState(memory ?: coarseView, origin.moveOptions, starts[index], goals[index], memory = memory, alternatives = alternatives, shared = shared.takeIf { alternatives.isEmpty() }, heading = heading)
 		}
 	}
 
 	val coarse = CoarseService(
 		world, goals, { buildLegs(remembered) }, starts, origin.coarseExpansionBudget,
 		expandsField = !origin.routeOnly,
+		finalHeading = origin.heading,
 	).also { it.start() }
 
 	var diagnostics: PlanningDiagnostics?

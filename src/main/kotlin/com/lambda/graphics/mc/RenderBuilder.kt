@@ -190,9 +190,11 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		points: List<Vec3d>,
 		color: Color,
 		width: Float = -0.0005f,
-		dashStyle: LineDashStyle? = null
+		dashStyle: LineDashStyle? = null,
+		style: LineStyle? = null
 	) {
 		if (points.size < 2) return
+		if (style != null) return styledPolyline(points, { color }, width, dashStyle, style)
 		for (i in 0 until points.size - 1) {
 			line(points[i], points[i + 1], color, width, dashStyle)
 		}
@@ -210,10 +212,11 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		if (points.size < 2) return
 		val joined = style != null
 		val directions = Array(points.size - 1) { points[it + 1].subtract(points[it]).normalize() }
+		val closed = points.size > 2 && points.first().squaredDistanceTo(points.last()) < 1.0e-12
 		fun joint(index: Int, own: Vec3d): Vec3d? {
 			if (!joined) return null
-			val incoming = directions.getOrNull(index - 1)
-			val outgoing = directions.getOrNull(index)
+			val incoming = directions.getOrNull(index - 1) ?: directions.last().takeIf { closed }
+			val outgoing = directions.getOrNull(index) ?: directions.first().takeIf { closed }
 			if (incoming == null || outgoing == null || incoming.dotProduct(outgoing) < SHARPEST_JOINT) return own
 			val bisector = incoming.add(outgoing)
 			return if (bisector.lengthSquared() < 1.0e-12) own else bisector.normalize()
@@ -246,10 +249,11 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		color: Color,
 		segments: Int = 16,
 		width: Float = -0.0005f,
-		dashStyle: LineDashStyle? = null
+		dashStyle: LineDashStyle? = null,
+		style: LineStyle? = null
 	) {
 		val points = CurveUtils.quadraticBezierPoints(p0, p1, p2, segments)
-		polyline(points, color, width, dashStyle)
+		polyline(points, color, width, dashStyle, style)
 	}
 
 	fun cubicBezierLine(
@@ -260,10 +264,11 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		color: Color,
 		segments: Int = 32,
 		width: Float = -0.0005f,
-		dashStyle: LineDashStyle? = null
+		dashStyle: LineDashStyle? = null,
+		style: LineStyle? = null
 	) {
 		val points = CurveUtils.cubicBezierPoints(p0, p1, p2, p3, segments)
-		polyline(points, color, width, dashStyle)
+		polyline(points, color, width, dashStyle, style)
 	}
 
 	fun catmullRomSplineLine(
@@ -271,10 +276,11 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		color: Color,
 		segmentsPerSection: Int = 16,
 		width: Float = -0.0005f,
-		dashStyle: LineDashStyle? = null
+		dashStyle: LineDashStyle? = null,
+		style: LineStyle? = null
 	) {
 		val points = CurveUtils.catmullRomSplinePoints(controlPoints, segmentsPerSection)
-		polyline(points, color, width, dashStyle)
+		polyline(points, color, width, dashStyle, style)
 	}
 
 	fun smoothLine(
@@ -282,10 +288,11 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		color: Color,
 		segmentsPerSection: Int = 16,
 		width: Float = -0.0005f,
-		dashStyle: LineDashStyle? = null
+		dashStyle: LineDashStyle? = null,
+		style: LineStyle? = null
 	) {
 		val points = CurveUtils.smoothPath(waypoints, segmentsPerSection)
-		polyline(points, color, width, dashStyle)
+		polyline(points, color, width, dashStyle, style)
 	}
 
 	fun circleLine(
@@ -295,7 +302,8 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		width: Float = -0.0005f,
 		normal: Vec3d = Vec3d(0.0, 1.0, 0.0),
 		segments: Int = 32,
-		dashStyle: LineDashStyle? = null
+		dashStyle: LineDashStyle? = null,
+		style: LineStyle? = null
 	) {
 		val up =
 			if (kotlin.math.abs(normal.y) < 0.99) Vec3d(0.0, 1.0, 0.0)
@@ -311,7 +319,7 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 				center.add(u.multiply(x)).add(v.multiply(y))
 			}
 
-		polyline(points, color, width, dashStyle)
+		polyline(points, color, width, dashStyle, style)
 	}
 
 	@JvmName("worldOutline1")
@@ -365,7 +373,7 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		val anchorY = (pos.y - cameraPos.y).toFloat()
 		val anchorZ = (pos.z - cameraPos.z).toFloat()
 
-		val textWidth = if (centered) FontHandler.getStringWidthNormalized(text, 1f) else 0f
+		val textWidth = if (centered) text.sumOf { (font.getGlyph(it.code)?.advance ?: 0f).toDouble() }.toFloat() else 0f
 		val startX = -textWidth / 2f
 
 		val rotationMatrix: Matrix4f? = if (rotation != null) {
@@ -1524,10 +1532,17 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		val ex = endTangent?.x?.toFloat() ?: 0f
 		val ey = endTangent?.y?.toFloat() ?: 0f
 		val ez = endTangent?.z?.toFloat() ?: 0f
-		collector.addEdgeVertex(rx1, ry1, rz1, color1, dx, dy, dz, width, dashStyle, activeOutlineId, style, time, pace, sx, sy, sz)
-		collector.addEdgeVertex(rx1, ry1, rz1, color1, dx, dy, dz, width, dashStyle, activeOutlineId, style, time, pace, sx, sy, sz)
-		collector.addEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, endWidth, dashStyle, activeOutlineId, style, time, pace, ex, ey, ez)
-		collector.addEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, endWidth, dashStyle, activeOutlineId, style, time, pace, ex, ey, ez)
+		if (style == null || activeOutlineId != null) {
+			collector.addEdgeVertex(rx1, ry1, rz1, color1, dx, dy, dz, width, dashStyle, activeOutlineId)
+			collector.addEdgeVertex(rx1, ry1, rz1, color1, dx, dy, dz, width, dashStyle, activeOutlineId)
+			collector.addEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, endWidth, dashStyle, activeOutlineId)
+			collector.addEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, endWidth, dashStyle, activeOutlineId)
+			return
+		}
+		collector.addStyledEdgeVertex(rx1, ry1, rz1, color1, dx, dy, dz, width, dashStyle, style, time, pace, sx, sy, sz)
+		collector.addStyledEdgeVertex(rx1, ry1, rz1, color1, dx, dy, dz, width, dashStyle, style, time, pace, sx, sy, sz)
+		collector.addStyledEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, endWidth, dashStyle, style, time, pace, ex, ey, ez)
+		collector.addStyledEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, endWidth, dashStyle, style, time, pace, ex, ey, ez)
 	}
 
 	@Suppress("SameParameterValue")

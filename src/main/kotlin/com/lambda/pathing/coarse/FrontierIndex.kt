@@ -146,6 +146,7 @@ internal class FrontierIndex(
 	private val goal: Stance,
 	existing: FrontierCells? = null,
 	private val maintains: Boolean = existing == null,
+	private val heading: Heading? = null,
 ) {
 	val cells: FrontierCells = existing ?: FrontierCells(view, moves)
 
@@ -203,7 +204,7 @@ internal class FrontierIndex(
 	internal fun entries() = table().long2DoubleEntrySet()
 
 	fun reset() {
-		refused = FrontierAnchors.refusesOptimism(view, moves, goal)
+		refused = heading == null && FrontierAnchors.refusesOptimism(view, moves, goal)
 		stale = true
 	}
 
@@ -223,6 +224,10 @@ internal class FrontierIndex(
 	}
 
 	private fun optimisticCost(anchor: Stance): Double {
+		heading?.let {
+			val remaining = it.remaining(anchor.x, anchor.z)
+			return maxOf(moves.progress(remaining), remaining * unknownTicksPerBlock)
+		}
 		val realistic = unknownBlocks((goal.x - anchor.x).toDouble(), goal.y - anchor.y, (goal.z - anchor.z).toDouble()) * unknownTicksPerBlock
 		return maxOf(moves.heuristic(anchor, goal), realistic)
 	}

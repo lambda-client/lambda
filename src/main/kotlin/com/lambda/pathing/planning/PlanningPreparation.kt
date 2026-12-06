@@ -21,6 +21,7 @@ import com.lambda.config.blocks.PathingConfig
 import com.lambda.context.Automated
 import com.lambda.interaction.manager.managers.rotating.MouseHand
 import com.lambda.interaction.manager.managers.rotating.MouseLook
+import com.lambda.pathing.coarse.Heading
 import com.lambda.pathing.core.PlannerThreads
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.movement.CoarseMoveRates
@@ -73,6 +74,7 @@ internal data class PlanningPreparation(
 	val startedMillis: Long,
 	val alternatives: List<Stance> = emptyList(),
 	val routeOnly: Boolean = false,
+	val heading: Heading? = null,
 )
 
 internal fun resolveGoalStance(player: ClientPlayerEntity, goal: Stance): Stance {
@@ -103,6 +105,7 @@ internal fun preparePlanning(
 	goal: Stance,
 	waypoints: List<Stance>,
 	initialOverride: MovementSimulationState? = null,
+	heading: Heading? = null,
 ): PlanningPreparationResult {
 	val started = System.currentTimeMillis()
 	val config = request.pathingConfig
@@ -182,6 +185,7 @@ internal fun preparePlanning(
 	}
 	return PlanningPreparationResult.Ready(
 		PlanningPreparation(
+			heading = heading,
 			finalGoal = goal,
 			waypoints = resolvedWaypoints,
 			bounds = bounds,

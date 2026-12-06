@@ -17,6 +17,7 @@
 
 package com.lambda.pathing.coarse.field
 
+import com.lambda.pathing.coarse.Heading
 import com.lambda.pathing.coarse.MomentumRules
 import com.lambda.pathing.coarse.PackedStance
 import com.lambda.pathing.coarse.SimpleMoveLibrary
@@ -37,6 +38,7 @@ class CoarseValueField(
 	override val view: CoarseVoxelView,
 	private val moves: SimpleMoveLibrary,
 	val goal: Stance,
+	private val heading: Heading? = null,
 	private val labelAt: (Stance, SpeedClass) -> Double,
 	private val edgeProvider: (Stance) -> List<CoarseEdge>,
 	private val labelRevision: () -> Long,
@@ -58,7 +60,7 @@ class CoarseValueField(
 		replans.clear()
 	}
 
-	override fun lowerBound(stance: Stance): Double = moves.heuristic(stance, goal)
+	override fun lowerBound(stance: Stance): Double = heading?.let { moves.progress(it.remaining(stance.x, stance.z)) } ?: moves.heuristic(stance, goal)
 
 	override fun guide(stance: Stance): Double =
 		guideVia(stance) { minOf(labelAt(it, SpeedClass.MOVING), labelAt(it, SpeedClass.STOPPED)) }
@@ -212,7 +214,7 @@ class CoarseValueField(
 		return chosen
 	}
 
-	private fun towardGoal(from: Stance): Pair<Double, Double> = Pair((goal.x - from.x).toDouble(), (goal.z - from.z).toDouble())
+	private fun towardGoal(from: Stance): Pair<Double, Double> = heading?.let { it.dirX to it.dirZ } ?: Pair((goal.x - from.x).toDouble(), (goal.z - from.z).toDouble())
 
 	private fun alignment(from: Stance, to: Stance, reference: Pair<Double, Double>): Double =
 		headingAlignment(reference.first, reference.second, (to.x - from.x).toDouble(), (to.z - from.z).toDouble())
@@ -253,8 +255,8 @@ class FieldLabels internal constructor(private val labels: Long2DoubleOpenHashMa
 class FieldEdges(private val view: CoarseVoxelView, private val moves: SimpleMoveLibrary, goals: List<Stance> = emptyList()) {
 	private val cache = CoarseEdgeCache(view.cursor(), moves, goals)
 
-	fun field(goal: Stance, labels: FieldLabels, revision: Long): CoarseValueField =
-		CoarseValueField(view, moves, goal, labels::label, ::edgesFrom) { revision }
+	fun field(goal: Stance, labels: FieldLabels, revision: Long, heading: Heading? = null): CoarseValueField =
+		CoarseValueField(view, moves, goal, heading, labels::label, ::edgesFrom) { revision }
 
 	fun invalidate(batch: WorldEventBatch) {
 		cache.invalidate(batch.changed + batch.arrived)

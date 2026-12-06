@@ -104,7 +104,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 	private fun joinState(replay: Replay, frame: Int) = replay.path.plan.frames[frame - 1].state.copy(isJumping = false)
 
 	private fun SafeContext.planJoin(replay: Replay, join: Int) {
-		val prepared = preparePlanning(player, walk.request, walk.goal, walk.remainingWaypoints(), initialOverride = joinState(replay, join))
+		val prepared = preparePlanning(player, walk.request, walk.goal, walk.remainingWaypoints(), initialOverride = joinState(replay, join), heading = walk.request.heading)
 		val preparation = (prepared as? PlanningPreparationResult.Ready)?.preparation ?: return
 		val journey = walk.journey?.takeIf { it.compatibleWith(preparation) } ?: return
 		dropSuccessor()
@@ -136,7 +136,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		walk.diagnostics.clearSearch()
 
 		val preparation = when (val prepared = preparePlanning(
-			player, request, walk.goal, walk.remainingWaypoints(),
+			player, request, walk.goal, walk.remainingWaypoints(), heading = walk.request.heading,
 		)) {
 			is PlanningPreparationResult.Ready -> prepared.preparation
 			is PlanningPreparationResult.Failed -> return with(walk) { fail(prepared.reason) }
@@ -297,7 +297,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 
 		val preparation = when (
 			val prepared = preparePlanning(
-				player, request, walk.goal, walk.remainingWaypoints(), initialOverride = terminal,
+				player, request, walk.goal, walk.remainingWaypoints(), initialOverride = terminal, heading = walk.request.heading,
 			)
 		) {
 			is PlanningPreparationResult.Ready -> prepared.preparation

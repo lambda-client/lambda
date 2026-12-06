@@ -19,8 +19,10 @@ package com.lambda.pathing.session
 
 import com.lambda.Lambda.LOG
 import com.lambda.context.Automated
+import com.lambda.pathing.coarse.Heading
 import com.lambda.pathing.core.ArrivalMode
 import com.lambda.pathing.core.Stance
+import com.lambda.pathing.goal.Goal
 import com.lambda.pathing.planning.PlanningJourney
 import com.lambda.pathing.planning.PlanningPreparationResult
 import com.lambda.pathing.planning.preparePlanning
@@ -41,15 +43,21 @@ internal class WaypointRoute(private val spares: SpareJourneys) {
 	private val queue = ArrayDeque<Group>()
 	private var automated: Automated? = null
 
+	private var display: Goal? = null
+
+	private var heading: Heading? = null
+
 	var expectedLeg: Stance? = null
 		private set
 
 	val queuedWaypoints: Int get() = queue.sumOf { it.size }
 
-	fun start(automated: Automated, waypoints: List<Stance>, rehearse: Boolean = false): PathingRequest? {
+	fun start(automated: Automated, waypoints: List<Stance>, rehearse: Boolean = false, display: Goal? = null, heading: Heading? = null): PathingRequest? {
 		drop()
 		if (waypoints.isEmpty()) return null
 		this.automated = automated
+		this.display = display
+		this.heading = heading
 		val groups = if (automated.pathingConfig.waypointArrival == ArrivalMode.WALK_THROUGH) {
 			listOf(Group(waypoints.dropLast(1), waypoints.last()))
 		} else {
@@ -58,12 +66,14 @@ internal class WaypointRoute(private val spares: SpareJourneys) {
 		val first = groups.first()
 		queue.addAll(groups.drop(1))
 		expectedLeg = first.goal
-		return PathingRequest(automated, first.goal, first.through, rehearsal = waypoints.takeIf { rehearse }).submit()
+		return PathingRequest(automated, first.goal, first.through, rehearsal = waypoints.takeIf { rehearse }, display = display.takeIf { queue.isEmpty() }, heading = heading.takeIf { queue.isEmpty() }).submit()
 	}
 
 	fun drop() {
 		queue.clear()
 		automated = null
+		display = null
+		heading = null
 		expectedLeg = null
 		spares.dropWarm()
 	}
@@ -96,6 +106,6 @@ internal class WaypointRoute(private val spares: SpareJourneys) {
 					(queuedWaypoints.takeIf { it > 0 }?.let { ", $it more after it" } ?: "") + ".",
 			PATHING_SOURCE,
 		)
-		PathingRequest(automated, next.goal, next.through).submit()
+		PathingRequest(automated, next.goal, next.through, display = display.takeIf { queue.isEmpty() }, heading = heading.takeIf { queue.isEmpty() }).submit()
 	}
 }

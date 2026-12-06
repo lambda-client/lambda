@@ -26,7 +26,10 @@ import com.lambda.pathing.debug.PlanningDiagnostics
 import com.lambda.pathing.find.AccessStances
 import com.lambda.pathing.find.AccessStances.liveView
 import com.lambda.pathing.find.BlockFinder
-import com.lambda.pathing.find.EntityFollower
+import com.lambda.pathing.goal.BlockGoal
+import com.lambda.pathing.goal.EntityGoal
+import com.lambda.pathing.goal.Goal
+import com.lambda.pathing.goal.GoalWalker
 import com.lambda.pathing.session.PathingManager
 import com.lambda.pathing.session.PathingRequest
 import com.lambda.pathing.session.PathingSession.State
@@ -41,42 +44,53 @@ object PathingService {
 
 	fun route(automated: Automated, waypoints: List<Stance>): PathingRequest? {
 		BlockFinder.cancel()
-		EntityFollower.cancel()
+		GoalWalker.cancel()
 		return PathingManager.route(automated, waypoints)
 	}
 
 	fun SafeContext.walkTo(block: BlockPos): Stance? {
 		val stance = AccessStances.clicked(liveView(block), block, player.pos) ?: return null
-		route(AutomationConfig.DEFAULT, listOf(stance))
+		BlockFinder.cancel()
+		GoalWalker.cancel()
+		PathingManager.route(AutomationConfig.DEFAULT, listOf(stance), display = BlockGoal(block))
 		return stance
+	}
+
+	fun walk(goal: Goal) {
+		BlockFinder.cancel()
+		GoalWalker.walk(goal)
 	}
 
 	fun rehearse(automated: Automated, waypoints: List<Stance>): PathingRequest? {
 		BlockFinder.cancel()
-		EntityFollower.cancel()
+		GoalWalker.cancel()
 		return PathingManager.rehearse(automated, waypoints)
 	}
 
 	fun find(description: String, predicate: Predicate<CachedBlockPosition>, follow: Boolean = false) {
-		EntityFollower.cancel()
+		GoalWalker.cancel()
 		BlockFinder.find(description, predicate, follow)
 	}
 
 	fun follow(description: String, select: SafeContext.() -> Entity?) {
 		BlockFinder.cancel()
-		EntityFollower.follow(description, select)
+		GoalWalker.walk(EntityGoal(description, select))
 	}
 
-	val findStatus: String get() = EntityFollower.status() ?: BlockFinder.status()
+	val findStatus: String get() = GoalWalker.status() ?: BlockFinder.status()
+
+	val displayGoal: Goal? get() = PathingManager.displayGoal
+
+	val requestedGoal: Stance? get() = PathingManager.requestedGoal
 
 	fun cancel() {
-		EntityFollower.cancel()
+		GoalWalker.cancel()
 		BlockFinder.cancel()
 		PathingManager.cancel()
 	}
 
 	fun clear() {
-		EntityFollower.cancel()
+		GoalWalker.cancel()
 		BlockFinder.cancel()
 		PathingManager.clear()
 	}

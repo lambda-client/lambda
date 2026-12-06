@@ -51,6 +51,25 @@ object LambdaRenderPipelines : Loadable {
 				.build()
 		)
 
+	val WORLD_STYLED_LINES: RenderPipeline =
+		RenderPipelines.register(
+			RenderPipeline.builder(LAMBDA_ESP_SNIPPET, RenderPipelines.GLOBALS_SNIPPET)
+				.withLocation(Identifier.of("lambda", "pipeline/world_styled_lines"))
+				.withVertexShader(Identifier.of("lambda", "core/world_styled_lines"))
+				.withFragmentShader(Identifier.of("lambda", "core/world_styled_lines"))
+				.withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER)
+				.withUniform("Projection", UniformType.UNIFORM_BUFFER)
+				.withBlend(BlendFunction.TRANSLUCENT)
+				.withDepthWrite(false)
+				.withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
+				.withCull(false)
+				.withVertexFormat(
+					LambdaVertexFormats.STYLED_LINE,
+					VertexFormat.DrawMode.QUADS
+				)
+				.build()
+		)
+
 	val WORLD_TUBES: RenderPipeline =
 		RenderPipelines.register(
 			RenderPipeline.builder(LAMBDA_ESP_SNIPPET, RenderPipelines.GLOBALS_SNIPPET)
@@ -64,7 +83,7 @@ object LambdaRenderPipelines : Loadable {
 				.withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
 				.withCull(false)
 				.withVertexFormat(
-					LambdaVertexFormats.POSITION_COLOR_NORMAL_LINE_WIDTH_DASH,
+					LambdaVertexFormats.STYLED_LINE,
 					VertexFormat.DrawMode.QUADS
 				)
 				.build()

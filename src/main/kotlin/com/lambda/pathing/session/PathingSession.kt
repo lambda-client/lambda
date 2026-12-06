@@ -56,7 +56,7 @@ class PathingSession internal constructor(
 		private val render get() = request.pathingRenderConfig
 		override val planning get() = PathingManager.hudWatching || render.enabled && (render.renderPlanning || render.renderCandidates || render.renderGraph)
 		override val tree get() = render.enabled && render.renderSearchTree
-		override val graph get() = render.enabled && (render.renderGraph || render.renderFlow || render.renderContours)
+		override val graph get() = render.enabled && (render.renderGraph || render.renderFlow)
 		override val graphLimits get() =
 			if (render.renderGraph) GraphViewLimits(render.graphRadius, render.graphCellBudget, render.graphEdgeBudget)
 			else GraphViewLimits(render.fieldRadius, FIELD_CELLS, FIELD_CELLS, descentOnly = true)
