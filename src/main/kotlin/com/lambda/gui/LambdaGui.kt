@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import com.lambda.Lambda.LOG
 import com.lambda.Lambda.mc
@@ -217,6 +218,8 @@ object LambdaGui : Loadable {
 	}
 
 	internal fun density(size: IntSize) = size.height / REFERENCE_HEIGHT * GuiConfig.scale
+
+	internal fun screenFraction(width: Dp) = width.value / REFERENCE_HEIGHT * GuiConfig.scale
 
 	fun render() {
 		if (broken) return

@@ -17,12 +17,15 @@
 
 package com.lambda.config.blocks
 
+import androidx.compose.ui.unit.dp
 import com.lambda.config.Config
 import com.lambda.config.ConfigBlock
 import com.lambda.config.Group
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.complex.colorSetting
+import com.lambda.config.settings.numeric.floatSetting
 import com.lambda.config.settings.numeric.intSetting
+import com.lambda.gui.LambdaGui
 import java.awt.Color
 
 class WorldLineSettings(override val c: Config) : LineConfig, ConfigBlock {
@@ -33,11 +36,12 @@ class WorldLineSettings(override val c: Config) : LineConfig, ConfigBlock {
 
     val distanceScaling by c.boolSetting("Distance Scaling", true, "Line width stays constant on screen regardless of distance")
     val worldWidthSetting by c.intSetting("Width", 5, 1..50, 1) { !distanceScaling }
-    val screenWidthSetting by c.intSetting("Screen Width", 20, 1..100, 1, "Line width in screen-space (stays constant size)") { distanceScaling }
+    val screenWidthSetting by c.floatSetting("Screen Width", 0.5f, 0.025f..5f, 0.025f, "Line width in screen-space (stays constant size). 0.5 is one pixel at 1080p") { distanceScaling }
 
-    override val width: Float get() =
-        if (distanceScaling) -screenWidthSetting * 0.00005f
-        else worldWidthSetting * 0.001f
+    override val width: Float
+        get() =
+            if (distanceScaling) -LambdaGui.screenFraction(screenWidthSetting.dp)
+            else worldWidthSetting * 0.001f
 
     @Group(COLOR_GROUP) override val startColor by c.colorSetting("Start Color", Color.WHITE, "The color at the start of the line")
     @Group(COLOR_GROUP) override val endColor by c.colorSetting("End Color", Color.WHITE, "The color at the end of the line")

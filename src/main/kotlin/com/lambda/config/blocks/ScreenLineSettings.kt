@@ -22,17 +22,16 @@ import com.lambda.config.Config
 import com.lambda.config.ConfigBlock
 import com.lambda.config.Group
 import com.lambda.config.settings.complex.colorSetting
-import com.lambda.config.settings.numeric.intSetting
+import com.lambda.config.settings.numeric.floatSetting
 import java.awt.Color
 
 class ScreenLineSettings(override val c: Config) : ConfigBlock {
 	companion object {
 		private const val COLOR_GROUP = "Color"
-		private const val WIDTH_STEP = 0.025f
 	}
 
-	val widthSetting by c.intSetting("Width", 20, 1..100, 1, "The width of the line")
-	val width get() = (widthSetting * WIDTH_STEP).dp
+	val widthSetting by c.floatSetting("Width", 0.5f, 0.025f..5f, 0.025f, "The width of the line. 0.5 is one pixel at 1080p")
+	val width get() = widthSetting.dp
 
 	@Group(COLOR_GROUP) val startColor by c.colorSetting("Start Color", Color.WHITE, "The color at the start of the line")
 	@Group(COLOR_GROUP) val endColor by c.colorSetting("End Color", Color.WHITE, "The color at the end of the line")

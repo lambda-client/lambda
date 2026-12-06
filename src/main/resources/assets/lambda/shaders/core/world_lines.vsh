@@ -11,83 +11,103 @@ in float LineWidth;
 in vec4 Dash;
 
 out vec4 v_Color;
-out vec2 v_TexCoord;
-out vec3 v_WorldPos;
-out vec3 v_ExpandedPos;
-out vec3 v_Normal;
-out vec2 v_LocalPos;
-flat out vec3 v_LineCenter;
-out float v_LineWidth;
-out float v_WorldPixelSize;
-flat out float v_SegmentLength;
-flat out float v_IsStart;
+noperspective out vec2 v_Pixel;
+noperspective out vec4 v_NearPoint;
+noperspective out vec4 v_FarPoint;
+flat out vec3 v_ViewStart;
+flat out vec3 v_ViewEnd;
+flat out vec2 v_WorldRadius;
+flat out float v_StartOffset;
+flat out vec2 v_StartPixel;
+flat out vec2 v_EndPixel;
+flat out vec2 v_Radius;
 flat out vec4 v_Dash;
+
+const float NEAR_CLIP = 0.05;
+const float PADDING = 1.0;
 
 void main() {
     int vertexIndex = gl_VertexID % 4;
     bool isStart = (vertexIndex < 2);
     float side = (vertexIndex == 0 || vertexIndex == 3) ? -1.0 : 1.0;
     
-    float segmentLength = length(Normal);
-    vec3 lineDir = Normal / segmentLength;
-    
     vec3 pos = Position + ModelOffset;
-    vec3 lineCenter = isStart ? (pos + Normal * 0.5) : (pos - Normal * 0.5);
+    vec3 lineStart = isStart ? pos : pos - Normal;
+    vec3 lineEnd = lineStart + Normal;
     
-    vec3 lineStart = lineCenter - lineDir * (segmentLength * 0.5);
-    vec3 lineEnd = lineCenter + lineDir * (segmentLength * 0.5);
-    vec3 thisPoint = isStart ? lineStart : lineEnd;
-    
-    mat3 rotationInv = transpose(mat3(ModelViewMat));
-    vec3 translation = vec3(ModelViewMat[3]);
-    vec3 cameraPos = rotationInv * (-translation);
-    
-    vec3 toCamera = normalize(cameraPos - thisPoint);
-    
-    vec3 perpDir = cross(lineDir, toCamera);
-    if (length(perpDir) < 0.001) {
-        perpDir = cross(lineDir, vec3(0.0, 1.0, 0.0));
-        if (length(perpDir) < 0.001) {
-            perpDir = cross(lineDir, vec3(1.0, 0.0, 0.0));
-        }
-    }
-    perpDir = normalize(perpDir);
-    
-    vec4 viewPos = ModelViewMat * vec4(thisPoint, 1.0);
-    float viewDepth = -viewPos.z;
-    
-    float tanHalfFov = 1.0 / ProjMat[1][1];
-    
-    float actualLineWidth;
-    if (LineWidth < 0.0) {
-        float screenFraction = -LineWidth;
-        actualLineWidth = screenFraction * 2.0 * viewDepth * tanHalfFov;
-    } else actualLineWidth = LineWidth;
-    
-    float worldPixelSize = (viewDepth * tanHalfFov * 2.0) / ScreenSize.y;
-    
-    float halfWidth = actualLineWidth * 0.5;
-    float aaPadding = max(halfWidth, worldPixelSize * 3.0); 
-    float halfWidthPadded = halfWidth + aaPadding;
-    
-    vec3 perpOffset = perpDir * side * halfWidthPadded;
-    float longitudinal = isStart ? -1.0 : 1.0;
-    vec3 longOffset = lineDir * longitudinal * halfWidthPadded;
-    
-    vec3 expandedPos = thisPoint + perpOffset + longOffset;
-    
-    gl_Position = ProjMat * ModelViewMat * vec4(expandedPos, 1.0);
+    vec3 viewStart = (ModelViewMat * vec4(lineStart, 1.0)).xyz;
+    vec3 viewEnd = (ModelViewMat * vec4(lineEnd, 1.0)).xyz;
     
     v_Color = Color;
-    v_WorldPos = thisPoint;
-    v_ExpandedPos = expandedPos;
-    v_Normal = Normal;
-    v_LocalPos = vec2(side * halfWidthPadded, (isStart ? -halfWidthPadded : segmentLength + halfWidthPadded));
-    v_LineCenter = lineCenter;
-    v_LineWidth = actualLineWidth;
-    v_WorldPixelSize = worldPixelSize;
-    v_SegmentLength = segmentLength;
-    v_IsStart = isStart ? 1.0 : 0.0;
     v_Dash = Dash;
-    v_TexCoord = vec2(0.0);
+    
+    if (viewStart.z > -NEAR_CLIP && viewEnd.z > -NEAR_CLIP) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
+    
+    float startOffset = 0.0;
+    if (viewStart.z > -NEAR_CLIP) {
+        float t = (-NEAR_CLIP - viewStart.z) / (viewEnd.z - viewStart.z);
+        viewStart = mix(viewStart, viewEnd, t);
+        startOffset = length(Normal) * t;
+    } else if (viewEnd.z > -NEAR_CLIP) {
+        viewEnd = mix(viewEnd, viewStart, (-NEAR_CLIP - viewEnd.z) / (viewStart.z - viewEnd.z));
+    }
+    
+    vec4 clipStart = ProjMat * vec4(viewStart, 1.0);
+    vec4 clipEnd = ProjMat * vec4(viewEnd, 1.0);
+    vec2 pixelStart = (clipStart.xy / clipStart.w * 0.5 + 0.5) * ScreenSize;
+    vec2 pixelEnd = (clipEnd.xy / clipEnd.w * 0.5 + 0.5) * ScreenSize;
+    
+    float pixelsPerUnit = ScreenSize.y * 0.5 * ProjMat[1][1];
+    
+    float radiusStart;
+    float radiusEnd;
+    if (LineWidth < 0.0) {
+        radiusStart = -LineWidth * ScreenSize.y * 0.5;
+        radiusEnd = radiusStart;
+    } else {
+        vec3 planeNormal = cross(viewEnd - viewStart, viewStart);
+        float planeLength = length(planeNormal);
+        float screenScale = planeLength > 0.000001 ? max(length(planeNormal.xy) / planeLength, 0.1) : 1.0;
+        float scale = LineWidth * 0.5 * pixelsPerUnit / screenScale;
+        radiusStart = scale / -viewStart.z;
+        radiusEnd = scale / -viewEnd.z;
+    }
+    
+    vec2 delta = pixelEnd - pixelStart;
+    float pixelLength = length(delta);
+    vec2 dir = pixelLength > 0.0001 ? delta / pixelLength : vec2(1.0, 0.0);
+    vec2 perp = vec2(-dir.y, dir.x);
+    
+    float drawStart = max(radiusStart, 0.5);
+    float drawEnd = max(radiusEnd, 0.5);
+    float slope = pixelLength > 0.0001 ? (drawEnd - drawStart) / pixelLength : 1.0;
+    float along = isStart ? -(drawStart + PADDING) : pixelLength + drawEnd + PADDING;
+    
+    float halfHeight;
+    if (abs(slope) < 0.9) halfHeight = max((drawStart + along * slope) / sqrt(1.0 - slope * slope), 0.0) + PADDING;
+    else halfHeight = max(drawStart, drawEnd) + PADDING;
+    
+    vec2 pixel = pixelStart + dir * along + perp * side * halfHeight;
+    vec4 clip = isStart ? clipStart : clipEnd;
+    vec2 ndc = pixel / ScreenSize * 2.0 - 1.0;
+    
+    gl_Position = vec4(ndc * clip.w, clip.z, clip.w);
+    
+    mat4 projInv = inverse(ProjMat);
+    v_NearPoint = projInv * vec4(ndc, -1.0, 1.0);
+    v_FarPoint = projInv * vec4(ndc, 1.0, 1.0);
+    v_ViewStart = viewStart;
+    v_ViewEnd = viewEnd;
+    v_WorldRadius = LineWidth < 0.0
+        ? vec2(drawStart * -viewStart.z, drawEnd * -viewEnd.z) / pixelsPerUnit
+        : max(vec2(LineWidth * 0.5), vec2(-viewStart.z, -viewEnd.z) * 0.5 / pixelsPerUnit);
+    
+    v_StartOffset = startOffset;
+    v_Pixel = pixel;
+    v_StartPixel = pixelStart;
+    v_EndPixel = pixelEnd;
+    v_Radius = vec2(radiusStart, radiusEnd);
 }

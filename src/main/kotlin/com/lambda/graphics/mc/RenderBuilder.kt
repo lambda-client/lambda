@@ -183,8 +183,13 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		dashStyle: LineDashStyle? = null
 	) {
 		if (points.size < 2) return
+		var travelled = 0.0
 		for (i in 0 until points.size - 1) {
-			line(points[i], points[i + 1], color, width, dashStyle)
+			val style = dashStyle?.let {
+				it.copy(offset = ((it.offset + travelled / (it.dashLength + it.gapLength)) % 1.0).toFloat())
+			}
+			line(points[i], points[i + 1], color, width, style)
+			travelled += points[i].distanceTo(points[i + 1])
 		}
 	}
 

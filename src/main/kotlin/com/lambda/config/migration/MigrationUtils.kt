@@ -18,12 +18,16 @@
 package com.lambda.config.migration
 
 import com.lambda.config.Config
+import com.lambda.config.ConfigBlock
 import com.lambda.config.ConfigCategory
 import com.lambda.config.EntryLayer
+import com.lambda.config.blocks.ScreenLineSettings
+import com.lambda.config.blocks.WorldLineSettings
 import com.lambda.config.entries.Setting
 import com.lambda.util.CommunicationUtils.logError
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ObjectNode
+import kotlin.reflect.KClass
 
 object MigrationUtils {
 	fun locateAndMoveMisplacedSettings(category: ConfigCategory, rootNode: ObjectNode): Int {
@@ -36,6 +40,34 @@ object MigrationUtils {
 			settingsMoved += locateAndMoveMisplacedSettings(config, objNode.get("Settings") as? ObjectNode ?: return@forEach)
 		}
 		return settingsMoved
+	}
+
+	fun convertLineWidthsToDp(category: ConfigCategory, rootNode: ObjectNode) =
+		scaleBlockSetting(category, rootNode, WorldLineSettings::class, "Screen Width", 0.025f) +
+			scaleBlockSetting(category, rootNode, ScreenLineSettings::class, "Width", 0.025f)
+
+	private fun scaleBlockSetting(
+		category: ConfigCategory,
+		rootNode: ObjectNode,
+		blockClass: KClass<out ConfigBlock>,
+		settingName: String,
+		factor: Float
+	): Int {
+		var settingsScaled = 0
+		category.configs.forEach { config ->
+			val settingsNode = rootNode.get(config.name)?.get("Settings") ?: return@forEach
+			config.configBlockLayers.forEachConfigBlock(onBlock = { _, block ->
+				if (!blockClass.isInstance(block.blockWrapper?.configBlock)) return@forEachConfigBlock
+				val single = block.settingLayers.firstOrNull { it.name == settingName } ?: return@forEachConfigBlock
+				val path = generateSequence(single.parent) { it.parent }.toList().asReversed().drop(1)
+				val parentNode = path.fold<EntryLayer.Multiple<Setting<*>>, JsonNode?>(settingsNode) { node, layer -> node?.get(layer.name) } as? ObjectNode
+					?: return@forEachConfigBlock
+				val value = parentNode.get(settingName)?.takeIf { it.isNumber } ?: return@forEachConfigBlock
+				parentNode.put(settingName, value.asInt() * factor)
+				settingsScaled++
+			})
+		}
+		return settingsScaled
 	}
 
 	fun moveContentsIntoSettings(configNode: ObjectNode) {
