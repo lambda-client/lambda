@@ -55,7 +55,6 @@ class TickedRenderer(
 		}
 
 		owner.listenUnsafe<RenderEvent.RenderWorld> { render() }
-		owner.listenUnsafe<RenderEvent.RenderScreen> { renderScreen() }
 	}
 
 	fun clear() {
@@ -82,8 +81,6 @@ class TickedRenderer(
 		
 		return listOf(renderer to dynamicTransform)
 	}
-
-	override fun getScreenRenderers() = if (renderer.hasScreenData()) listOf(renderer) else emptyList()
 
 	companion object {
 		@RenderDsl

@@ -20,6 +20,7 @@ package com.lambda.util.math
 import androidx.compose.ui.graphics.toArgb
 import net.minecraft.util.math.Vec3d
 import java.awt.Color
+import androidx.compose.ui.graphics.Color as ComposeColor
 
 fun Color.setAlpha(value: Int) =
     Color(red, green, blue, value.coerceIn(0, 255))
@@ -37,6 +38,6 @@ val Color.a get() = alpha / 255.0
 
 val Color.vec3d get() = Vec3d(r, g, b)
 
-fun Color.toCompose() = androidx.compose.ui.graphics.Color(red, green, blue, alpha)
+fun Color.toCompose() = ComposeColor(red, green, blue, alpha)
 
-fun androidx.compose.ui.graphics.Color.toAwt() = Color(toArgb(), true)
+fun ComposeColor.toAwt() = Color(toArgb(), true)

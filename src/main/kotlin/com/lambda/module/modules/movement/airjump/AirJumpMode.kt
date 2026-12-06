@@ -15,25 +15,17 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-package com.lambda.module.modules.hud
+package com.lambda.module.modules.movement.airjump
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import com.lambda.config.ClientConfig
-import com.lambda.gui.core.observe
-import com.lambda.gui.hud.HudText
-import com.lambda.module.HudModule
-import com.lambda.module.ModuleTag
-import com.lambda.task.RootTask
+import com.lambda.config.ConfigBlock
+import com.lambda.context.Automated
+import com.lambda.event.Muteable
 
-@Suppress("unused")
-object TaskFlowHud : HudModule(
-    name = "TaskFlowHud",
-    tag = ModuleTag.HUD,
-) {
-	@Composable
-	override fun Content() {
-		val tasks by observe { RootTask.taskTree(ClientConfig.showInvisibleTasks) }
-		HudText(tasks)
-    }
+abstract class AirJumpMode(
+	private val mode: AirJump.Mode
+) : Muteable, Automated by AirJump, ConfigBlock {
+	val isEnabled get() = AirJump.isEnabled && AirJump.mode == mode
+	override val isMuted get() = !isEnabled
+
+	open fun reset() {}
 }

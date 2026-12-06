@@ -17,6 +17,8 @@
 
 package com.lambda.module.modules.render
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import com.lambda.config.Group
 import com.lambda.config.Tab
 import com.lambda.config.blocks.EntityColorSettings
@@ -26,19 +28,23 @@ import com.lambda.config.hide
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.withEdits
-import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
-import com.lambda.graphics.mc.renderer.RendererUtils.worldToScreenNormalized
+import com.lambda.context.SafeContext
+import com.lambda.event.events.ComposeEvent
+import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
+import com.lambda.graphics.mc.renderer.RendererUtils.screenCenter
+import com.lambda.graphics.mc.renderer.RendererUtils.worldToScreen
+import com.lambda.gui.component.ScreenLine
+import com.lambda.gui.component.ScreenLines
+import com.lambda.gui.core.observeSafe
+import com.lambda.gui.render.ComposeLayer
 import com.lambda.interaction.handler.handlers.FriendHandler.isFriend
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
-import com.lambda.threading.runSafe
 import com.lambda.util.extension.prevPos
 import com.lambda.util.extension.tickDelta
 import com.lambda.util.math.lerp
+import com.lambda.util.math.toCompose
 import net.minecraft.client.network.OtherClientPlayerEntity
-import org.joml.Vector2f
-import org.joml.component1
-import org.joml.component2
 
 @Suppress("unused")
 object Tracers : Module(
@@ -65,36 +71,52 @@ object Tracers : Module(
 		.withEdits { hide(::self, ::blockEntities) }
 	@Tab(COLORS_TAB) private val entityColors by configBlock(EntityColorSettings(this))
 
+	private val layer: @Composable () -> Unit = { Layer() }
+
 	init {
-		immediateRenderer("Tracers Immediate Renderer") {
-			runSafe {
-				world.entities.forEach { entity ->
-					if (entity === player) return@forEach
-					if (!entitySettings.isSelected(entity)) return@forEach
-					val color = entityColors.getColor(entity)
-					val lineConfig = if (entity is OtherClientPlayerEntity && entity.isFriend) friendLineConfig else otherLineConfig
-					val lerpedPos = lerp(mc.tickDelta, entity.prevPos, entity.pos)
-					val lerpedEyePos = lerpedPos.add(0.0, entity.standingEyeHeight.toDouble(), 0.0)
-					val targetPos = when(target) {
+		listenUnsafe<ComposeEvent> {
+			if (it.layer == ComposeLayer.WORLD) it.content(layer)
+		}
+	}
+
+	@Composable
+	private fun Layer() {
+		val lines by observeSafe { lines() }
+		ScreenLines { lines.orEmpty() }
+	}
+
+	private fun SafeContext.lines() =
+		buildList {
+			val friendWidth = friendLineConfig.width
+			val otherWidth = otherLineConfig.width
+			val center = screenCenter
+			world.entities.forEach { entity ->
+				if (entity === player) return@forEach
+				if (!entitySettings.isSelected(entity)) return@forEach
+				val color = entityColors.getColor(entity).toCompose()
+				val width =
+					if (entity is OtherClientPlayerEntity && entity.isFriend) friendWidth
+					else otherWidth
+				val lerpedPos = lerp(mc.tickDelta, entity.prevPos, entity.pos)
+				val lerpedEyePos = lerpedPos.add(0.0, entity.standingEyeHeight.toDouble(), 0.0)
+				val targetPos =
+					when (target) {
 						TracerMode.Feet -> lerpedPos
 						TracerMode.Middle -> lerpedPos.add(0.0, entity.standingEyeHeight / 2.0, 0.0)
 						TracerMode.Eyes -> lerpedEyePos
 					}
-					val (toX, toY) = worldToScreenNormalized(targetPos) ?: return@forEach
-					screenLine(0.5f, 0.5f, toX, toY, color, lineConfig.width, lineConfig.getDashStyle())
-					if (stem) {
-						val (lowerX, lowerY) =
-							if (target == TracerMode.Feet) Vector2f(toX, toY)
-							else worldToScreenNormalized(lerpedPos) ?: return@forEach
-						val (upperX, upperY) =
-							if (target == TracerMode.Eyes) Vector2f(toX, toY)
-							else worldToScreenNormalized(lerpedEyePos) ?: return@forEach
-						screenLine(lowerX, lowerY, upperX, upperY, color, lineConfig.width, lineConfig.getDashStyle())
-					}
-				}
+				val to = worldToScreen(targetPos) ?: return@forEach
+				add(ScreenLine(center, to, color, color, width))
+				if (!stem) return@forEach
+				val lower =
+					if (target == TracerMode.Feet) to
+					else worldToScreen(lerpedPos) ?: return@forEach
+				val upper =
+					if (target == TracerMode.Eyes) to
+					else worldToScreen(lerpedEyePos) ?: return@forEach
+				add(ScreenLine(lower, upper, color, color, width))
 			}
 		}
-	}
 
 	private enum class TracerMode {
 		Feet,

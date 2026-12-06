@@ -101,7 +101,6 @@ class ChunkedRenderer(
 		}
 
 		owner.listenUnsafe<RenderEvent.RenderWorld> { render() }
-		owner.listenUnsafe<RenderEvent.RenderScreen> { renderScreen() }
 	}
 
 	private fun getChunkKey(chunkX: Int, chunkZ: Int) =
@@ -155,11 +154,6 @@ class ChunkedRenderer(
 			chunkData.renderer to dynamicTransform
 		}
 	}
-
-	override fun getScreenRenderers() =
-		chunkMap.values
-			.filter { it.renderer.hasScreenData() }
-			.map { it.renderer }
 
 	private inner class ChunkData(val chunk: WorldChunk) {
 		val originX = (chunk.pos.x shl 4).toDouble()

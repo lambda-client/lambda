@@ -96,6 +96,7 @@
     "world.DirectionMixin",
     "world.IntegratedServerLoaderMixin",
     "world.StructureTemplateMixin",
+    "world.WorldEnvironmentAttributeAccessBuilderMixin",
     "world.WorldMixin"
   ],
   "injectors": {

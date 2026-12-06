@@ -37,6 +37,7 @@ import com.lambda.interaction.container.selection.select
 import com.lambda.interaction.container.selection.stackSelection
 import com.lambda.interaction.handler.handlers.ContainerHandler.findSlot
 import com.lambda.interaction.manager.managers.hotbar.hotbarRequest
+import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.interaction.manager.managers.rotating.rotationRequest
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
@@ -61,7 +62,7 @@ object KillAura : Module(
     private const val GENERAL_TAB = "General"
     private const val TARGETING_TAB = "Targeting"
 
-    @Tab(GENERAL_TAB) private val rotate by boolSetting("Rotate", true)
+    @Tab(GENERAL_TAB) private val rotationMode by enumSetting("Rotation Mode", RotationMode.Minimal)
     @Tab(GENERAL_TAB) private val swap by boolSetting("Swap", true, "Swap to the item with the highest damage")
     @Tab(GENERAL_TAB) private val disableWhileGliding by boolSetting("Disable While Gliding", false, "Disables when gliding with an elytra")
     @Tab(GENERAL_TAB) private val damageMode by enumSetting("Damage Mode", DamageMode.Dps)
@@ -72,26 +73,39 @@ object KillAura : Module(
 
     @Tab(TARGETING_TAB) private val targetingSettings by configBlock(TargetingSettings.CombatSettings(this))
 
+    @Suppress("unused")
+    private enum class RotationMode {
+        Full,
+        Minimal,
+        None
+    }
+
+    private enum class AttackMode {
+        Cooldown,
+        Delay
+    }
+
     val target: Entity?
         get() = targetingSettings.target<Entity>()
-
-    private var prevEntity = target
-    private var validServerRot = false
 
     private var lastAttackTime = 0L
     private var hitDelay = 100.0
     private var cooldownFromSwap = false
 
-    enum class AttackMode {
-        Cooldown,
-        Delay
-    }
-
     @Suppress("unused")
-    enum class DamageMode(override val displayName: String, val block: SafeContext.(ItemStack) -> Double) : NamedEnum {
+    enum class DamageMode(
+        override val displayName: String,
+        val block: SafeContext.(ItemStack) -> Double
+    ) : NamedEnum {
         Dps("Damage Per Second", { player.attackDamage(stack = it) * player.attackSpeed(stack = it) }),
         Total("Hit Damage", { player.attackDamage(stack = it) })
     }
+
+    private fun SafeContext.attackReady(ticks: Int) =
+        when (attackMode) {
+            AttackMode.Cooldown -> cooldownFromSwap || player.getAttackCooldownProgress(0.5f + ticks) + cooldownShrink / 20f >= 1f
+            AttackMode.Delay -> System.currentTimeMillis() - lastAttackTime + ticks * 50 >= hitDelay
+        }
 
     init {
         setDefaultAutomationConfig()
@@ -113,14 +127,14 @@ object KillAura : Module(
             if (disableWhileGliding && player.isGliding) return@listen
 
             target?.let { entity ->
-                // Wait until the rotation has a hit result on the entity
-                var rotated = true
-                if (rotate) withSafeAutomated {
-                    val rotationRequest = lookAtEntity(entity)?.rotation?.let { rotationRequest { rotation(it) } }?.submit() ?: return@listen
-                    rotated = rotationRequest.done && entity === prevEntity && validServerRot
-                    prevEntity = entity
-                    validServerRot = rotationRequest.done
-                }
+                val rotated = rotationMode == RotationMode.None ||
+                        withSafeAutomated {
+                            if (rotationMode == RotationMode.Minimal && !attackReady(1)) return@withSafeAutomated false
+                            val rotation = lookAtEntity(entity)?.rotation ?: return@listen
+                            rotationRequest { rotation(rotation) }.submit().done &&
+                                (entity.boundingBox.contains(player.eyePos) ||
+                                    RotationManager.serverRotation.castBox(entity.boundingBox, buildConfig.entityReach) != null)
+                        }
 
                 if (swap) {
                     val selection =
@@ -140,13 +154,7 @@ object KillAura : Module(
                     if (!hotbarRequest(slot.index).submit().done) return@listen
                 }
 
-                if (!rotated) return@listen
-
-                // Cooldown check
-                when (attackMode) {
-                    AttackMode.Cooldown -> if (player.getAttackCooldownProgress(0.5f) + (cooldownShrink / 20f) < 1.0f && !cooldownFromSwap) return@listen
-                    AttackMode.Delay -> if (System.currentTimeMillis() - lastAttackTime < hitDelay) return@listen
-                }
+                if (!rotated || !attackReady(0)) return@listen
 
                 cooldownFromSwap = false
 

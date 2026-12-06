@@ -24,7 +24,6 @@ import com.lambda.event.callback.ICancellable
 sealed class RenderEvent {
     object PreRenderWorld : Event
     object RenderWorld : Event
-    object RenderScreen : Event
 
     class UpdateTarget : ICancellable by Cancellable()
 }

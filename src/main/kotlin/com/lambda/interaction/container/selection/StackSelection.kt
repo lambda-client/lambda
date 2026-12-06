@@ -27,6 +27,7 @@ import com.lambda.interaction.container.SlotPrediction
 import com.lambda.interaction.container.identity
 import com.lambda.interaction.container.stackIn
 import com.lambda.interaction.manager.managers.inventory.InventoryManager
+import com.lambda.threading.runSafe
 import com.lambda.util.EnchantmentUtils.getEnchantment
 import com.lambda.util.item.ItemStackUtils.shulkerBoxStacks
 import com.lambda.util.item.ItemUtils
@@ -41,6 +42,7 @@ import net.minecraft.item.consume.UseAction
 import net.minecraft.registry.RegistryKey
 import net.minecraft.registry.tag.TagKey
 import net.minecraft.screen.slot.Slot
+import net.minecraft.util.math.BlockPos
 import java.util.*
 import kotlin.math.min
 import kotlin.time.Instant
@@ -402,6 +404,18 @@ class StackSelectionBuilder @ContainerDslMarker internal constructor(
 	fun notSuitableForBreaking(blockState: BlockState) {
 		appendSelector { itemStack, _ ->
 			blockState.isToolRequired && !itemStack.isSuitableFor(blockState)
+		}
+	}
+
+	fun canMine(blockState: BlockState, pos: BlockPos) {
+		appendSelector { itemStack, _ ->
+			runSafe { itemStack.canMine(blockState, world, pos, player) } == true
+		}
+	}
+
+	fun cannotMine(blockState: BlockState, pos: BlockPos) {
+		appendSelector { itemStack, _ ->
+			runSafe { itemStack.canMine(blockState, world, pos, player) } == false
 		}
 	}
 

@@ -29,6 +29,9 @@ interface EntityColorsConfig {
 	val friendColor: Color
 	val mobColor: Color
 	val passiveColor: Color
+	val separateAngerColors: Boolean
+	val angryColor: Color
+	val calmColor: Color
 	val vehicleColor: Color
 	val projectileColor: Color
 	val bossColor: Color

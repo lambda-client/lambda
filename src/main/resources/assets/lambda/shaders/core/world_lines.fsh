@@ -2,104 +2,106 @@
 
 #moj_import <minecraft:globals.glsl>
 #moj_import <minecraft:dynamictransforms.glsl>
+#moj_import <minecraft:projection.glsl>
 
 in vec4 v_Color;
-in vec3 v_WorldPos;
-in vec3 v_ExpandedPos;
-in vec3 v_Normal;
-in vec2 v_LocalPos;
-flat in vec3 v_LineCenter;
-in float v_LineWidth;
-in float v_WorldPixelSize;
-flat in float v_SegmentLength;
-flat in float v_IsStart;
+noperspective in vec2 v_Pixel;
+noperspective in vec4 v_NearPoint;
+noperspective in vec4 v_FarPoint;
+flat in vec3 v_ViewStart;
+flat in vec3 v_ViewEnd;
+flat in vec2 v_WorldRadius;
+flat in float v_StartOffset;
+flat in vec2 v_StartPixel;
+flat in vec2 v_EndPixel;
+flat in vec2 v_Radius;
 flat in vec4 v_Dash;
-
 
 out vec4 fragColor;
 
+vec3 tubeHit(float t, out float axisPos) {
+    vec3 origin = v_NearPoint.xyz / v_NearPoint.w;
+    vec3 ray = normalize(v_FarPoint.xyz / v_FarPoint.w - origin);
+    
+    vec3 axis = v_ViewEnd - v_ViewStart;
+    float axisLength = length(axis);
+    vec3 axisDir = axisLength > 0.000001 ? axis / axisLength : vec3(0.0, 0.0, 1.0);
+    
+    vec3 offset = origin - v_ViewStart;
+    vec3 rayPerp = ray - axisDir * dot(ray, axisDir);
+    vec3 offsetPerp = offset - axisDir * dot(offset, axisDir);
+    float a = dot(rayPerp, rayPerp);
+    
+    float radius = mix(v_WorldRadius.x, v_WorldRadius.y, t);
+    float hit = 0.0;
+    float along = -1.0;
+    if (a > 0.00000001) {
+        float b = dot(rayPerp, offsetPerp);
+        float distSq = dot(offsetPerp, offsetPerp) - b * b / a;
+        hit = -b / a - sqrt(max(radius * radius - distSq, 0.0) / a);
+        along = dot(offset + ray * hit, axisDir);
+        axisPos = dot(offset - ray * b / a, axisDir);
+    } else {
+        if (dot(v_ViewEnd - origin, ray) < dot(v_ViewStart - origin, ray)) along = axisLength + 1.0;
+        axisPos = along;
+    }
+    
+    if (along < 0.0 || along > axisLength) {
+        bool atEnd = along > axisLength;
+        vec3 capOffset = origin - (atEnd ? v_ViewEnd : v_ViewStart);
+        float capRadius = atEnd ? v_WorldRadius.y : v_WorldRadius.x;
+        float b = dot(ray, capOffset);
+        hit = -b - sqrt(max(capRadius * capRadius - (dot(capOffset, capOffset) - b * b), 0.0));
+    }
+    
+    return origin + ray * max(hit, 0.0);
+}
+
 void main() {
-    float projLength = v_LocalPos.y;
-    float perpDist = abs(v_LocalPos.x);
+    float radiusStart = max(v_Radius.x, 0.5);
+    float radiusEnd = max(v_Radius.y, 0.5);
     
-    float dist3D;
-    if (projLength < 0.0) {
-        dist3D = length(v_LocalPos);
-    } else if (projLength > v_SegmentLength) {
-        dist3D = length(v_LocalPos - vec2(0.0, v_SegmentLength));
+    vec2 p = v_Pixel - v_StartPixel;
+    vec2 axis = v_EndPixel - v_StartPixel;
+    float h = dot(axis, axis);
+    float b = radiusStart - radiusEnd;
+    
+    float sdf;
+    float t;
+    if (h <= b * b + 0.000001) {
+        sdf = min(length(p) - radiusStart, length(p - axis) - radiusEnd);
+        t = radiusEnd > radiusStart ? 1.0 : 0.0;
     } else {
-        dist3D = perpDist;
+        vec2 q = vec2(abs(dot(p, vec2(axis.y, -axis.x))), dot(p, axis)) / h;
+        vec2 c = vec2(sqrt(h - b * b), b);
+        float k = c.x * q.y - c.y * q.x;
+        if (k < 0.0) sdf = sqrt(h * dot(q, q)) - radiusStart;
+        else if (k > c.x) sdf = sqrt(h * (dot(q, q) + 1.0 - 2.0 * q.y)) - radiusEnd;
+        else sdf = dot(c, q) - radiusStart;
+        t = clamp(q.y, 0.0, 1.0);
     }
     
-    vec2 dL_dx = dFdx(v_LocalPos);
-    vec2 dL_dy = dFdy(v_LocalPos);
+    float thinScale = mix(min(v_Radius.x * 2.0, 1.0), min(v_Radius.y * 2.0, 1.0), t);
+    float alpha = clamp(0.5 - sdf, 0.0, 1.0) * thinScale;
     
-    vec2 localGrad;
-    if (projLength < 0.0) {
-        localGrad = normalize(v_LocalPos);
-    } else if (projLength > v_SegmentLength) {
-        localGrad = normalize(v_LocalPos - vec2(0.0, v_SegmentLength));
-    } else {
-        localGrad = vec2(sign(v_LocalPos.x), 0.0);
+    float axisPos;
+    vec4 clip = ProjMat * vec4(tubeHit(t, axisPos), 1.0);
+    gl_FragDepth = (gl_DepthRange.diff * clip.z / clip.w + gl_DepthRange.near + gl_DepthRange.far) * 0.5;
+    
+    float dashLength = v_Dash.x;
+    if (dashLength > 0.0) {
+        float linePos = v_StartOffset + axisPos;
+        float pixelSize = max(length(vec2(dFdx(linePos), dFdy(linePos))), 0.000001);
+        
+        float cycleLength = dashLength + v_Dash.y;
+        float cycleOffset = v_Dash.z - GameTime * v_Dash.w * 1200.0;
+        float fromDashCenter = mod(linePos + cycleOffset * cycleLength + (cycleLength - dashLength) * 0.5, cycleLength) - cycleLength * 0.5;
+        
+        alpha *= clamp(0.5 - (abs(fromDashCenter) - dashLength * 0.5) / pixelSize, 0.0, 1.0);
     }
-    
-    float pixelSize = length(localGrad.x * vec2(dL_dx.x, dL_dy.x) + localGrad.y * vec2(dL_dx.y, dL_dy.y));
-    
-    float perpPixelSize = length(vec2(dL_dx.x, dL_dy.x));
-    
-    float screenLineWidth = v_LineWidth / max(perpPixelSize, 0.0001);
-    
-    float minWidth = perpPixelSize;
-    float effectiveRadius = max(v_LineWidth * 0.5, minWidth * 0.5);
-    
-    float alphaScale = min(screenLineWidth, 1.0);
-    
-    float sdf = dist3D - effectiveRadius;
-    
-    float aaWidth = pixelSize;
-    float alpha = 1.0 - smoothstep(-aaWidth, aaWidth, sdf);
-    
-    alpha *= alphaScale;
     
     if (alpha < 0.004) {
         discard;
-    }
-    
-    float dashLength = v_Dash.x;
-    float gapLength = v_Dash.y;
-    float dashOffset = v_Dash.z;
-    float animationSpeed = v_Dash.w;
-    
-    float longPixelSize = length(vec2(dL_dx.y, dL_dy.y));
-    
-    if (dashLength > 0.0) {
-        float cycleLength = dashLength + gapLength;
-        
-        float animatedOffset = dashOffset;
-        if (animationSpeed != 0.0) {
-            animatedOffset -= GameTime * animationSpeed * 1200.0;
-        }
-        
-        float dashPos = projLength + animatedOffset * cycleLength;
-        float posInCycle = mod(dashPos, cycleLength);
-        
-        float dashSdf;
-        if (posInCycle > dashLength) {
-            float distToGapEnd = cycleLength - posInCycle;
-            dashSdf = min(posInCycle - dashLength, distToGapEnd);
-        } else {
-            float distToDashEnd = dashLength - posInCycle;
-            float distFromDashStart = posInCycle;
-            dashSdf = -min(distToDashEnd, distFromDashStart);
-        }
-        
-        float dashAlpha = 1.0 - smoothstep(-longPixelSize, longPixelSize, dashSdf);
-        
-        if (dashAlpha <= 0.0) {
-            discard;
-        }
-        
-        alpha *= dashAlpha;
     }
     
     vec4 color = v_Color * ColorModulator;

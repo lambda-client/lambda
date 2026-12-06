@@ -25,6 +25,7 @@ interface EntitySelectionConfig {
 	val mobEntities: Collection<String>
 	val enablePassiveEntities: Boolean
 	val passiveEntities: Collection<String>
+	val onlyAngryNeutrals: Boolean
 	val enableVehicleEntities: Boolean
 	val vehicleEntities: Collection<String>
 	val enableProjectileEntities: Boolean

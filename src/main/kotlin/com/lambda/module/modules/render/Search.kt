@@ -17,6 +17,8 @@
 
 package com.lambda.module.modules.render
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import com.lambda.config.Group
 import com.lambda.config.blocks.ScreenLineSettings
 import com.lambda.config.blocks.WorldLineSettings
@@ -35,13 +37,20 @@ import com.lambda.config.settings.numeric.doubleSetting
 import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
+import com.lambda.event.events.ComposeEvent
+import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.graphics.mc.RenderBuilder
 import com.lambda.graphics.mc.renderer.ChunkedRenderer.Companion.chunkedRenderer
 import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
-import com.lambda.graphics.mc.renderer.RendererUtils.worldToScreenNormalized
+import com.lambda.graphics.mc.renderer.RendererUtils.screenCenter
+import com.lambda.graphics.mc.renderer.RendererUtils.worldToScreen
 import com.lambda.graphics.util.DirectionMask
 import com.lambda.graphics.util.DirectionMask.buildSideMesh
 import com.lambda.graphics.util.DynamicAABB.Companion.interpolatedBox
+import com.lambda.gui.component.ScreenLine
+import com.lambda.gui.component.ScreenLines
+import com.lambda.gui.core.observeSafe
+import com.lambda.gui.render.ComposeLayer
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
 import com.lambda.threading.runSafe
@@ -52,6 +61,7 @@ import com.lambda.util.extension.blockColor
 import com.lambda.util.extension.entityColor
 import com.lambda.util.extension.getBlockState
 import com.lambda.util.math.setAlpha
+import com.lambda.util.math.toCompose
 import com.lambda.util.world.toBlockPos
 import net.minecraft.block.BlockState
 import net.minecraft.block.Blocks
@@ -113,6 +123,7 @@ object Search : Module(
         }
 
     private val tracerBlockPositions = ConcurrentHashMap<BlockPos, Pair<Vec3d, Pair<Color, Color>>>()
+	private val tracerLayer: @Composable () -> Unit = { TracerLayer() }
 
     val chunkedRenderer = chunkedRenderer(
 	    "Search Chunked Renderer",
@@ -164,27 +175,42 @@ object Search : Module(
 							if (useNaturalColor) entityColor.setAlpha(naturalColorAlpha) else entityFillColor,
 							if (useNaturalColor) entityColor else entityOutlineColor
 						)
-						if (tracers) tracer(Pair(entity.interpolatedBox.center, getTracerColors(entityColor)))
 					}
 				}
 			}
-            if (tracers) tracerBlockPositions.values.forEach { tracer(it) }
         }
+
+		listenUnsafe<ComposeEvent> {
+			if (tracers && it.layer == ComposeLayer.WORLD) it.content(tracerLayer)
+		}
     }
 
-	private fun RenderBuilder.tracer(pair: Pair<Vec3d, Pair<Color, Color>>) {
-		val endPoint = worldToScreenNormalized(pair.first) ?: return
-		val startColor = if (useNaturalColor) pair.second.first else tracerConfig.startColor
-		val endColor = if (useNaturalColor) pair.second.second else tracerConfig.endColor
-		screenLineGradient(
-			0.5f, 0.5f,
-			startColor,
-			endPoint.x, endPoint.y,
-			endColor,
-			tracerConfig.width,
-			tracerConfig.getDashStyle()
-		)
+	@Composable
+	private fun TracerLayer() {
+		val lines by observeSafe { tracerLines() }
+		ScreenLines { lines.orEmpty() }
 	}
+
+	private fun SafeContext.tracerLines() =
+		buildList {
+			val width = tracerConfig.width
+			val center = screenCenter
+			fun tracer(position: Vec3d, colors: Pair<Color, Color>) {
+				val end = worldToScreen(position) ?: return
+				val startColor =
+					if (useNaturalColor) colors.first
+					else tracerConfig.startColor
+				val endColor =
+					if (useNaturalColor) colors.second
+					else tracerConfig.endColor
+				add(ScreenLine(center, end, startColor.toCompose(), endColor.toCompose(), width))
+			}
+			world.entities.forEach { entity ->
+				if (entity.entityGroup.nameToDisplayNameMap[entity::class.simpleName] !in entities) return@forEach
+				tracer(entity.interpolatedBox.center, getTracerColors(getEntityColor(entity)))
+			}
+			tracerBlockPositions.values.forEach { tracer(it.first, it.second) }
+		}
 
 	private fun RenderBuilder.box(boxes: List<Box>, ignoreSides: Int, fillColor: Color, lineColor: Color) {
 		boxes.forEach { box ->

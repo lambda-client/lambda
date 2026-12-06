@@ -85,7 +85,7 @@ class OpenContainerTask<R : Any> @TaskMarker @PublishedApi internal constructor(
     }
 
     init {
-        onCompletion { BaritoneHandler.cancel() }
+        onCompletion { BaritoneHandler.cancel(this@OpenContainerTask) }
 
         listen<InventoryEvent.Open> {
             if (containerState != State.Opening) return@listen
@@ -125,7 +125,7 @@ class OpenContainerTask<R : Any> @TaskMarker @PublishedApi internal constructor(
             val checkedHit = withSafeAutomated { lookAtBlock(blockPos, sides) }
                 ?: run {
                     containerState = State.Pathing
-                    if (!BaritoneHandler.isActive) BaritoneHandler.setGoalAndPath(GoalNear(blockPos, 3))
+                    if (!BaritoneHandler.isActive) BaritoneHandler.setGoalAndPath(GoalNear(blockPos, 3), this@OpenContainerTask)
                     return@listen
                 }
             if (interactConfig.rotate && !rotationRequest { rotation(checkedHit.rotation) }.submit().done) return@listen

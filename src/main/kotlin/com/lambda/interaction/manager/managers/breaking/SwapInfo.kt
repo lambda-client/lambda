@@ -26,6 +26,7 @@ import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.Prim
 import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.Secondary
 import com.lambda.interaction.manager.managers.breaking.BreakManager.calcBreakDelta
 import com.lambda.threading.withSafeAutomated
+import com.lambda.util.player.PlayerUtils.gamemode
 
 /**
  * A simple data class to store info about when the [BreakManager] should swap tool.
@@ -49,27 +50,30 @@ data class SwapInfo(
 			val threshold = getBreakThreshold()
 
 			// Plus one as this is calculated before this ticks' progress is calculated and the breakingTicks are incremented
-			val breakTicks = (if (rebreakPotential.isPossible()) RebreakHandler.reBreak?.breakingTicks
-				?: throw IllegalStateException("Rebreak BreakInfo was null when rebreak was considered possible")
-			else breakingTicks) + 1 - breakConfig.fudgeFactor
+			val breakTicks =
+				(if (rebreakPotential.isPossible()) RebreakHandler.reBreak?.breakingTicks
+					?: throw IllegalStateException("Rebreak BreakInfo was null when rebreak was considered possible")
+				else breakingTicks) + 1 - breakConfig.fudgeFactor
 
-			val swapAtEnd = run {
-				val swapTickProgress = if (type == Primary)
-					breakDelta * (breakTicks + (breakConfig.serverSwapTicks - 1).coerceAtLeast(0)).coerceAtLeast(1)
-				else {
-					val serverSwapTicks = hotbarConfig.swapPause.coerceAtLeast(3)
-					breakDelta * (breakTicks + serverSwapTicks - 1).coerceAtLeast(1)
+			val swapAtEnd = gamemode.isCreative ||
+					run {
+						val swapTickProgress = if (type == Primary) {
+							breakDelta * (breakTicks + (breakConfig.serverSwapTicks - 1).coerceAtLeast(0)).coerceAtLeast(1)
+						} else {
+							val serverSwapTicks = hotbarConfig.swapPause.coerceAtLeast(3)
+							breakDelta * (breakTicks + serverSwapTicks - 1).coerceAtLeast(1)
+						}
+						swapTickProgress >= threshold
+					}
+
+			val swap =
+				when (breakConfig.swapMode) {
+					BreakConfig.SwapMode.None -> false
+					BreakConfig.SwapMode.Start -> !breaking
+					BreakConfig.SwapMode.End -> swapAtEnd
+					BreakConfig.SwapMode.StartAndEnd -> !breaking || swapAtEnd
+					BreakConfig.SwapMode.Constant -> true
 				}
-				swapTickProgress >= threshold
-			}
-
-			val swap = when (breakConfig.swapMode) {
-				BreakConfig.SwapMode.None -> false
-				BreakConfig.SwapMode.Start -> !breaking
-				BreakConfig.SwapMode.End -> swapAtEnd
-				BreakConfig.SwapMode.StartAndEnd -> !breaking || swapAtEnd
-				BreakConfig.SwapMode.Constant -> true
-			}
 
 			SwapInfo(
 				type, this, swap,

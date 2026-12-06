@@ -46,10 +46,20 @@ abstract class Task<R> : Nameable, Muteable {
 	var parent: Task<*>? = null
 		private set
 	val subTasks = mutableListOf<Task<*>>()
+	private var pausesParent = false
+	private var pausingSubTasks = 0
+		set(value) {
+			field = value.coerceAtLeast(0)
+			if (field > 0) pause()
+			else activate()
+		}
 	private val depth: Int get() = parent?.depth?.plus(1) ?: 0
 	val size: Int get() = subTasks.sumOf { it.size } + 1
 
-	override val isMuted: Boolean get() = state == State.Paused || state == State.Init
+	override val isMuted
+		get() = state == State.Paused || state == State.Init
+	val isActive
+		get() = state == State.Running || state == State.Paused
 
 	open val isInvisible = false
 
@@ -101,8 +111,9 @@ abstract class Task<R> : Nameable, Muteable {
 			if (this@Task is RootTask) return@apply
 	    	parent.subTasks.add(this)
 	    	this@Task.parent = parent
-	    	if (pauseParent) {
-			    if (parent !is RootTask) parent.pause()
+	    	if (pauseParent && parent !is RootTask) {
+				pausesParent = true
+				parent.pausingSubTasks++
 		    }
 			state = State.Running
 	    	runSafe {
@@ -215,8 +226,8 @@ abstract class Task<R> : Nameable, Muteable {
 			completionCallbacks.forEach { it.invoke(this) }
 		}
 
+		parent?.onSubTaskCompletion(this)
 		if (removeFromParent) parent?.subTasks?.remove(this)
-		parent?.activate()
 	}
 
 	@TaskMarker
@@ -237,10 +248,14 @@ abstract class Task<R> : Nameable, Muteable {
 		state = State.Running
 	}
 
-	@TaskMarker
-	protected open fun onSubTaskSuccess(subTask: Task<*>) {
-		activate()
+	private fun releaseParent() {
+		if (!pausesParent) return
+		pausesParent = false
+		parent?.pausingSubTasks--
 	}
+
+	@TaskMarker
+	protected open fun onSubTaskSuccess(subTask: Task<*>) {}
 
 	@TaskMarker
 	protected open fun onSubTaskFailure(subTask: Task<*>, cause: Throwable) {
@@ -249,7 +264,7 @@ abstract class Task<R> : Nameable, Muteable {
 
 	@TaskMarker
 	protected open fun onSubTaskCompletion(subTask: Task<*>) {
-		activate()
+		subTask.releaseParent()
 	}
 
 	/**

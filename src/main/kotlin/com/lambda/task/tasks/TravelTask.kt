@@ -48,11 +48,11 @@ class TravelTask @TaskMarker internal constructor(
 
 	override fun SafeContext.onStart() {
 		if (checkFinish()) return
-		BaritoneHandler.setGoalAndPath(goal)
+		BaritoneHandler.setGoalAndPath(goal, this@TravelTask)
 	}
 
 	init {
-		onCompletion { BaritoneHandler.cancel() }
+		onCompletion { BaritoneHandler.cancel(this@TravelTask) }
 
 		listen<TickEvent.Pre> {
 			if (checkFinish()) return@listen
@@ -63,7 +63,7 @@ class TravelTask @TaskMarker internal constructor(
 
 			if (idleTicks >= RE_PATH_TICKS) {
 				idleTicks = 0
-				BaritoneHandler.setGoalAndPath(goal)
+				BaritoneHandler.setGoalAndPath(goal, this@TravelTask)
 			}
 
 			stuckTicks =

@@ -161,7 +161,7 @@ class BuildTask @TaskMarker internal constructor(
 		apply { preTickCallbacks.add(callback) }
 
 	init {
-		onCompletion { BaritoneHandler.cancel() }
+		onCompletion { BaritoneHandler.cancel(this@BuildTask) }
 
 		listen<TickEvent.Post> {
 			if (checkEmpty() || !async) return@listen
@@ -316,11 +316,11 @@ class BuildTask @TaskMarker internal constructor(
 				if (!buildConfig.pathing) return
 				val sim = blueprint.simulation()
 				val goal = BuildGoal(sim, player.blockPos)
-				BaritoneHandler.setGoalAndPath(goal)
+				BaritoneHandler.setGoalAndPath(goal, this@BuildTask)
 			}
 
 			is Navigable -> {
-				if (buildConfig.pathing) BaritoneHandler.setGoalAndPath(result.goal ?: return)
+				if (buildConfig.pathing) BaritoneHandler.setGoalAndPath(result.goal ?: return, this@BuildTask)
 			}
 
 			is Contextual -> {

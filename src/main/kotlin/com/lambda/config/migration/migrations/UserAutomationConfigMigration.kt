@@ -25,7 +25,7 @@ import com.lambda.config.migration.StepConfigMigration
 @Suppress("unused")
 object UserAutomationConfigMigration : StepConfigMigration() {
 	override val category = UserAutomationCategory
-	override val latestVersion = 3
+	override val latestVersion = 4
 
 	init {
 		step(1, 2) { root ->
@@ -34,8 +34,13 @@ object UserAutomationConfigMigration : StepConfigMigration() {
 		}
 
 		step(2, 3) { root ->
+			val count = MigrationUtils.convertLineWidthsToDp(category, root)
+			LOG.info("Migrated User Automation config category schema v2 -> v3: $count line widths converted")
+		}
+
+		step(3, 4) { root ->
 			val count = MigrationUtils.millisToTicks(root, "Limit Timeframe", 1..30)
-			LOG.info("Migrated User Automation config category schema v2 -> v3: $count settings converted to ticks")
+			LOG.info("Migrated User Automation config category schema v3 -> v4: $count settings converted to ticks")
 		}
 	}
 }

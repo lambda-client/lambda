@@ -142,6 +142,7 @@ class BreakSim internal constructor(simInfo: SimInfo)
 			stackSelection(1) {
 				countEmptyAsOne()
 				alwaysWholeStacks()
+				canMine(state, pos)
 				if (breakConfig.efficientOnly) isEfficientForBreaking(state)
 				if (breakConfig.suitableToolsOnly) isSuitableForBreaking(state)
 				if (breakConfig.forceSilkTouch) withEnchantment(Enchantments.SILK_TOUCH)

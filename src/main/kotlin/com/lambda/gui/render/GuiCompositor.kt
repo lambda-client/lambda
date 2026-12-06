@@ -25,6 +25,11 @@ import com.mojang.blaze3d.buffers.Std140SizeCalculator
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.FilterMode
 import com.mojang.blaze3d.textures.GpuTextureView
+import net.minecraft.client.gl.RenderPipelines
+import net.minecraft.client.gui.DrawContext
+import net.minecraft.client.gui.render.state.TexturedQuadGuiElementRenderState
+import net.minecraft.client.texture.TextureSetup
+import org.joml.Matrix3x2f
 import org.lwjgl.system.MemoryStack
 import java.awt.Color
 import java.util.*
@@ -114,6 +119,28 @@ internal object GuiCompositor {
 				pass.bindTexture("InSampler", layer, nearest)
 				pass.draw(0, 3)
 			}
+	}
+
+	fun submit(context: DrawContext, layer: GpuTextureView) {
+		val nearest = RenderSystem.getSamplerCache().get(FilterMode.NEAREST)
+		val pose = Matrix3x2f(context.matrices).scale(1f / mc.window.scaleFactor)
+		context.state.addSimpleElement(
+			TexturedQuadGuiElementRenderState(
+				RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+				TextureSetup.of(layer, nearest),
+				pose,
+				0,
+				0,
+				mc.window.framebufferWidth,
+				mc.window.framebufferHeight,
+				0f,
+				1f,
+				1f,
+				0f,
+				-1,
+				null
+			)
+		)
 	}
 
 	private fun writeUniforms(effects: Effects) {

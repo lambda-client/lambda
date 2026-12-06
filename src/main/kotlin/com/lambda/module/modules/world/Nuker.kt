@@ -29,6 +29,7 @@ import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
 import com.lambda.event.events.PlayerEvent
+import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.interaction.construction.blueprint.TickingBlueprint.Companion.tickingBlueprint
 import com.lambda.interaction.construction.verify.TargetState
@@ -81,7 +82,8 @@ object Nuker : Module(
 				}
 			}
 
-		onEnable {
+		listen<TickEvent.Pre> {
+			if (buildTask?.isActive == true) return@listen
 			startBuildTask()
 		}
 

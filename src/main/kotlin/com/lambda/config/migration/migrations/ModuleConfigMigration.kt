@@ -26,7 +26,7 @@ import tools.jackson.databind.node.ObjectNode
 @Suppress("unused")
 object ModuleConfigMigration : StepConfigMigration() {
 	override val category = ModuleCategory
-	override val latestVersion = 5
+	override val latestVersion = 7
 
 	init {
 		step(1, 2) { root ->
@@ -38,22 +38,16 @@ object ModuleConfigMigration : StepConfigMigration() {
 			val autoUpdater = root.get("AutoUpdater") ?: return@step
 			if (!autoUpdater.isObject) return@step
 			val settings = autoUpdater.get("Settings") ?: return@step
-			val loaderPromptHandled = settings.get("Loader Prompt Handled") ?: return@step
-			if (!loaderPromptHandled.isBoolean) return@step
-			val properties = autoUpdater.asObject().objectOrCreate("Properties")
-			properties.put("loaderPromptHandled", loaderPromptHandled.asString())
+			val loaderPromptHandled = settings.get("Loader Prompt Handled")
+			if (loaderPromptHandled != null && loaderPromptHandled.isBoolean) {
+				val properties = autoUpdater.asObject().objectOrCreate("Properties")
+				properties.put("loaderPromptHandled", loaderPromptHandled.asString())
+			}
+			val loaderBranch = settings.get("Loader Branch")
+			if (settings.isObject && loaderBranch != null && loaderBranch.isString && loaderBranch.asString() == "Snapshot") {
+				settings.asObject().put("Loader Branch", "Dev")
+			}
 			LOG.info("Module config category schema v2 -> v3")
-		}
-
-		step(2, 3) { root ->
-			val autoUpdater = root.get("AutoUpdater") ?: return@step
-			if (!autoUpdater.isObject) return@step
-			val settings = autoUpdater.get("Settings") ?: return@step
-			if (!settings.isObject) return@step
-			val loaderBranch = settings.get("Loader Branch") ?: return@step
-			if (!loaderBranch.isString) return@step
-			if (loaderBranch.asString() != "Snapshot") return@step
-			settings.asObject().put("Loader Branch", "Dev")
 		}
 
 		step(3, 4) { root ->
@@ -68,15 +62,22 @@ object ModuleConfigMigration : StepConfigMigration() {
 		}
 
 		step(4, 5) { root ->
-			var count = 0
-			root.propertyStream().forEach { (_, module) ->
-				val settings = module.get("Settings") as? ObjectNode ?: return@forEach
-				val shown = settings.remove("Show In ClickGui") ?: return@forEach
-				if (!settings.has("Show In Click GUI")) settings.set("Show In Click GUI", shown)
-				count++
+			root.remove("TaskFlowHud")?.let { taskFlow ->
+				if (!root.has("TaskFlow")) root.set("TaskFlow", taskFlow)
 			}
-			val ticks = MigrationUtils.millisToTicks(root, "Sign Write Delay", 2..20)
-			LOG.info("Migrated Module config category schema v4 -> v5: $count settings renamed, $ticks settings converted to ticks")
+			val nametags = root.get("Nametags")?.get("Settings")?.get("General") as? ObjectNode
+			nametags?.remove("Text Size")
+			LOG.info("Migrated Module config category schema v4 -> v5: TaskFlowHud renamed to TaskFlow, Nametags Text Size reset")
+		}
+
+		step(5, 6) { root ->
+			val count = MigrationUtils.convertLineWidthsToDp(category, root)
+			LOG.info("Migrated Module config category schema v5 -> v6: $count line widths converted")
+		}
+
+		step(6, 7) { root ->
+			val count = MigrationUtils.millisToTicks(root, "Sign Write Delay", 2..20)
+			LOG.info("Migrated Module config category schema v6 -> v7: $count settings converted to ticks")
 		}
 	}
 }

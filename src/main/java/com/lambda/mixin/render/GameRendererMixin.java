@@ -23,6 +23,7 @@ import com.lambda.event.events.RenderEvent;
 import com.lambda.graphics.RenderMain;
 import com.lambda.graphics.outline.OutlineCapturingQueue;
 import com.lambda.gui.LambdaGui;
+import com.lambda.gui.render.ComposeLayer;
 import com.lambda.module.modules.render.BlockOutline;
 import com.lambda.module.modules.render.Bobbing;
 import com.lambda.module.modules.render.NoRender;
@@ -88,6 +89,11 @@ public class GameRendererMixin {
         Zoom.updateCurrentZoom();
         return original / Zoom.getLerpedZoom();
     }
+
+	@Inject(method = "renderWorld", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/GameRenderer;renderHand(FZLorg/joml/Matrix4f;)V", shift = At.Shift.AFTER))
+	private void onHandRenderComplete(RenderTickCounter tickCounter, CallbackInfo ci) {
+		ComposeLayer.HAND.render();
+	}
 
     @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;render(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;)V", shift = At.Shift.AFTER))
     private void onGuiRenderComplete(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {

@@ -19,6 +19,7 @@ package com.lambda.gui.core
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SnapshotMutationPolicy
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,9 +33,13 @@ val LocalPresence = staticCompositionLocalOf { { 1f } }
 internal val LocalObservations = staticCompositionLocalOf<Observations> { error("observe was called outside the interface") }
 
 @Composable
-fun <T> observe(read: () -> T): State<T> {
+fun <T> observe(
+	equals: (T, T) -> Boolean = { a, b -> a == b },
+	read: () -> T
+): State<T> {
 	val observations = LocalObservations.current
-	val observation = remember { Observation(read) }
+	val observation = remember { Observation(equals, read) }
+	observation.equality = equals
 	observation.read = read
 	DisposableEffect(observations) {
 		observations.active += observation
@@ -44,10 +49,22 @@ fun <T> observe(read: () -> T): State<T> {
 }
 
 @Composable
-fun <T> observeSafe(read: SafeContext.() -> T): State<T?> = observe { runSafe(read) }
+fun <T> observeSafe(
+	equals: (T?, T?) -> Boolean = { a, b -> a == b },
+	read: SafeContext.() -> T
+): State<T?> = observe(equals) { runSafe(read) }
 
-internal class Observation<T>(var read: () -> T) {
-	val state = mutableStateOf(read())
+internal class Observation<T>(
+	var equality: (T, T) -> Boolean = { a, b -> a == b },
+	var read: () -> T
+) {
+	val state =
+		mutableStateOf(
+			read(),
+			object : SnapshotMutationPolicy<T> {
+				override fun equivalent(a: T, b: T) = equality(a, b)
+			}
+		)
 
 	fun refresh() {
 		state.value = read()

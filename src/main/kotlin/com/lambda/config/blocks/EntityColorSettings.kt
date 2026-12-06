@@ -22,6 +22,8 @@ import com.lambda.config.ConfigBlock
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.complex.colorSetting
 import com.lambda.context.SafeContext
+import com.lambda.interaction.handler.handlers.AngerHandler
+import com.lambda.interaction.handler.handlers.AngerHandler.isNeutral
 import com.lambda.interaction.handler.handlers.FriendHandler.isFriend
 import com.lambda.util.EntityUtils.EntityGroup
 import com.lambda.util.EntityUtils.entityGroup
@@ -45,6 +47,9 @@ class EntityColorSettings(override val c: Config) : ConfigBlock, EntityColorsCon
 	override val friendColor by c.colorSetting("Friend Color", Color(0, 255, 255)) { !useNaturalColors || separateFriendColor }
 	override val mobColor by c.colorSetting("Mob Color", Color(255, 70, 50)) { !useNaturalColors }
 	override val passiveColor by c.colorSetting("Passive Color", Color(0, 255, 0)) { !useNaturalColors }
+	override val separateAngerColors by c.boolSetting("Separate Anger Colors", true, "Colors neutral mobs like endermen, zombified piglins and iron golems by whether they are after you")
+	override val angryColor by c.colorSetting("Angry Color", Color(255, 0, 0), "Neutral mobs that are after you") { separateAngerColors }
+	override val calmColor by c.colorSetting("Calm Color", Color(255, 200, 0), "Neutral mobs that leave you alone") { separateAngerColors }
 	override val vehicleColor by c.colorSetting("Vehicle Color", Color(200, 150, 100)) { !useNaturalColors }
 	override val projectileColor by c.colorSetting("Projectile Color", Color(200, 200, 200)) { !useNaturalColors }
 	override val bossColor by c.colorSetting("Boss Color", Color(255, 100, 0)) { !useNaturalColors }
@@ -56,6 +61,7 @@ class EntityColorSettings(override val c: Config) : ConfigBlock, EntityColorsCon
 	fun getColor(entity: Entity): Color {
 		val group = entity.entityGroup
 		return if (useNaturalColors && !hasSpecialCase(entity, group)) entityColor(entity)
+		else if (separateAngerColors && entity.isNeutral) if (AngerHandler.isCalm(entity)) calmColor else angryColor
 		else when (group) {
 			EntityGroup.Player ->
 				when {
@@ -85,6 +91,6 @@ class EntityColorSettings(override val c: Config) : ConfigBlock, EntityColorsCon
 		else blockColor
 
 	private fun hasSpecialCase(entity: Entity, group: EntityGroup) =
-		group == EntityGroup.Player &&
+		(separateAngerColors && entity.isNeutral) || group == EntityGroup.Player &&
 				((entity is OtherClientPlayerEntity && entity.isFriend && separateFriendColor) || playerDistanceGradient)
 }

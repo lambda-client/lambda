@@ -63,6 +63,7 @@ import com.lambda.util.KeyCode
 import com.lambda.util.Mouse
 import com.lambda.util.StringUtils.capitalize
 import com.lambda.util.extension.CommandBuilder
+import net.minecraft.client.util.InputUtil
 import net.minecraft.command.CommandRegistryAccess
 import org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT
 import org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SUPER
@@ -137,6 +138,9 @@ class KeybindSetting(
     }
 
     private fun onButtonEvent(event: ButtonEvent) {
+		val debugKey = mc.options.debugModifierKey.boundKey
+		val debugKeyHeld = debugKey.category == InputUtil.Type.KEYSYM && debugKey != InputUtil.UNKNOWN_KEY && InputUtil.isKeyPressed(mc.window, debugKey.code)
+		if (value.key != debugKey.code && debugKeyHeld) return
         if (mc.options.commandKey.isPressed ||
             (screenCheck && mc.currentScreen != null) ||
             !event.satisfies(value)) return
