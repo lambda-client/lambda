@@ -17,18 +17,18 @@
 
 package com.lambda.interaction.handler.handlers
 
+import com.lambda.Lambda.mc
 import com.lambda.config.blocks.BuildConfig
 import com.lambda.context.Automated
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
-import com.lambda.util.ClientTicks
 
 internal object PacketLimitHandler {
 	private val packetLimitMap = PacketType.entries.associateWith { LimitHandler() }
 
 	init {
 		listen<TickEvent.Pre>(priority = { Int.MAX_VALUE }) {
-			val now = ClientTicks.now
+			val now = mc.uptimeInTicks
 			packetLimitMap.values.forEach { it.removeStale(now) }
 		}
 	}
@@ -38,7 +38,7 @@ internal object PacketLimitHandler {
 		val handler = packetLimitMap[packetType] ?: return 0
 		handler.maxPacketsThisTimeframe = packetType.maxPacketsPerTimeframe(automated.buildConfig)
 		handler.timeframe = automated.buildConfig.limitTimeframe
-		handler.removeStale(ClientTicks.now)
+		handler.removeStale(mc.uptimeInTicks)
 		return (handler.maxPacketsThisTimeframe - handler.packetTicks.size).coerceAtLeast(0)
 	}
 
@@ -48,7 +48,7 @@ internal object PacketLimitHandler {
 
 	fun sentPackets(packetCount: Int, packetType: PacketType) {
 		packetLimitMap[packetType]?.let { handler ->
-			val now = ClientTicks.now
+			val now = mc.uptimeInTicks
 			repeat(packetCount) { handler.packetTicks.addLast(now) }
 		}
 	}

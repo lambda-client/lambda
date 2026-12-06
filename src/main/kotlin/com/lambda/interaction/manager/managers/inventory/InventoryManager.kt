@@ -18,6 +18,7 @@
 package com.lambda.interaction.manager.managers.inventory
 
 import com.lambda.Lambda.LOG
+import com.lambda.Lambda.mc
 import com.lambda.config.ClientConfig
 import com.lambda.config.ClientConfig.verboseDebug
 import com.lambda.context.AutomatedSafeContext
@@ -38,7 +39,6 @@ import com.lambda.interaction.manager.managers.inventory.InventoryManager.filter
 import com.lambda.interaction.manager.managers.inventory.InventoryManager.indexInventoryChanges
 import com.lambda.threading.runSafe
 import com.lambda.threading.withSafeAutomated
-import com.lambda.util.ClientTicks
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation
 import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen
 import net.minecraft.item.ItemStack
@@ -68,7 +68,7 @@ object InventoryManager : Manager<InventoryRequest>(3) {
 			{ a, b -> ItemStack.areEqual(a, b) },
 			{ it.copy() },
 			ClientConfig.desyncTimeout * 50L,
-			{ Instant.fromEpochMilliseconds(ClientTicks.now * 50L) }
+			{ Instant.fromEpochMilliseconds(mc.uptimeInTicks * 50L) }
 		)
 
 	private var actionsThisTick = 0

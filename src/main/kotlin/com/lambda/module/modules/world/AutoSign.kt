@@ -25,7 +25,7 @@ import com.lambda.event.events.GuiEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
-import com.lambda.util.ClientTicks
+import com.lambda.threading.runSafeInTicks
 import com.lambda.util.PacketUtils.sendPacket
 import net.minecraft.block.entity.HangingSignBlockEntity
 import net.minecraft.client.gui.screen.ingame.AbstractSignEditScreen
@@ -94,7 +94,7 @@ object AutoSign : Module(
 			if (autoClose) {
 				val pos = event.sign.pos
 				val messages = editor.messages.copyOf()
-				ClientTicks.runLater(signWriteDelay) {
+				runSafeInTicks(signWriteDelay) {
 					connection.sendPacket {
 						UpdateSignC2SPacket(
 							pos,

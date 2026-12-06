@@ -65,8 +65,6 @@ abstract class Manager<R : Request>(
 
 	private var actingOwner: Any? = null
 
-	val leased: Boolean get() = leaseOwner != null
-
 	fun holdsLease(owner: Any): Boolean = leaseOwner === owner
 
 	/**

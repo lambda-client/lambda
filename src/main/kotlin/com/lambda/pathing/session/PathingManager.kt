@@ -156,7 +156,6 @@ object PathingManager : Manager<PathingRequest>(0) {
 	}
 
 	init {
-		RotationManager.holdVanillaOverridesWhile { session?.steersRotation == true }
 		listenUnsafe<ConnectionEvent.Disconnect> {
 			clear()
 			body = null

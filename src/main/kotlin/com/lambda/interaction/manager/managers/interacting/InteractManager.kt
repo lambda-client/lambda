@@ -44,6 +44,7 @@ import com.lambda.interaction.manager.managers.interacting.InteractManager.popul
 import com.lambda.interaction.manager.managers.interacting.InteractManager.potentialInteractions
 import com.lambda.interaction.manager.managers.inventory.inventoryRequest
 import com.lambda.module.modules.world.AutoSign
+import com.lambda.threading.runSafeInTicks
 import com.lambda.threading.withSafeAutomated
 import com.lambda.util.BlockUtils.blockState
 import com.lambda.util.PacketUtils.sendPacket
@@ -69,7 +70,6 @@ import net.minecraft.util.math.BlockPos
 import net.minecraft.world.GameMode
 import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.util.BlockUtils.matches
-import com.lambda.util.ClientTicks
 import net.minecraft.util.hit.HitResult
 import net.minecraft.util.math.Direction
 import net.minecraft.util.math.Vec3d
@@ -160,7 +160,9 @@ object InteractManager : Manager<InteractRequest>(1), PositionBlocking {
 		}
 		mc.itemUseCooldown = VANILLA_USE_COOLDOWN
 		val result = actingAs(owner) {
-			with(RotationManager) { withServerLook { withoutVanillaOverrides { interaction.interactBlock(player, Hand.MAIN_HAND, target) } } }
+			RotationManager.actingAs(owner) {
+				with(RotationManager) { withServerLook { withoutVanillaOverrides { interaction.interactBlock(player, Hand.MAIN_HAND, target) } } }
+			}
 		}
 		PacketLimitHandler.sentPackets(1, PacketType.Interaction)
 		interactionsThisTick++
@@ -264,7 +266,7 @@ object InteractManager : Manager<InteractRequest>(1), PositionBlocking {
 				val expectedState = ctx.expectedState
 				if (ctx.preProcessingInfo.placing && expectedState.block is AbstractSignBlock) {
 					cancellingSignScreens++
-					ClientTicks.runLater(AutoSign.signWriteDelay) {
+					runSafeInTicks(AutoSign.signWriteDelay) {
 						connection.sendPacket {
 							UpdateSignC2SPacket(ctx.blockPos, true, "", "", "", "")
 						}

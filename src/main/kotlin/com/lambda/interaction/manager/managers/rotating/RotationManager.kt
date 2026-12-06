@@ -20,6 +20,7 @@ package com.lambda.interaction.manager.managers.rotating
 import com.lambda.Lambda.mc
 import com.lambda.context.AutomatedSafeContext
 import com.lambda.context.SafeContext
+import com.lambda.event.callback.ICancellable
 import com.lambda.event.events.PlayerEvent
 import com.lambda.event.events.RenderEvent
 import com.lambda.event.events.TickEvent
@@ -31,7 +32,6 @@ import com.lambda.interaction.manager.managers.rotating.RotationManager.activeRo
 import com.lambda.interaction.manager.managers.rotating.RotationManager.serverRotation
 import com.lambda.interaction.manager.managers.rotating.RotationManager.updateActiveRotation
 import com.lambda.threading.runSafe
-import com.lambda.util.ClientTicks
 import com.lambda.util.extension.rotation
 import com.lambda.util.math.Vec2d
 import com.lambda.util.math.lerp
@@ -41,7 +41,6 @@ import net.minecraft.client.input.Input
 import net.minecraft.util.hit.EntityHitResult
 import net.minecraft.util.math.MathHelper
 import net.minecraft.util.math.Vec2f
-import kotlin.math.abs
 
 /**
  * Manager designed to rotate the player and adjust movement input to match the camera's direction.
@@ -79,10 +78,6 @@ object RotationManager : Manager<RotationRequest>(
 
 	private var pauseVanillaOverrides = false
 
-	private val overrideHolds = ArrayList<() -> Boolean>()
-
-	private val vanillaOverridesPaused: Boolean get() = pauseVanillaOverrides || overrideHolds.any { it() }
-
 	override fun load(): String {
 		super.load()
 
@@ -112,13 +107,19 @@ object RotationManager : Manager<RotationRequest>(
 		}
 
         // Override user interactions with max priority
-        listen<PlayerEvent.Attack.Block>({ Int.MAX_VALUE }) { if (!vanillaOverridesPaused) activeRotation = player.rotation }
-        listen<PlayerEvent.Attack.Entity>({ Int.MAX_VALUE }) { if (!vanillaOverridesPaused) activeRotation = player.rotation }
-        listen<PlayerEvent.Interact.Item>({ Int.MAX_VALUE }) { if (!vanillaOverridesPaused) activeRotation = player.rotation }
-        listen<PlayerEvent.Interact.Block>({ Int.MAX_VALUE }) { if (!vanillaOverridesPaused) activeRotation = player.rotation }
-        listen<PlayerEvent.Interact.Entity>({ Int.MAX_VALUE }) { if (!vanillaOverridesPaused) activeRotation = player.rotation }
+        listen<PlayerEvent.Attack.Block>({ Int.MAX_VALUE }) { overrideUserAction(it) }
+        listen<PlayerEvent.Attack.Entity>({ Int.MAX_VALUE }) { overrideUserAction(it) }
+        listen<PlayerEvent.Interact.Item>({ Int.MAX_VALUE }) { overrideUserAction(it) }
+        listen<PlayerEvent.Interact.Block>({ Int.MAX_VALUE }) { overrideUserAction(it) }
+        listen<PlayerEvent.Interact.Entity>({ Int.MAX_VALUE }) { overrideUserAction(it) }
+        listen<PlayerEvent.Breaking.Update>({ Int.MAX_VALUE }) { if (refusesForeign) it.cancel() }
 
 		return "Loaded Rotation Manager"
+	}
+
+	private fun SafeContext.overrideUserAction(event: ICancellable) {
+		if (refusesForeign) event.cancel()
+		else if (!pauseVanillaOverrides) activeRotation = player.rotation
 	}
 
 	override fun onLeased() {
@@ -173,10 +174,6 @@ object RotationManager : Manager<RotationRequest>(
 	fun setPlayerRotation(rotation: Rotation) {
 		setPlayerYaw(rotation.yaw)
 		setPlayerPitch(rotation.pitch)
-	}
-
-	fun holdVanillaOverridesWhile(condition: () -> Boolean) {
-		overrideHolds += condition
 	}
 
 	fun <T> withoutVanillaOverrides(block: () -> T): T {
@@ -279,7 +276,7 @@ object RotationManager : Manager<RotationRequest>(
 			look.nearest(serverRotation, target)
 		} else {
 			val limits = MouseHand.Limits(config.turnSpeed, config.turnAcceleration, config.turnNoise)
-			val step = hand.step(serverRotation, target, look, limits, ClientTicks.now)
+			val step = hand.step(serverRotation, target, look, limits, mc.uptimeInTicks)
 			pendingStep = step
 			look.turn(serverRotation, step.dx, step.dy)
 		}
@@ -297,12 +294,6 @@ object RotationManager : Manager<RotationRequest>(
 			mc.options.invertMouseX.value,
 			mc.options.invertMouseY.value,
 		)
-
-	private val SafeContext.sentRotation: Rotation get() = if (BaritoneHandler.isActive) player.rotation else serverRotation
-
-	fun SafeContext.reachedYaw(yaw: Double): Boolean = abs(Rotation.wrap(yaw - sentRotation.yaw)) <= look.degreesPerCount / 2
-
-	fun SafeContext.reachedPitch(pitch: Double): Boolean = abs(pitch - sentRotation.pitch) <= look.degreesPerCount / 2
 
 	@JvmStatic
 	fun resetYaw(yaw: Double, active: Boolean) {

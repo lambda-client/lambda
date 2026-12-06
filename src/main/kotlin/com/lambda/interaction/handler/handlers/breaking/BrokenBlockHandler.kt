@@ -17,6 +17,7 @@
 
 package com.lambda.interaction.handler.handlers.breaking
 
+import com.lambda.Lambda.mc
 import com.lambda.config.ClientConfig.verboseDebug
 import com.lambda.config.automation.AutomationConfig.Companion.DEFAULT
 import com.lambda.config.blocks.BreakConfig.BreakConfirmationMode
@@ -36,7 +37,6 @@ import com.lambda.util.BlockUtils.fluidState
 import com.lambda.util.BlockUtils.isEmpty
 import com.lambda.util.BlockUtils.isNotBroken
 import com.lambda.util.BlockUtils.matches
-import com.lambda.util.ClientTicks
 import com.lambda.util.CommunicationUtils.warn
 import com.lambda.util.collections.LimitedDecayQueue
 import com.lambda.util.player.PlayerUtils.gamemode
@@ -53,7 +53,7 @@ import java.util.*
  */
 internal object BrokenBlockHandler : PostActionHandler<BreakInfo>() {
 	override val pendingActions = LimitedDecayQueue<BreakInfo>(
-		DEFAULT.buildConfig.maxPendingActions, DEFAULT.buildConfig.actionTimeout.toLong(), ClientTicks::now
+		DEFAULT.buildConfig.maxPendingActions, DEFAULT.buildConfig.actionTimeout.toLong(), { mc.uptimeInTicks }
 	) { info ->
 		runSafe {
 			val pos = info.context.blockPos
