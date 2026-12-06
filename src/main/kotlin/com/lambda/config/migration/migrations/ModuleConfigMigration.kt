@@ -26,7 +26,7 @@ import tools.jackson.databind.node.ObjectNode
 @Suppress("unused")
 object ModuleConfigMigration : StepConfigMigration() {
 	override val category = ModuleCategory
-	override val latestVersion = 6
+	override val latestVersion = 7
 
 	init {
 		step(1, 2) { root ->
@@ -73,6 +73,11 @@ object ModuleConfigMigration : StepConfigMigration() {
 		step(5, 6) { root ->
 			val count = MigrationUtils.convertLineWidthsToDp(category, root)
 			LOG.info("Migrated Module config category schema v5 -> v6: $count line widths converted")
+		}
+
+		step(6, 7) { root ->
+			val count = MigrationUtils.mergeLineColors(category, root)
+			LOG.info("Migrated Module config category schema v6 -> v7: $count line colors merged")
 		}
 	}
 }

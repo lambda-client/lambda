@@ -198,7 +198,7 @@ object OutlineRenderer {
 
         val allStyleKeys = (depthTestedEntityGroups.keys + xrayEntityGroups.keys + depthTestedBlockGroups.keys + xrayBlockGroups.keys).distinct()
 
-        for (styleKey in allStyleKeys) {
+        allStyleKeys.forEach { styleKey ->
             OutlineIdBuffer.beginFrame()
 
             val depthTestedIds = depthTestedEntityGroups[styleKey]
@@ -229,7 +229,7 @@ object OutlineRenderer {
                     !depthTestedBlocks.isNullOrEmpty() -> depthTestedBlocks.first().second
                     !xrayBlocks.isNullOrEmpty() -> xrayBlocks.first().second
                     else -> null
-                } ?: continue
+                } ?: return@forEach
                 applyEdgeDetection(representativeStyle)
             }
         }

@@ -17,11 +17,10 @@
 
 package com.lambda.module.modules.debug
 
+import com.lambda.Lambda.mc
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
-import com.lambda.graphics.mc.ItemOverlay
-import com.lambda.graphics.mc.LineDashStyle.Companion.marchingAnts
 import com.lambda.graphics.mc.RenderBuilder.SDFGlow
 import com.lambda.graphics.mc.RenderBuilder.SDFOutline
 import com.lambda.graphics.mc.RenderBuilder.SDFShadow
@@ -37,8 +36,8 @@ import com.lambda.util.extension.prevPos
 import com.lambda.util.extension.tickDelta
 import com.lambda.util.math.lerp
 import com.lambda.util.world.toBlockPos
-import net.minecraft.item.ItemStack
-import net.minecraft.item.Items
+import net.minecraft.block.Blocks
+import net.minecraft.registry.Registries
 import net.minecraft.util.Identifier
 import net.minecraft.util.math.Box
 import net.minecraft.util.math.ChunkPos
@@ -64,15 +63,13 @@ object ChunkedRendererTest : Module(
 				updated = true
 
 				val startPos = lerp(mc.tickDelta, player.prevPos, player.pos)
-				lineGradient(
+				line(
 					startPos,
-					Color.BLUE,
 					startPos.offset(Direction.EAST, 5.0),
-					Color.RED,
-					0.1f,
-					marchingAnts(1f)
+					Color.BLUE,
+					0.1f
 				)
-				worldText(
+				text(
 					"Test sdf font!",
 					startPos.offset(Direction.EAST, 5.0),
 					style = SDFStyle(
@@ -82,35 +79,22 @@ object ChunkedRendererTest : Module(
 					)
 				)
 
-				val worldImagePos = startPos.offset(Direction.NORTH, 3.0).add(0.0, 1.5, 0.0)
-				worldImage(
+				val imagePos = startPos.offset(Direction.NORTH, 3.0).add(0.0, 1.5, 0.0)
+				image(
 					texture = Identifier.ofVanilla("textures/item/diamond.png"),
-					pos = worldImagePos,
+					pos = imagePos,
 					size = 0.8f,
 					tint = Color.WHITE
 				)
 
-				worldImage(
+				image(
 					texture = Identifier.ofVanilla("textures/item/netherite_sword.png"),
-					pos = worldImagePos.offset(Direction.EAST, 2.0),
+					pos = imagePos.offset(Direction.EAST, 2.0),
 					size = 0.8f,
-					tint = Color.WHITE,
-					hasOverlay = true
+					tint = Color.WHITE
 				)
 
-				val stoneState = net.minecraft.block.Blocks.STONE.defaultState
-				val stoneModel = mc.bakedModelManager.blockModels.getModel(stoneState)
-				val stoneRandom = Random.create()
-				val stoneParts = stoneModel.getParts(stoneRandom)
-
-				stoneParts.forEach { part ->
-					model(
-						part,
-						pos = startPos.offset(Direction.WEST, 2.0).add(0.0, 1.0, 0.0),
-						scale = Vec3d(1.0, 1.0, 1.0),
-						pixelPerfect = true
-					)
-				}
+				model(Blocks.STONE.defaultState, startPos.offset(Direction.WEST, 2.0).add(0.0, 1.0, 0.0))
 			}
 		}
 
@@ -128,19 +112,25 @@ object TickedRendererTest : Module(
 ) {
 	private val throughWalls by boolSetting("Through Walls", true)
 
+	private val tintedStates by lazy {
+		Registries.BLOCK.map { it.defaultState }.filter { state ->
+			mc.bakedModelManager.blockModels.getModel(state).getParts(Random.create()).any { part ->
+				(Direction.entries + null).any { direction -> part.getQuads(direction).any { it.tintIndex != -1 } }
+			}
+		}
+	}
+
 	init {
 		tickedRenderer("TickedRendererTest", depthTest = { !throughWalls }) {
 			runSafe {
 				val startPos = lerp(mc.tickDelta, player.prevPos, player.pos)
-				lineGradient(
+				line(
 					startPos,
-					Color.BLUE,
 					startPos.offset(Direction.EAST, 5.0),
-					Color.RED,
-					0.1f,
-					marchingAnts(1f)
+					Color.BLUE,
+					0.1f
 				)
-				worldText(
+				text(
 					"Test sdf font!",
 					startPos.offset(Direction.EAST, 5.0),
 					style = SDFStyle(
@@ -150,34 +140,29 @@ object TickedRendererTest : Module(
 					)
 				)
 
-				val worldImagePos = startPos.offset(Direction.NORTH, 3.0).add(0.0, 1.5, 0.0)
-				worldImage(
+				val imagePos = startPos.offset(Direction.NORTH, 3.0).add(0.0, 1.5, 0.0)
+				image(
 					texture = Identifier.ofVanilla("textures/item/diamond.png"),
-					pos = worldImagePos,
+					pos = imagePos,
 					size = 0.8f,
 					tint = Color.WHITE
 				)
 
-				worldImage(
+				image(
 					texture = Identifier.ofVanilla("textures/item/netherite_sword.png"),
-					pos = worldImagePos.offset(Direction.EAST, 2.0),
+					pos = imagePos.offset(Direction.EAST, 2.0),
 					size = 0.8f,
-					tint = Color.WHITE,
-					hasOverlay = true
+					tint = Color.WHITE
 				)
 
-				val goldState = net.minecraft.block.Blocks.GOLD_BLOCK.defaultState
-				val goldModel = mc.bakedModelManager.blockModels.getModel(goldState)
-				val goldRandom = Random.create()
-				val goldParts = goldModel.getParts(goldRandom)
+				model(Blocks.GOLD_BLOCK.defaultState, startPos.offset(Direction.WEST, 3.0).add(0.0, 1.0, 0.0))
 
-				goldParts.forEach { part ->
-					model(
-						part,
-						pos = startPos.offset(Direction.WEST, 3.0).add(0.0, 1.0, 0.0),
-						scale = Vec3d(1.0, 1.0, 1.0),
-						pixelPerfect = true
-					)
+				val tintedPos = startPos.offset(Direction.SOUTH, 3.0)
+				tintedStates.forEachIndexed { index, state ->
+					val pos = tintedPos.offset(Direction.EAST, index % 8 * 1.5).offset(Direction.SOUTH, index / 8 * 3.5)
+					model(state, pos)
+					model(state, pos.offset(Direction.SOUTH, 1.5), tinted = false)
+					text(state.block.name.string, pos.add(0.5, 1.4, 0.5), size = 0.2f)
 				}
 			}
 		}
@@ -196,15 +181,13 @@ object ImmediateRendererTest : Module(
 		immediateRenderer("ImmediateRendererTest", depthTest = { !throughWalls }) {
 			runSafe {
 				val startPos = lerp(mc.tickDelta, player.prevPos, player.pos)
-				lineGradient(
+				line(
 					startPos,
-					Color.BLUE,
 					startPos.offset(Direction.EAST, 5.0),
-					Color.RED,
-					0.1f,
-					marchingAnts(1f)
+					Color.BLUE,
+					0.1f
 				)
-				worldText(
+				text(
 					"Test sdf font!",
 					startPos.offset(Direction.EAST, 5.0),
 					style = SDFStyle(
@@ -214,68 +197,30 @@ object ImmediateRendererTest : Module(
 					)
 				)
 
-				val worldImagePos = startPos.offset(Direction.NORTH, 3.0).add(0.0, 1.5, 0.0)
-				worldImage(
+				val imagePos = startPos.offset(Direction.NORTH, 3.0).add(0.0, 1.5, 0.0)
+				image(
 					texture = Identifier.ofVanilla("textures/item/diamond.png"),
-					pos = worldImagePos,
+					pos = imagePos,
 					size = 0.8f,
 					tint = Color.WHITE
 				)
 
-				worldImage(
+				image(
 					texture = Identifier.ofVanilla("textures/item/netherite_sword.png"),
-					pos = worldImagePos.offset(Direction.EAST, 2.0),
+					pos = imagePos.offset(Direction.EAST, 2.0),
 					size = 0.8f,
-					tint = Color.WHITE,
-					hasOverlay = true
+					tint = Color.WHITE
 				)
-
-				val diamondState = net.minecraft.block.Blocks.DIAMOND_BLOCK.defaultState
-				val diamondModel = mc.bakedModelManager.blockModels.getModel(diamondState)
-				val diamondParts = diamondModel.getParts(Random.create())
 
 				val time = System.currentTimeMillis() % 2000L / 2000f
 				val rotation = Quaternionf().rotateY(time * Math.PI.toFloat() * 2f)
 
-				diamondParts.forEach { part ->
-					model(
-						part,
-						pos = startPos.offset(Direction.WEST, 4.0).add(0.0, 1.0, 0.0),
-						scale = Vec3d(0.7, 0.7, 0.7),
-						rotation = rotation,
-						centered = true,
-						pixelPerfect = true,
-						smartAA = true
-					)
-				}
-
-				worldGuiItem(
-					stack = ItemStack(Items.NETHERITE_SWORD),
-					pos = startPos.offset(Direction.NORTH, 2.0).add(0.0, 1.5, 0.0),
-					scale = 0.5f,
-				)
-
-				worldGuiItem(
-					stack = ItemStack(Items.GRASS_BLOCK),
-					pos = startPos.offset(Direction.NORTH, 2.0).offset(Direction.WEST, 1.0).add(0.0, 1.5, 0.0),
-					scale = 0.5f,
-					overlay = ItemOverlay.ENCHANT_GLINT,
-				)
-
-				val lightTime = (System.currentTimeMillis() % 4000L / 4000f) * 360f
-
-				worldGuiItem(
-					stack = ItemStack(Items.GRASS_BLOCK),
-					pos = startPos.offset(Direction.NORTH, 3.0),
-					scale = 0.5f,
-					flat = true,
-					overlay = ItemOverlay.ENCHANT_GLINT
-				)
-
-				worldGuiItem(
-					stack = ItemStack(Items.GOLDEN_APPLE),
-					pos = startPos.offset(Direction.NORTH, 3.0).offset(Direction.EAST, 1.0),
-					scale = 0.5f,
+				model(
+					Blocks.DIAMOND_BLOCK.defaultState,
+					startPos.offset(Direction.WEST, 4.0).add(0.0, 1.0, 0.0),
+					scale = Vec3d(0.7, 0.7, 0.7),
+					rotation = rotation,
+					centered = true
 				)
 
 				withOutline(OutlineStyle(Color.CYAN)) {
@@ -284,7 +229,7 @@ object ImmediateRendererTest : Module(
 						hideOutline()
 					}
 
-					worldText(
+					text(
 						"Outlined Text in Immediate!",
 						startPos.add(3.5, 2.5, 3.5),
 						size = 0.4f,

@@ -17,12 +17,12 @@
 
 package com.lambda.module.modules.debug
 
-import com.lambda.config.settings.complex.setting
+import com.lambda.config.settings.complex.Bind
+import com.lambda.config.settings.complex.bindSetting
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
 import com.lambda.util.BlockUtils.blockState
 import com.lambda.util.CommunicationUtils.info
-import com.lambda.util.KeyCode
 import net.minecraft.block.BlockState
 import net.minecraft.state.property.Properties
 import net.minecraft.state.property.Property
@@ -34,7 +34,7 @@ object StateInfo : Module(
     tag = ModuleTag.DEBUG,
 ) {
     @Suppress("unused")
-    private val printBind by setting("Print", KeyCode.Unbound, "The bind used to print the info to chat")
+    private val printBind by bindSetting("Print", Bind.EMPTY, "The bind used to print the info to chat")
         .onPress {
             val crosshair = mc.crosshairTarget ?: return@onPress
             if (crosshair !is BlockHitResult) return@onPress

@@ -26,6 +26,7 @@ import com.lambda.graphics.mc.RenderBuilder
 import com.lambda.graphics.mc.RenderDsl
 import com.mojang.blaze3d.buffers.GpuBufferSlice
 import com.mojang.blaze3d.systems.RenderSystem
+import org.joml.Matrix4f
 import org.joml.Vector3f
 import org.joml.Vector4f
 
@@ -61,7 +62,7 @@ class ImmediateRenderer(
 				RenderMain.cameraRotationMatrix,
 				Vector4f(1f, 1f, 1f, 1f),
 				Vector3f(0f, 0f, 0f),
-				RendererUtils.createGlintTransform(0.125f)
+				Matrix4f()
 			)
 		
 		return listOf(renderer to dynamicTransform)

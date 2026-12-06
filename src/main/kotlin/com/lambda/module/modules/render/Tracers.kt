@@ -19,6 +19,7 @@ package com.lambda.module.modules.render
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.dp
 import com.lambda.config.Group
 import com.lambda.config.Tab
 import com.lambda.config.blocks.EntityColorSettings
@@ -63,9 +64,9 @@ object Tracers : Module(
 	private const val OTHERS_LINE_GROUP = "Others"
 
 	@Tab(GENERAL_TAB) @Group(FRIENDS_LINE_GROUP) private val friendLineConfig by configBlock(ScreenLineSettings(this))
-		.withEdits { hide(::startColor, ::endColor) }
+		.withEdits { hide(::color) }
 	@Tab(GENERAL_TAB) @Group(OTHERS_LINE_GROUP) private val otherLineConfig by configBlock(ScreenLineSettings(this))
-		.withEdits { hide(::startColor, ::endColor) }
+		.withEdits { hide(::color) }
 
 	@Tab(ENTITY_TAB) private val entitySettings by configBlock(EntitySelectionSettings(this))
 		.withEdits { hide(::self, ::blockEntities) }
@@ -87,8 +88,8 @@ object Tracers : Module(
 
 	private fun SafeContext.lines() =
 		buildList {
-			val friendWidth = friendLineConfig.width
-			val otherWidth = otherLineConfig.width
+			val friendWidth = friendLineConfig.widthSetting.dp
+			val otherWidth = otherLineConfig.widthSetting.dp
 			val center = screenCenter
 			world.entities.forEach { entity ->
 				if (entity === player) return@forEach

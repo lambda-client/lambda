@@ -94,9 +94,9 @@ object OutlineIdPassRenderer {
         val textureGroups = mutableMapOf<GpuTextureView?, MutableList<Pair<CapturedGeometry, OutlineStyle>>>()
         var totalTriVertices = 0
         
-        for ((id, geometries) in allGeometries) {
-            val style = styles[id] ?: continue
-            for (geometry in geometries) {
+        allGeometries.forEach { (id, geometries) ->
+            val style = styles[id] ?: return@forEach
+            geometries.forEach { geometry ->
                 if (!geometry.isEmpty()) {
                     textureGroups.getOrPut(geometry.textureView) { mutableListOf() }.add(geometry to style)
                     totalTriVertices += (geometry.getVertices().size / 4) * 6
@@ -111,11 +111,11 @@ object OutlineIdPassRenderer {
         try {
             var currentVertexOffset = 0
             
-            for ((textureView, group) in textureGroups) {
+            textureGroups.forEach { (textureView, group) ->
                 val batchStartVertex = currentVertexOffset
                 var batchVertexCount = 0
                 
-                for ((geometry, style) in group) {
+                group.forEach { (geometry, style) ->
                     val capturedVerts = geometry.getVertices()
                     val color = style.color
                     var alpha =
@@ -130,7 +130,7 @@ object OutlineIdPassRenderer {
                             (color.red and 0xFF)
 
                     val quadCount = capturedVerts.size / 4
-                    for (q in 0 until quadCount) {
+                    repeat(quadCount) { q ->
                         val baseIdx = q * 4
                         val quadVerts = arrayOf(
                             capturedVerts[baseIdx],
@@ -215,7 +215,7 @@ object OutlineIdPassRenderer {
 
 		    renderPass.setVertexBuffer(0, vertexBuffer)
 
-		    for (batch in batches) {
+		    batches.forEach { batch ->
 			    val textureView = batch.textureView ?: fallbackTexture
 			    renderPass.bindTexture("Sampler0", textureView, nearestSampler)
 			    renderPass.draw(batch.vertexOffset, batch.vertexCount)
@@ -244,9 +244,9 @@ object OutlineIdPassRenderer {
         val blockEntityData = mutableMapOf<OutlineStyle, MutableList<Pair<GpuTextureView?, CapturedGeometry>>>()
         var totalTriVertices = 0
         
-        for ((pos, style) in blocks) {
+        blocks.forEach { (pos, style) ->
             val geometries = VertexCapture.getEntityGeometries(pos)
-            for (g in geometries) {
+            geometries.forEach { g ->
                 if (!g.isEmpty()) {
                     blockEntityData.getOrPut(style) { mutableListOf() }.add(g.textureView to g)
                     totalTriVertices += (g.getVertices().size / 4) * 6
@@ -254,7 +254,7 @@ object OutlineIdPassRenderer {
             }
 
             val state = world.getBlockState(pos)
-            if (state.isAir || state.renderType == net.minecraft.block.BlockRenderType.INVISIBLE) continue
+            if (state.isAir || state.renderType == net.minecraft.block.BlockRenderType.INVISIBLE) return@forEach
             
             val blockStateModel = blockRenderManager.getModel(state)
             val parts = mutableListOf<BlockModelPart>()
@@ -268,11 +268,11 @@ object OutlineIdPassRenderer {
             )
             
             val quads = mutableListOf<Pair<Vector3f, BakedQuad>>()
-            for (part in parts) {
-                for (dir in allDirections) {
+            parts.forEach { part ->
+                allDirections.forEach { dir ->
                     val partQuads = part.getQuads(dir)
                     if (partQuads.isNotEmpty()) {
-                        for (q in partQuads) {
+                        partQuads.forEach { q ->
                             quads.add(offset to q)
                         }
                     }
@@ -292,7 +292,7 @@ object OutlineIdPassRenderer {
         try {
             var batchVertexCount = 0
             
-            for ((style, quads) in blockData) {
+            blockData.forEach { (style, quads) ->
                 val color = style.color
                 var alpha =
                     if (style.fill) (style.fillOpacity * 125f).toInt().coerceIn(2, 125)
@@ -305,7 +305,7 @@ object OutlineIdPassRenderer {
                         ((color.green and 0xFF) shl 8) or
                         (color.red and 0xFF)
 
-                for ((offset, quad) in quads) {
+                quads.forEach { (offset, quad) ->
                     val p0 = quad.getPosition(0)
                     val c0 = viewProj.transform(p0.x() + offset.x, p0.y() + offset.y, p0.z() + offset.z, 1.0f, Vector4f())
 
@@ -379,17 +379,17 @@ object OutlineIdPassRenderer {
             var currentVertexOffset = batchVertexCount
 
             val textureGroups = mutableMapOf<GpuTextureView?, MutableList<Pair<CapturedGeometry, OutlineStyle>>>()
-            for ((style, list) in blockEntityData) {
-                for ((textureView, geometry) in list) {
+            blockEntityData.forEach { (style, list) ->
+                list.forEach { (textureView, geometry) ->
                     textureGroups.getOrPut(textureView) { mutableListOf() }.add(geometry to style)
                 }
             }
 
-            for ((textureView, group) in textureGroups) {
+            textureGroups.forEach { (textureView, group) ->
                 val batchStartVertex = currentVertexOffset
                 var entBatchVertexCount = 0
                 
-                for ((geometry, style) in group) {
+                group.forEach { (geometry, style) ->
                     val capturedVerts = geometry.getVertices()
                     val color = style.color
                     var alpha =
@@ -404,7 +404,7 @@ object OutlineIdPassRenderer {
                             (color.red and 0xFF)
 
                     val quadCount = capturedVerts.size / 4
-                    for (q in 0 until quadCount) {
+                    repeat(quadCount) { q ->
                         val baseIdx = q * 4
                         val quadVerts = arrayOf(
                             capturedVerts[baseIdx],

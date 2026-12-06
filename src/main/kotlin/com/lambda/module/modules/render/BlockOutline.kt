@@ -63,7 +63,7 @@ object BlockOutline : Module(
 	@Group(BOX_OUTLINE_GROUP) private val boxOutlineColor by colorSetting("Box Outline Color", Color(255, 255, 255, 120)) { mode == Mode.Boxes && boxOutline }
 	@Group(BOX_OUTLINE_GROUP) private val lineConfig by configBlock(WorldLineSettings(this))
 		.withEdits {
-			hide(::startColor, ::endColor)
+			hide(::color)
 			forEachSetting {
 				visibility { old -> { old() && mode == Mode.Boxes } }
 			}
@@ -85,7 +85,7 @@ object BlockOutline : Module(
 				val hitResult = mc.crosshairTarget?.blockResult ?: return@runSafe
 				val pos = hitResult.blockPos
 				if (mode == Mode.Outline) {
-					worldOutline(pos, outlineStyle.toStyle(outlineColor))
+					outline(pos, outlineStyle.toStyle(outlineColor))
 					return@runSafe
 				}
 				val blockState = blockState(pos)

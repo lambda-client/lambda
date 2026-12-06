@@ -29,27 +29,17 @@ class BoxBuilder(lineConfig: LineConfig?) {
     var outlineMode: DirectionMask.OutlineMode = DirectionMask.OutlineMode.And
     var lineWidth = lineConfig?.width ?: -0.0005f
 
-    var dashStyle: LineDashStyle? = lineConfig?.getDashStyle()
+    var fillBottomNorthWest: Color = lineConfig?.color ?: Color.WHITE
+    var fillBottomNorthEast: Color = lineConfig?.color ?: Color.WHITE
+    var fillBottomSouthWest: Color = lineConfig?.color ?: Color.WHITE
+    var fillBottomSouthEast: Color = lineConfig?.color ?: Color.WHITE
 
-    var fillBottomNorthWest: Color = lineConfig?.startColor ?: Color.WHITE
-    var fillBottomNorthEast: Color = lineConfig?.startColor ?: Color.WHITE
-    var fillBottomSouthWest: Color = lineConfig?.startColor ?: Color.WHITE
-    var fillBottomSouthEast: Color = lineConfig?.startColor ?: Color.WHITE
+    var fillTopNorthWest: Color = lineConfig?.color ?: Color.WHITE
+    var fillTopNorthEast: Color = lineConfig?.color ?: Color.WHITE
+    var fillTopSouthWest: Color = lineConfig?.color ?: Color.WHITE
+    var fillTopSouthEast: Color = lineConfig?.color ?: Color.WHITE
 
-    var fillTopNorthWest: Color = lineConfig?.startColor ?: Color.WHITE
-    var fillTopNorthEast: Color = lineConfig?.startColor ?: Color.WHITE
-    var fillTopSouthWest: Color = lineConfig?.startColor ?: Color.WHITE
-    var fillTopSouthEast: Color = lineConfig?.startColor ?: Color.WHITE
-
-    var outlineBottomNorthWest: Color = lineConfig?.startColor ?: Color.WHITE
-    var outlineBottomNorthEast: Color = lineConfig?.startColor ?: Color.WHITE
-    var outlineBottomSouthWest: Color = lineConfig?.startColor ?: Color.WHITE
-    var outlineBottomSouthEast: Color = lineConfig?.startColor ?: Color.WHITE
-
-    var outlineTopNorthWest: Color = lineConfig?.startColor ?: Color.WHITE
-    var outlineTopNorthEast: Color = lineConfig?.startColor ?: Color.WHITE
-    var outlineTopSouthWest: Color = lineConfig?.startColor ?: Color.WHITE
-    var outlineTopSouthEast: Color = lineConfig?.startColor ?: Color.WHITE
+    var lineColor: Color = lineConfig?.color ?: Color.WHITE
 
     @RenderDsl
     fun allColors(color: Color) {
@@ -77,20 +67,7 @@ class BoxBuilder(lineConfig: LineConfig?) {
 
     @RenderDsl
     fun outlineColor(color: Color) {
-        outlineBottomNorthWest = color
-        outlineBottomNorthEast = color
-        outlineBottomSouthWest = color
-        outlineBottomSouthEast = color
-        outlineTopNorthWest = color
-        outlineTopNorthEast = color
-        outlineTopSouthWest = color
-        outlineTopSouthEast = color
-    }
-
-    @RenderDsl
-    fun gradientY(bottom: Color, top: Color) {
-        fillGradientY(bottom, top)
-        outlineGradientY(bottom, top)
+        lineColor = color
     }
 
     @RenderDsl
@@ -106,24 +83,6 @@ class BoxBuilder(lineConfig: LineConfig?) {
     }
 
     @RenderDsl
-    fun outlineGradientY(bottom: Color, top: Color) {
-        outlineBottomNorthWest = bottom
-        outlineBottomNorthEast = bottom
-        outlineBottomSouthWest = bottom
-        outlineBottomSouthEast = bottom
-        outlineTopNorthWest = top
-        outlineTopNorthEast = top
-        outlineTopSouthWest = top
-        outlineTopSouthEast = top
-    }
-
-    @RenderDsl
-    fun gradientX(west: Color, east: Color) {
-        fillGradientX(west, east)
-        outlineGradientX(west, east)
-    }
-
-    @RenderDsl
     fun fillGradientX(west: Color, east: Color) {
         fillBottomNorthWest = west
         fillBottomSouthWest = west
@@ -133,24 +92,6 @@ class BoxBuilder(lineConfig: LineConfig?) {
         fillBottomSouthEast = east
         fillTopNorthEast = east
         fillTopSouthEast = east
-    }
-
-    @RenderDsl
-    fun outlineGradientX(west: Color, east: Color) {
-        outlineBottomNorthWest = west
-        outlineBottomSouthWest = west
-        outlineTopNorthWest = west
-        outlineTopSouthWest = west
-        outlineBottomNorthEast = east
-        outlineBottomSouthEast = east
-        outlineTopNorthEast = east
-        outlineTopSouthEast = east
-    }
-
-    @RenderDsl
-    fun gradientZ(north: Color, south: Color) {
-        fillGradientZ(north, south)
-        outlineGradientZ(north, south)
     }
 
     @RenderDsl
@@ -166,25 +107,8 @@ class BoxBuilder(lineConfig: LineConfig?) {
     }
 
     @RenderDsl
-    fun outlineGradientZ(north: Color, south: Color) {
-        outlineBottomNorthWest = north
-        outlineBottomNorthEast = north
-        outlineTopNorthWest = north
-        outlineTopNorthEast = north
-        outlineBottomSouthWest = south
-        outlineBottomSouthEast = south
-        outlineTopSouthWest = south
-        outlineTopSouthEast = south
-    }
-
-    @RenderDsl
     fun lineWidth(lineWidth: Float) {
         this.lineWidth = lineWidth
-    }
-
-    @RenderDsl
-    fun lineDashStyle(lineDashStyle: LineDashStyle) {
-        dashStyle = lineDashStyle
     }
 
     @RenderDsl

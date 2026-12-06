@@ -15,6 +15,9 @@ out vec4 v_Color;
 flat out int v_LayerType;
 out vec4 sdfStyleParams;
 
+const float SURFACE_BIAS = 0.005;
+const float DEPTH_BIAS = 0.000001;
+
 void main() {
     float scale = BillboardData.x;
     float billboardFlag = BillboardData.y;
@@ -37,13 +40,9 @@ void main() {
     
     int layerType = int(Position.z + 0.5);
     v_LayerType = layerType;
-    float layerOffset;
-    if (layerType == 3) layerOffset = 0.0004;
-    else if (layerType == 2) layerOffset = 0.0003;
-    else if (layerType == 1) layerOffset = 0.0002;
-    else layerOffset = 0.0001;
-    
-    gl_Position.z -= layerOffset * gl_Position.w;
+    float viewDistance = max(length(viewPos.xyz), SURFACE_BIAS * 2.0);
+    vec4 biased = ProjMat * vec4(viewPos.xyz * (1.0 - SURFACE_BIAS / viewDistance), 1.0);
+    gl_Position.z = (biased.z / biased.w - DEPTH_BIAS) * gl_Position.w;
 
     v_TexCoord = UV0;
     v_Color = Color;

@@ -77,7 +77,7 @@ class TickedRenderer(
 
 		val modelView = Matrix4f(RenderMain.cameraRotationMatrix).m30(0f).m31(0f).m32(0f).translate(deltaX, deltaY, deltaZ)
 		val dynamicTransform = RenderSystem.getDynamicUniforms()
-			.write(modelView, Vector4f(1f, 1f, 1f, 1f), Vector3f(0f, 0f, 0f), RendererUtils.createGlintTransform(0.25f))
+			.write(modelView, Vector4f(1f, 1f, 1f, 1f), Vector3f(0f, 0f, 0f), Matrix4f())
 		
 		return listOf(renderer to dynamicTransform)
 	}

@@ -8,7 +8,6 @@ in vec3 Position;
 in vec4 Color;
 in vec3 Normal;
 in float LineWidth;
-in vec4 Dash;
 
 out vec4 v_Color;
 noperspective out vec2 v_Pixel;
@@ -17,11 +16,9 @@ noperspective out vec4 v_FarPoint;
 flat out vec3 v_ViewStart;
 flat out vec3 v_ViewEnd;
 flat out vec2 v_WorldRadius;
-flat out float v_StartOffset;
 flat out vec2 v_StartPixel;
 flat out vec2 v_EndPixel;
 flat out vec2 v_Radius;
-flat out vec4 v_Dash;
 
 const float NEAR_CLIP = 0.05;
 const float PADDING = 1.0;
@@ -39,18 +36,14 @@ void main() {
     vec3 viewEnd = (ModelViewMat * vec4(lineEnd, 1.0)).xyz;
     
     v_Color = Color;
-    v_Dash = Dash;
     
     if (viewStart.z > -NEAR_CLIP && viewEnd.z > -NEAR_CLIP) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
     }
     
-    float startOffset = 0.0;
     if (viewStart.z > -NEAR_CLIP) {
-        float t = (-NEAR_CLIP - viewStart.z) / (viewEnd.z - viewStart.z);
-        viewStart = mix(viewStart, viewEnd, t);
-        startOffset = length(Normal) * t;
+        viewStart = mix(viewStart, viewEnd, (-NEAR_CLIP - viewStart.z) / (viewEnd.z - viewStart.z));
     } else if (viewEnd.z > -NEAR_CLIP) {
         viewEnd = mix(viewEnd, viewStart, (-NEAR_CLIP - viewEnd.z) / (viewStart.z - viewEnd.z));
     }
@@ -105,7 +98,6 @@ void main() {
         ? vec2(drawStart * -viewStart.z, drawEnd * -viewEnd.z) / pixelsPerUnit
         : max(vec2(LineWidth * 0.5), vec2(-viewStart.z, -viewEnd.z) * 0.5 / pixelsPerUnit);
     
-    v_StartOffset = startOffset;
     v_Pixel = pixel;
     v_StartPixel = pixelStart;
     v_EndPixel = pixelEnd;

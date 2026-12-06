@@ -21,22 +21,14 @@ import androidx.compose.ui.geometry.Offset
 import com.lambda.Lambda.mc
 import com.lambda.graphics.RenderMain.projModel
 import com.lambda.graphics.mc.LambdaRenderPipelines
-import com.lambda.graphics.texture.LambdaImageAtlas
 import com.mojang.blaze3d.buffers.GpuBuffer
-import com.mojang.blaze3d.buffers.GpuBufferSlice
 import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.textures.FilterMode
 import com.mojang.blaze3d.textures.GpuTexture
 import com.mojang.blaze3d.textures.GpuTextureView
 import com.mojang.blaze3d.textures.TextureFormat
-import net.minecraft.client.gl.GpuSampler
-import net.minecraft.util.Identifier
-import net.minecraft.util.Util.getMeasuringTimeMs
 import net.minecraft.util.math.Vec3d
-import org.joml.Matrix4f
 import org.joml.Vector2f
-import org.joml.Vector3f
 import org.joml.Vector4f
 import java.nio.ByteBuffer
 import kotlin.math.abs
@@ -44,94 +36,22 @@ import kotlin.math.sqrt
 
 @Suppress("unused")
 object RendererUtils {
-	val worldFacesPipeline: RenderPipeline get() = LambdaRenderPipelines.WORLD_QUADS
-	val worldLinesPipeline: RenderPipeline get() = LambdaRenderPipelines.WORLD_LINES
-	val worldTextPipeline: RenderPipeline get() = LambdaRenderPipelines.WORLD_SDF_TEXT
-	val worldImagePipeline: RenderPipeline get() = LambdaRenderPipelines.WORLD_IMAGES
-	val worldModelPipeline: RenderPipeline get() = LambdaRenderPipelines.WORLD_MODELS
+	val facesPipeline: RenderPipeline get() = LambdaRenderPipelines.QUADS
+	val linesPipeline: RenderPipeline get() = LambdaRenderPipelines.LINES
+	val textPipeline: RenderPipeline get() = LambdaRenderPipelines.SDF_TEXT
+	val imagePipeline: RenderPipeline get() = LambdaRenderPipelines.IMAGES
+	val modelPipeline: RenderPipeline get() = LambdaRenderPipelines.MODELS
 
 	val outlineFacesPipeline: RenderPipeline get() = LambdaRenderPipelines.OUTLINE_QUADS
 	val outlineEdgesPipeline: RenderPipeline get() = LambdaRenderPipelines.OUTLINE_LINES
 	val outlineTextPipeline: RenderPipeline get() = LambdaRenderPipelines.OUTLINE_SDF_TEXT
 	val outlineImagePipeline: RenderPipeline get() = LambdaRenderPipelines.OUTLINE_IMAGES
-	val outlineModelPipeline: RenderPipeline get() = LambdaRenderPipelines.WORLD_MODELS
-
-	private var glintTextureView: GpuTextureView? = null
-	private var glintSampler: GpuSampler? = null
-	private var glintTextureLoaded = false
+	val outlineModelPipeline: RenderPipeline get() = LambdaRenderPipelines.MODELS
 
 	private var xrayDepthTexture: GpuTexture? = null
 	private var xrayDepthView: GpuTextureView? = null
 	private var xrayDepthWidth = 0
 	private var xrayDepthHeight = 0
-
-	fun createGlintTransform(scale: Float): Matrix4f {
-		val glintSpeed = mc.options?.glintSpeed?.value ?: 0.5
-		val time = (getMeasuringTimeMs() * glintSpeed * 8.0).toLong()
-
-		val scrollX = (time % 110000L) / 110000.0f
-		val scrollY = (time % 30000L) / 30000.0f
-
-		val matrix = Matrix4f()
-		matrix.translation(-scrollX, scrollY, 0f)
-		matrix.rotateZ((Math.PI / 18.0).toFloat())
-		matrix.scale(scale)
-		
-		return matrix
-	}
-
-	fun createGlintUniform(scale: Float): GpuBufferSlice {
-		val glintSpeed = mc.options?.glintSpeed?.value ?: 0.5
-		val time = (getMeasuringTimeMs() * glintSpeed * 8.0).toLong()
-
-		val scroll1X = (time % 110000L) / 110000.0f
-		val scroll1Y = (time % 30000L) / 30000.0f
-		val mat1 = Matrix4f().translation(-scroll1X, scroll1Y, 0f)
-			.rotateZ((Math.PI / 18.0).toFloat())
-			.scale(scale)
-
-		return RenderSystem.getDynamicUniforms()
-			.write(
-				Matrix4f(),
-				Vector4f(1f, 1f, 1f, 1f),
-				Vector3f(0f, 0f, 0f),
-				mat1
-			)
-	}
-
-	fun ensureGlintTextureLoaded() {
-		LambdaImageAtlas.processPendingLoads()
-		
-		if (!glintTextureLoaded) {
-			val textureManager = mc.textureManager
-			val glintId = Identifier.ofVanilla("textures/misc/enchanted_glint_item.png")
-			val texture = textureManager.getTexture(glintId)
-			glintTextureView = texture?.glTextureView
-			glintTextureLoaded = true
-		}
-
-		glintSampler = RenderSystem.getSamplerCache().getRepeated(FilterMode.LINEAR)
-	}
-
-	fun bindGlintTexture(pass: com.mojang.blaze3d.systems.RenderPass, samplerName: String) {
-		val view = glintTextureView ?: return
-		val sampler = glintSampler ?: return
-		pass.bindTexture(samplerName, view, sampler)
-	}
-
-	fun bindOverlayTexture(pass: com.mojang.blaze3d.systems.RenderPass, samplerName: String) {
-		val overlay = mc.gameRenderer.overlayTexture ?: return
-		val view = overlay.textureView ?: return
-		val sampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR)
-		pass.bindTexture(samplerName, view, sampler)
-	}
-
-	fun bindLightmapTexture(pass: com.mojang.blaze3d.systems.RenderPass, samplerName: String) {
-		val lightmap = mc.gameRenderer.lightmapTextureManager ?: return
-		val view = lightmap.glTextureView ?: return
-		val sampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR)
-		pass.bindTexture(samplerName, view, sampler)
-	}
 
 	fun getXrayDepthView(): GpuTextureView? {
 		val framebuffer = mc.framebuffer ?: return null

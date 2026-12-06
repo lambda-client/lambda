@@ -29,7 +29,6 @@ import com.lambda.config.settings.numeric.doubleSetting
 import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
-import com.lambda.graphics.mc.LineDashStyle
 import com.lambda.graphics.mc.RenderBuilder
 import com.lambda.graphics.mc.renderer.ChunkedRenderer.Companion.chunkedRenderer
 import com.lambda.graphics.mc.renderer.TickedRenderer.Companion.tickedRenderer
@@ -70,7 +69,7 @@ object LightLevels : Module(
 	@Group(LINE_GROUP) private val outline by boolSetting("Outline", true) { renderMode == RenderMode.Square }.onValueChange(::refreshChunkedRenderer)
 	@Group(LINE_GROUP) private val worldLineConfig by configBlock(WorldLineSettings(this))
 		.withEdits {
-			hide(::startColor, ::endColor)
+			hide(::color)
 			forEachSetting {
 				visibility { old -> { old() && renderMode != RenderMode.Square || outline } }
 				onValueChange(::refreshChunkedRenderer)
@@ -85,7 +84,7 @@ object LightLevels : Module(
 		depthTest = { depthTest },
 		pauseUpdates = { mode != Mode.Chunked }
 	) { pos ->
-		runSafe { buildRender(pos.toBlockPos(), worldLineConfig.getDashStyle()) }
+		runSafe { buildRender(pos.toBlockPos()) }
 	}
 
 	init {
@@ -93,13 +92,11 @@ object LightLevels : Module(
 			if (mode != Mode.Radius) return@tickedRenderer
 
 			val positions = hashSetOf<BlockPos>()
-			val dashStyle = worldLineConfig.getDashStyle()
-
 			runSafe {
 				if (areaMode.player) buildPositions(positions, player.blockPos)
 				if (areaMode.camera) buildPositions(positions, mc.gameRenderer.camera.pos.blockPos)
 				positions.forEach { pos ->
-					buildRender(pos, dashStyle)
+					buildRender(pos)
 				}
 			}
 		}
@@ -116,7 +113,7 @@ object LightLevels : Module(
 	}
 
 	context(safeContext: SafeContext)
-	private fun RenderBuilder.buildRender(pos: BlockPos, dashStyle: LineDashStyle?) {
+	private fun RenderBuilder.buildRender(pos: BlockPos) {
 		val blockLevel = safeContext.world.getLightLevel(LightType.BLOCK, pos)
 		if (blockLevel > minLightLevel || !safeContext.hasSpawnPotential(pos)) return
 
@@ -133,13 +130,13 @@ object LightLevels : Module(
 		when(renderMode) {
 			RenderMode.Square -> {
 				if (fill) filledQuad(corner1, corner2, corner3, corner4, color.setAlpha(fillAlpha))
-				if (outline) polyline(listOf(corner1, corner2, corner3, corner4, corner1), color, worldLineConfig.width, dashStyle)
+				if (outline) polyline(listOf(corner1, corner2, corner3, corner4, corner1), color, worldLineConfig.width)
 			}
 			RenderMode.Cross -> {
-				line(corner1, corner3, color, worldLineConfig.width, dashStyle)
-				line(corner2, corner4, color, worldLineConfig.width, dashStyle)
+				line(corner1, corner3, color, worldLineConfig.width)
+				line(corner2, corner4, color, worldLineConfig.width)
 			}
-			RenderMode.Circle -> circleLine(renderVec.add(0.5, 0.0, 0.5), (size / 32.0), color, worldLineConfig.width, dashStyle = dashStyle)
+			RenderMode.Circle -> circleLine(renderVec.add(0.5, 0.0, 0.5), (size / 32.0), color, worldLineConfig.width)
 		}
 	}
 

@@ -1,6 +1,5 @@
 #version 330
 
-#moj_import <minecraft:globals.glsl>
 #moj_import <minecraft:dynamictransforms.glsl>
 #moj_import <minecraft:projection.glsl>
 
@@ -11,15 +10,13 @@ noperspective in vec4 v_FarPoint;
 flat in vec3 v_ViewStart;
 flat in vec3 v_ViewEnd;
 flat in vec2 v_WorldRadius;
-flat in float v_StartOffset;
 flat in vec2 v_StartPixel;
 flat in vec2 v_EndPixel;
 flat in vec2 v_Radius;
-flat in vec4 v_Dash;
 
 out vec4 fragColor;
 
-vec3 tubeHit(float t, out float axisPos) {
+vec3 tubeHit() {
     vec3 origin = v_NearPoint.xyz / v_NearPoint.w;
     vec3 ray = normalize(v_FarPoint.xyz / v_FarPoint.w - origin);
     
@@ -32,18 +29,17 @@ vec3 tubeHit(float t, out float axisPos) {
     vec3 offsetPerp = offset - axisDir * dot(offset, axisDir);
     float a = dot(rayPerp, rayPerp);
     
-    float radius = mix(v_WorldRadius.x, v_WorldRadius.y, t);
     float hit = 0.0;
     float along = -1.0;
     if (a > 0.00000001) {
         float b = dot(rayPerp, offsetPerp);
+        float nearest = dot(offset - ray * (b / a), axisDir) / max(axisLength, 0.000001);
+        float radius = mix(v_WorldRadius.x, v_WorldRadius.y, clamp(nearest, 0.0, 1.0));
         float distSq = dot(offsetPerp, offsetPerp) - b * b / a;
         hit = -b / a - sqrt(max(radius * radius - distSq, 0.0) / a);
         along = dot(offset + ray * hit, axisDir);
-        axisPos = dot(offset - ray * b / a, axisDir);
-    } else {
-        if (dot(v_ViewEnd - origin, ray) < dot(v_ViewStart - origin, ray)) along = axisLength + 1.0;
-        axisPos = along;
+    } else if (dot(v_ViewEnd - origin, ray) < dot(v_ViewStart - origin, ray)) {
+        along = axisLength + 1.0;
     }
     
     if (along < 0.0 || along > axisLength) {
@@ -75,8 +71,8 @@ void main() {
         vec2 q = vec2(abs(dot(p, vec2(axis.y, -axis.x))), dot(p, axis)) / h;
         vec2 c = vec2(sqrt(h - b * b), b);
         float k = c.x * q.y - c.y * q.x;
-        if (k < 0.0) sdf = sqrt(h * dot(q, q)) - radiusStart;
-        else if (k > c.x) sdf = sqrt(h * (dot(q, q) + 1.0 - 2.0 * q.y)) - radiusEnd;
+        if (k < 0.0) sdf = length(p) - radiusStart;
+        else if (k > c.x) sdf = length(p - axis) - radiusEnd;
         else sdf = dot(c, q) - radiusStart;
         t = clamp(q.y, 0.0, 1.0);
     }
@@ -84,21 +80,8 @@ void main() {
     float thinScale = mix(min(v_Radius.x * 2.0, 1.0), min(v_Radius.y * 2.0, 1.0), t);
     float alpha = clamp(0.5 - sdf, 0.0, 1.0) * thinScale;
     
-    float axisPos;
-    vec4 clip = ProjMat * vec4(tubeHit(t, axisPos), 1.0);
+    vec4 clip = ProjMat * vec4(tubeHit(), 1.0);
     gl_FragDepth = (gl_DepthRange.diff * clip.z / clip.w + gl_DepthRange.near + gl_DepthRange.far) * 0.5;
-    
-    float dashLength = v_Dash.x;
-    if (dashLength > 0.0) {
-        float linePos = v_StartOffset + axisPos;
-        float pixelSize = max(length(vec2(dFdx(linePos), dFdy(linePos))), 0.000001);
-        
-        float cycleLength = dashLength + v_Dash.y;
-        float cycleOffset = v_Dash.z - GameTime * v_Dash.w * 1200.0;
-        float fromDashCenter = mod(linePos + cycleOffset * cycleLength + (cycleLength - dashLength) * 0.5, cycleLength) - cycleLength * 0.5;
-        
-        alpha *= clamp(0.5 - (abs(fromDashCenter) - dashLength * 0.5) / pixelSize, 0.0, 1.0);
-    }
     
     if (alpha < 0.004) {
         discard;

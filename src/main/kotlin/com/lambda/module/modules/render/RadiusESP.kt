@@ -64,7 +64,7 @@ object RadiusESP : Module(
 	@Group(RENDER_GROUP) private val fillAlpha by doubleSetting("Fill Alpha", 0.1, 0.0..1.0, 0.01).onValueChange(::rebuildMesh)
 	@Group(RENDER_GROUP, OUTLINE_GROUP) private val worldLineConfig by configBlock(WorldLineSettings(this))
 		.withEdits {
-			hide(::startColor, ::endColor)
+			hide(::color)
 			forEachSetting {
 				visibility { old -> { old() && outline } }
 				onValueChange(::rebuildMesh)

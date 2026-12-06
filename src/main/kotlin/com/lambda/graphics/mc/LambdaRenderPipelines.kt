@@ -32,12 +32,12 @@ object LambdaRenderPipelines : Loadable {
 
 	private val LAMBDA_ESP_SNIPPET = RenderPipeline.builder(RenderPipelines.TRANSFORMS_AND_PROJECTION_SNIPPET).buildSnippet()
 
-	val WORLD_LINES: RenderPipeline =
+	val LINES: RenderPipeline =
 		RenderPipelines.register(
 			RenderPipeline.builder(LAMBDA_ESP_SNIPPET, RenderPipelines.GLOBALS_SNIPPET)
-				.withLocation(Identifier.of("lambda", "pipeline/world_lines"))
-				.withVertexShader(Identifier.of("lambda", "core/world_lines"))
-				.withFragmentShader(Identifier.of("lambda", "core/world_lines"))
+				.withLocation(Identifier.of("lambda", "pipeline/lines"))
+				.withVertexShader(Identifier.of("lambda", "core/lines"))
+				.withFragmentShader(Identifier.of("lambda", "core/lines"))
 				.withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER)
 				.withUniform("Projection", UniformType.UNIFORM_BUFFER)
 				.withBlend(BlendFunction.TRANSLUCENT)
@@ -45,32 +45,33 @@ object LambdaRenderPipelines : Loadable {
 				.withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
 				.withCull(false)
 				.withVertexFormat(
-					LambdaVertexFormats.POSITION_COLOR_NORMAL_LINE_WIDTH_DASH,
+					LambdaVertexFormats.POSITION_COLOR_NORMAL_LINE_WIDTH,
 					VertexFormat.DrawMode.QUADS
 				)
 				.build()
 		)
 
-	val WORLD_QUADS: RenderPipeline =
+	val QUADS: RenderPipeline =
 		RenderPipelines.register(
 			RenderPipeline.builder(LAMBDA_ESP_SNIPPET, RenderPipelines.GLOBALS_SNIPPET)
-				.withLocation(Identifier.of("lambda", "pipeline/world_quads"))
-				.withVertexShader(Identifier.of("lambda", "core/world_faces"))
-				.withFragmentShader(Identifier.of("lambda", "core/world_faces"))
+				.withLocation(Identifier.of("lambda", "pipeline/quads"))
+				.withVertexShader(Identifier.of("lambda", "core/faces"))
+				.withFragmentShader(Identifier.of("lambda", "core/faces"))
+				.withShaderDefine("EDGE_ANTIALIAS")
 				.withBlend(BlendFunction.TRANSLUCENT)
 				.withDepthWrite(false)
 				.withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
 				.withCull(false)
-				.withVertexFormat(VertexFormats.POSITION_COLOR, VertexFormat.DrawMode.QUADS)
+				.withVertexFormat(LambdaVertexFormats.POSITION_COLOR_QUAD, VertexFormat.DrawMode.QUADS)
 				.build()
 		)
 
-	val WORLD_SDF_TEXT: RenderPipeline =
+	val SDF_TEXT: RenderPipeline =
 		RenderPipelines.register(
 			RenderPipeline.builder(LAMBDA_ESP_SNIPPET, RenderPipelines.GLOBALS_SNIPPET)
 				.withLocation(Identifier.of("lambda", "pipeline/sdf_text"))
-				.withVertexShader(Identifier.of("lambda", "core/world_sdf_text"))
-				.withFragmentShader(Identifier.of("lambda", "core/world_sdf_text"))
+				.withVertexShader(Identifier.of("lambda", "core/sdf_text"))
+				.withFragmentShader(Identifier.of("lambda", "core/sdf_text"))
 				.withSampler("Sampler0")
 				.withBlend(BlendFunction.TRANSLUCENT)
 				.withDepthWrite(false)
@@ -80,44 +81,37 @@ object LambdaRenderPipelines : Loadable {
 				.build()
 		)
 
-	val WORLD_IMAGES: RenderPipeline =
+	val IMAGES: RenderPipeline =
 		RenderPipelines.register(
 			RenderPipeline.builder(LAMBDA_ESP_SNIPPET)
-				.withLocation(Identifier.of("lambda", "pipeline/world_image"))
-				.withVertexShader(Identifier.of("lambda", "core/world_image"))
-				.withFragmentShader(Identifier.of("lambda", "core/world_image"))
-				.withUniform("Fog", UniformType.UNIFORM_BUFFER)
+				.withLocation(Identifier.of("lambda", "pipeline/image"))
+				.withVertexShader(Identifier.of("lambda", "core/image"))
+				.withFragmentShader(Identifier.of("lambda", "core/image"))
 				.withSampler("Sampler0")
-				.withSampler("Sampler1")
 				.withBlend(BlendFunction.TRANSLUCENT)
 				.withDepthWrite(false)
 				.withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
 				.withCull(false)
 				.withVertexFormat(
-					LambdaVertexFormats.WORLD_IMAGE_FORMAT,
+					LambdaVertexFormats.IMAGE_FORMAT,
 					VertexFormat.DrawMode.QUADS
 				)
 				.build()
 		)
 
-	val WORLD_MODELS: RenderPipeline =
+	val MODELS: RenderPipeline =
 		RenderPipelines.register(
 			RenderPipeline.builder(LAMBDA_ESP_SNIPPET)
-				.withLocation(Identifier.of("lambda", "pipeline/world_model"))
-				.withVertexShader(Identifier.of("lambda", "core/world_model"))
-				.withFragmentShader(Identifier.of("lambda", "core/world_model"))
+				.withLocation(Identifier.of("lambda", "pipeline/model"))
+				.withVertexShader(Identifier.of("lambda", "core/model"))
+				.withFragmentShader(Identifier.of("lambda", "core/model"))
 				.withSampler("Sampler0")
-				.withSampler("Sampler1")
-				.withSampler("Sampler2")
-				.withSampler("Sampler3")
-				.withUniform("GlintTransforms", UniformType.UNIFORM_BUFFER)
-				.withUniform("Fog", UniformType.UNIFORM_BUFFER)
 				.withBlend(BlendFunction.TRANSLUCENT)
 				.withDepthWrite(true)
 				.withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
-				.withCull(false)
+				.withCull(true)
 				.withVertexFormat(
-					LambdaVertexFormats.WORLD_MODEL_FORMAT,
+					LambdaVertexFormats.MODEL_FORMAT,
 					VertexFormat.DrawMode.QUADS
 				)
 				.build()
@@ -127,8 +121,8 @@ object LambdaRenderPipelines : Loadable {
 		RenderPipelines.register(
 			RenderPipeline.builder(LAMBDA_ESP_SNIPPET, RenderPipelines.GLOBALS_SNIPPET)
 				.withLocation(Identifier.of("lambda", "pipeline/outline_lines"))
-				.withVertexShader(Identifier.of("lambda", "core/world_lines"))
-				.withFragmentShader(Identifier.of("lambda", "core/world_lines"))
+				.withVertexShader(Identifier.of("lambda", "core/lines"))
+				.withFragmentShader(Identifier.of("lambda", "core/lines"))
 				.withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER)
 				.withUniform("Projection", UniformType.UNIFORM_BUFFER)
 				.withBlend(BlendFunction.TRANSLUCENT)
@@ -136,7 +130,7 @@ object LambdaRenderPipelines : Loadable {
 				.withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
 				.withCull(false)
 				.withVertexFormat(
-					LambdaVertexFormats.POSITION_COLOR_NORMAL_LINE_WIDTH_DASH,
+					LambdaVertexFormats.POSITION_COLOR_NORMAL_LINE_WIDTH,
 					VertexFormat.DrawMode.QUADS
 				)
 				.build()
@@ -146,13 +140,13 @@ object LambdaRenderPipelines : Loadable {
 		RenderPipelines.register(
 			RenderPipeline.builder(LAMBDA_ESP_SNIPPET, RenderPipelines.GLOBALS_SNIPPET)
 				.withLocation(Identifier.of("lambda", "pipeline/outline_quads"))
-				.withVertexShader(Identifier.of("lambda", "core/world_faces"))
-				.withFragmentShader(Identifier.of("lambda", "core/world_faces"))
+				.withVertexShader(Identifier.of("lambda", "core/faces"))
+				.withFragmentShader(Identifier.of("lambda", "core/faces"))
 				.withBlend(BlendFunction.TRANSLUCENT)
 				.withDepthWrite(true)
 				.withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
 				.withCull(false)
-				.withVertexFormat(VertexFormats.POSITION_COLOR, VertexFormat.DrawMode.QUADS)
+				.withVertexFormat(LambdaVertexFormats.POSITION_COLOR_QUAD, VertexFormat.DrawMode.QUADS)
 				.build()
 		)
 
@@ -160,8 +154,8 @@ object LambdaRenderPipelines : Loadable {
 		RenderPipelines.register(
 			RenderPipeline.builder(LAMBDA_ESP_SNIPPET, RenderPipelines.GLOBALS_SNIPPET)
 				.withLocation(Identifier.of("lambda", "pipeline/outline_sdf_text"))
-				.withVertexShader(Identifier.of("lambda", "core/world_sdf_text"))
-				.withFragmentShader(Identifier.of("lambda", "core/world_sdf_text"))
+				.withVertexShader(Identifier.of("lambda", "core/sdf_text"))
+				.withFragmentShader(Identifier.of("lambda", "core/sdf_text"))
 				.withSampler("Sampler0")
 				.withBlend(BlendFunction.TRANSLUCENT)
 				.withDepthWrite(true)
@@ -174,18 +168,16 @@ object LambdaRenderPipelines : Loadable {
 	val OUTLINE_IMAGES: RenderPipeline =
 		RenderPipelines.register(
 			RenderPipeline.builder(LAMBDA_ESP_SNIPPET)
-				.withLocation(Identifier.of("lambda", "pipeline/outline_world_image"))
-				.withVertexShader(Identifier.of("lambda", "core/world_image"))
-				.withFragmentShader(Identifier.of("lambda", "core/world_image"))
-				.withUniform("Fog", UniformType.UNIFORM_BUFFER)
+				.withLocation(Identifier.of("lambda", "pipeline/outline_image"))
+				.withVertexShader(Identifier.of("lambda", "core/image"))
+				.withFragmentShader(Identifier.of("lambda", "core/image"))
 				.withSampler("Sampler0")
-				.withSampler("Sampler1")
 				.withBlend(BlendFunction.TRANSLUCENT)
 				.withDepthWrite(true)
 				.withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
 				.withCull(false)
 				.withVertexFormat(
-					LambdaVertexFormats.WORLD_IMAGE_FORMAT,
+					LambdaVertexFormats.IMAGE_FORMAT,
 					VertexFormat.DrawMode.QUADS
 				)
 				.build()

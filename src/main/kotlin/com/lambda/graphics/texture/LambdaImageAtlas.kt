@@ -26,8 +26,6 @@ import net.minecraft.client.texture.NativeImage
 import net.minecraft.client.texture.NativeImageBackedTexture
 import net.minecraft.client.texture.Sprite
 import net.minecraft.client.texture.SpriteAtlasTexture
-import net.minecraft.item.ItemStack
-import net.minecraft.registry.Registries
 import net.minecraft.util.Identifier
 import java.awt.image.BufferedImage
 import java.nio.ByteBuffer
@@ -50,8 +48,6 @@ object LambdaImageAtlas {
     }
 
     private val mcTextureCache = ConcurrentHashMap<Identifier, ImageEntry>()
-
-    private var glintEntry: ImageEntry? = null
 
     private var missingEntry: ImageEntry? = null
 
@@ -107,14 +103,6 @@ object LambdaImageAtlas {
         }
     }
 
-    fun getGlintTexture(): ImageEntry? {
-        if (glintEntry != null) return glintEntry
-        
-        val id = Identifier.ofVanilla("textures/misc/enchanted_glint_item.png")
-        glintEntry = loadMCTexture(id)
-        return glintEntry
-    }
-
     fun getMissingTexture(): ImageEntry? {
         if (missingEntry != null) return missingEntry
         
@@ -125,30 +113,6 @@ object LambdaImageAtlas {
         
         missingEntry = createEntryFromSprite(sprite, atlas)
         return missingEntry
-    }
-
-    fun getItemSprite(stack: ItemStack): ImageEntry? {
-        if (stack.isEmpty) return getMissingTexture()
-        
-        RenderSystem.assertOnRenderThread()
-
-        val itemId = Registries.ITEM.getId(stack.item)
-        return loadItemTexture(itemId) ?: getMissingTexture()
-    }
-
-    fun loadItemTexture(itemId: Identifier): ImageEntry? {
-        RenderSystem.assertOnRenderThread()
-
-        val itemTextureId = Identifier.of(itemId.namespace, "textures/item/${itemId.path}.png")
-        val itemEntry = loadMCTexture(itemTextureId)
-        if (itemEntry != null) return itemEntry
-
-        val blockTextureId = Identifier.of(itemId.namespace, "textures/block/${itemId.path}.png")
-        return loadMCTexture(blockTextureId)
-    }
-
-    fun hasGlint(stack: ItemStack): Boolean {
-        return stack.hasGlint()
     }
 
     private fun createEntryFromSprite(sprite: Sprite, atlas: SpriteAtlasTexture): ImageEntry? {
@@ -182,8 +146,8 @@ object LambdaImageAtlas {
         uploadedTextureCache[cacheKey]?.let { return it.entry }
 
         val nativeImage = NativeImage(image.width, image.height, true)
-        for (y in 0 until image.height) {
-            for (x in 0 until image.width) {
+        repeat(image.height) { y ->
+            repeat(image.width) { x ->
                 val argb = image.getRGB(x, y)
                 val a = (argb shr 24) and 0xFF
                 val r = (argb shr 16) and 0xFF
@@ -221,8 +185,8 @@ object LambdaImageAtlas {
 
         val nativeImage = NativeImage(width, height, true)
         buffer.rewind()
-        for (y in 0 until height) {
-            for (x in 0 until width) {
+        repeat(height) { y ->
+            repeat(width) { x ->
                 val r = buffer.get().toInt() and 0xFF
                 val g = buffer.get().toInt() and 0xFF
                 val b = buffer.get().toInt() and 0xFF
@@ -257,7 +221,6 @@ object LambdaImageAtlas {
 
     fun clearCache() {
         mcTextureCache.clear()
-        glintEntry = null
         missingEntry = null
         
         // Clean up uploaded textures

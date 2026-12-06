@@ -104,7 +104,7 @@ class BreakSettings(override val c: Config) : BreakConfig, ConfigBlock {
 	@Group(COSMETIC_GROUP) override val outline by c.boolSetting("Outline", true, "Renders the lines of the box to display break progress") { renders }
 	@Group(COSMETIC_GROUP) override val outlineConfig by c.configBlock(WorldLineSettings(c))
 		.withEdits(c) {
-			hide(::startColor, ::endColor)
+			hide(::color)
 		}
 	@Group(COSMETIC_GROUP) override val dynamicOutlineColor by c.boolSetting("Dynamic Outline Color", true, "Enables color interpolation from start to finish for the outline when breaking a block") { renders && outline }
 	@Group(COSMETIC_GROUP) override val staticOutlineColor by c.colorSetting("Outline Color", Color.RED, "The Color of the outline at the start of breaking") { renders && !dynamicOutlineColor && outline }

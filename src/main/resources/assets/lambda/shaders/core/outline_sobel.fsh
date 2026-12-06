@@ -56,7 +56,7 @@ void main() {
     bool centerHasData = center.a > 0.0;
     bool centerVisible = centerHasData && isVisible(center.a, v_TexCoord);
 
-    float maxRadius = effectiveThickness + u_GlowRadius;
+    float maxRadius = effectiveThickness + max(u_GlowRadius, 1.0);
     int maxRadiusInt = int(ceil(maxRadius));
 
     float minDistToEdge = maxRadius + 1.0;
@@ -121,21 +121,15 @@ void main() {
 
         if (!nearestVisible) discard;
 
-        if (minDistToEdge <= effectiveThickness) {
-            fragColor = vec4(nearestColor, outlineAlpha);
-            return;
+        float alpha = clamp(effectiveThickness + 1.0 - minDistToEdge, 0.0, 1.0);
+
+        if (u_GlowIntensity > 0.0 && u_GlowRadius > 0.0) {
+            float glowFactor = clamp(1.0 - (minDistToEdge - effectiveThickness) / u_GlowRadius, 0.0, 1.0);
+            alpha = max(alpha, glowFactor * glowFactor * u_GlowIntensity);
         }
 
-        if (u_GlowIntensity > 0.0 && u_GlowRadius > 0.0 && minDistToEdge <= maxRadius) {
-            float glowDist = minDistToEdge - effectiveThickness;
-            float glowFactor = 1.0 - (glowDist / u_GlowRadius);
-            glowFactor = clamp(glowFactor, 0.0, 1.0);
-            glowFactor = glowFactor * glowFactor;
-            float alpha = glowFactor * u_GlowIntensity * outlineAlpha;
-            fragColor = vec4(nearestColor, alpha);
-            return;
-        }
+        if (alpha <= 0.0) discard;
 
-        discard;
+        fragColor = vec4(nearestColor, alpha * outlineAlpha);
     }
 }

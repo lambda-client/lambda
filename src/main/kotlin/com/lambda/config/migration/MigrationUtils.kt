@@ -46,6 +46,18 @@ object MigrationUtils {
 		scaleBlockSetting(category, rootNode, WorldLineSettings::class, "Screen Width", 0.025f) +
 			scaleBlockSetting(category, rootNode, ScreenLineSettings::class, "Width", 0.025f)
 
+	fun mergeLineColors(category: ConfigCategory, rootNode: ObjectNode) =
+		listOf(WorldLineSettings::class, ScreenLineSettings::class).sumOf { blockClass ->
+			var colorsMerged = 0
+			forEachBlockSetting(category, rootNode, blockClass, "Color") { parentNode ->
+				val group = (parentNode.get("Color") as? ObjectNode)?.takeIf { it.has("Start Color") || it.has("End Color") } ?: return@forEachBlockSetting
+				val startColor = group.get("Start Color")
+				if (startColor != null) parentNode.set("Color", startColor) else parentNode.remove("Color")
+				colorsMerged++
+			}
+			colorsMerged
+		}
+
 	private fun scaleBlockSetting(
 		category: ConfigCategory,
 		rootNode: ObjectNode,
@@ -54,6 +66,21 @@ object MigrationUtils {
 		factor: Float
 	): Int {
 		var settingsScaled = 0
+		forEachBlockSetting(category, rootNode, blockClass, settingName) { parentNode ->
+			val value = parentNode.get(settingName)?.takeIf { it.isNumber } ?: return@forEachBlockSetting
+			parentNode.put(settingName, value.asInt() * factor)
+			settingsScaled++
+		}
+		return settingsScaled
+	}
+
+	private fun forEachBlockSetting(
+		category: ConfigCategory,
+		rootNode: ObjectNode,
+		blockClass: KClass<out ConfigBlock>,
+		settingName: String,
+		action: (ObjectNode) -> Unit
+	) {
 		category.configs.forEach { config ->
 			val settingsNode = rootNode.get(config.name)?.get("Settings") ?: return@forEach
 			config.configBlockLayers.forEachConfigBlock(onBlock = { _, block ->
@@ -62,12 +89,9 @@ object MigrationUtils {
 				val path = generateSequence(single.parent) { it.parent }.toList().asReversed().drop(1)
 				val parentNode = path.fold<EntryLayer.Multiple<Setting<*>>, JsonNode?>(settingsNode) { node, layer -> node?.get(layer.name) } as? ObjectNode
 					?: return@forEachConfigBlock
-				val value = parentNode.get(settingName)?.takeIf { it.isNumber } ?: return@forEachConfigBlock
-				parentNode.put(settingName, value.asInt() * factor)
-				settingsScaled++
+				action(parentNode)
 			})
 		}
-		return settingsScaled
 	}
 
 	fun moveContentsIntoSettings(configNode: ObjectNode) {

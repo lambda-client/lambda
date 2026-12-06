@@ -184,7 +184,7 @@ object BackTrack : Module(
 
             box(box.box(mc.tickDelta) ?: return@immediateRenderer) {
                 hideOutline()
-                gradientY(c.multAlpha(0.3), c.multAlpha(0.8))
+                fillGradientY(c.multAlpha(0.3), c.multAlpha(0.8))
             }
         }
     }

@@ -17,6 +17,7 @@
 
 package com.lambda.graphics.mc.renderer
 
+import com.lambda.graphics.texture.LambdaImageAtlas
 import com.lambda.graphics.mc.RegionRenderer
 import com.lambda.graphics.outline.OutlineRenderer
 import com.lambda.graphics.outline.OutlineStyle
@@ -33,8 +34,21 @@ abstract class AbstractRenderer(val name: String, var depthTest: () -> Boolean) 
 		val chunks = getRendererTransforms()
 		if (chunks.isEmpty()) return
 
+		val modelChunks = chunks.filter { (renderer, _) -> renderer.hasModelData() }
+		if (modelChunks.isNotEmpty()) {
+			RegionRenderer.createRenderPass("$name Models", depth)?.use { pass ->
+				pass.setPipeline(RendererUtils.modelPipeline)
+				RenderSystem.bindDefaultUniforms(pass)
+
+				modelChunks.forEach { (renderer, transform) ->
+					pass.setUniform("DynamicTransforms", transform)
+					renderer.renderModels(pass)
+				}
+			}
+		}
+
 		RegionRenderer.createRenderPass("$name Faces", depth)?.use { pass ->
-			pass.setPipeline(RendererUtils.worldFacesPipeline)
+			pass.setPipeline(RendererUtils.facesPipeline)
 			RenderSystem.bindDefaultUniforms(pass)
 			chunks.forEach { (renderer, transform) ->
 				pass.setUniform("DynamicTransforms", transform)
@@ -43,7 +57,7 @@ abstract class AbstractRenderer(val name: String, var depthTest: () -> Boolean) 
 		}
 
 		RegionRenderer.createRenderPass("$name Edges", depth)?.use { pass ->
-			pass.setPipeline(RendererUtils.worldLinesPipeline)
+			pass.setPipeline(RendererUtils.linesPipeline)
 			RenderSystem.bindDefaultUniforms(pass)
 			chunks.forEach { (renderer, transform) ->
 				pass.setUniform("DynamicTransforms", transform)
@@ -58,7 +72,7 @@ abstract class AbstractRenderer(val name: String, var depthTest: () -> Boolean) 
 		if (textChunks.isNotEmpty()) {
 			if (textureView != null && sampler != null) {
 				RegionRenderer.createRenderPass("$name Text", depth)?.use { pass ->
-					pass.setPipeline(RendererUtils.worldTextPipeline)
+					pass.setPipeline(RendererUtils.textPipeline)
 					RenderSystem.bindDefaultUniforms(pass)
 					pass.bindTexture("Sampler0", textureView, sampler)
 					textChunks.forEach { (renderer, transform) ->
@@ -69,42 +83,17 @@ abstract class AbstractRenderer(val name: String, var depthTest: () -> Boolean) 
 			}
 		}
 
-		val imageChunks = chunks.filter { (renderer, _) -> renderer.hasWorldImageData() }
+		val imageChunks = chunks.filter { (renderer, _) -> renderer.hasImageData() }
 		if (imageChunks.isNotEmpty()) {
-			RendererUtils.ensureGlintTextureLoaded()
+			LambdaImageAtlas.processPendingLoads()
 
-			RegionRenderer.createRenderPass("$name World Images", depth)?.use { pass ->
-				pass.setPipeline(RendererUtils.worldImagePipeline)
+			RegionRenderer.createRenderPass("$name Images", depth)?.use { pass ->
+				pass.setPipeline(RendererUtils.imagePipeline)
 				RenderSystem.bindDefaultUniforms(pass)
-
-				RendererUtils.bindGlintTexture(pass, "Sampler1")
 
 				imageChunks.forEach { (renderer, transform) ->
 					pass.setUniform("DynamicTransforms", transform)
-					renderer.renderWorldImages(pass)
-				}
-			}
-		}
-
-		val modelChunks = chunks.filter { (renderer, _) -> renderer.hasModelData() }
-		if (modelChunks.isNotEmpty()) {
-			RendererUtils.ensureGlintTextureLoaded()
-
-			val glintUniform = RendererUtils.createGlintUniform(8.0f)
-
-			RegionRenderer.createRenderPass("$name World Models", depth)?.use { pass ->
-				pass.setPipeline(RendererUtils.worldModelPipeline)
-				RenderSystem.bindDefaultUniforms(pass)
-
-				RendererUtils.bindOverlayTexture(pass, "Sampler1")
-				RendererUtils.bindLightmapTexture(pass, "Sampler2")
-				RendererUtils.bindGlintTexture(pass, "Sampler3")
-
-				pass.setUniform("GlintTransforms", glintUniform)
-
-				modelChunks.forEach { (renderer, transform) ->
-					pass.setUniform("DynamicTransforms", transform)
-					renderer.renderModels(pass)
+					renderer.renderImages(pass)
 				}
 			}
 		}
@@ -113,14 +102,22 @@ abstract class AbstractRenderer(val name: String, var depthTest: () -> Boolean) 
 		if (outlinedIds.isNotEmpty()) {
 			val nearestSampler = RenderSystem.getSamplerCache().get(FilterMode.NEAREST)
 
-			RendererUtils.ensureGlintTextureLoaded()
-			val glintUniformL = RendererUtils.createGlintUniform(8.0f)
+			LambdaImageAtlas.processPendingLoads()
 
 			outlinedIds.forEach { id ->
 				val style = chunks.firstNotNullOfOrNull { it.first.getOutlineStyle(id) } ?: OutlineStyle.DEFAULT
 
 				RegionRenderer.createRenderPass("$name Outlined Draw $id", depth)?.use { pass ->
-					pass.setPipeline(RendererUtils.worldFacesPipeline)
+					pass.setPipeline(RendererUtils.modelPipeline)
+					RenderSystem.bindDefaultUniforms(pass)
+					chunks.forEach { (renderer, transform) ->
+						if (renderer.hasOutlinedData(id)) {
+							pass.setUniform("DynamicTransforms", transform)
+							renderer.renderOutlinedModels(pass, id)
+						}
+					}
+
+					pass.setPipeline(RendererUtils.facesPipeline)
 					RenderSystem.bindDefaultUniforms(pass)
 					chunks.forEach { (renderer, transform) ->
 						if (renderer.hasOutlinedData(id)) {
@@ -129,7 +126,7 @@ abstract class AbstractRenderer(val name: String, var depthTest: () -> Boolean) 
 						}
 					}
 
-					pass.setPipeline(RendererUtils.worldLinesPipeline)
+					pass.setPipeline(RendererUtils.linesPipeline)
 					RenderSystem.bindDefaultUniforms(pass)
 					chunks.forEach { (renderer, transform) ->
 						if (renderer.hasOutlinedData(id)) {
@@ -139,7 +136,7 @@ abstract class AbstractRenderer(val name: String, var depthTest: () -> Boolean) 
 					}
 
 					if (textureView != null) {
-						pass.setPipeline(RendererUtils.worldTextPipeline)
+						pass.setPipeline(RendererUtils.textPipeline)
 						RenderSystem.bindDefaultUniforms(pass)
 						pass.bindTexture("Sampler0", textureView, font.sampler ?: nearestSampler)
 						chunks.forEach { (renderer, transform) ->
@@ -150,26 +147,12 @@ abstract class AbstractRenderer(val name: String, var depthTest: () -> Boolean) 
 						}
 					}
 
-					pass.setPipeline(RendererUtils.worldImagePipeline)
+					pass.setPipeline(RendererUtils.imagePipeline)
 					RenderSystem.bindDefaultUniforms(pass)
-					RendererUtils.bindGlintTexture(pass, "Sampler1")
 					chunks.forEach { (renderer, transform) ->
 						if (renderer.hasOutlinedData(id)) {
 							pass.setUniform("DynamicTransforms", transform)
 							renderer.renderOutlinedImages(pass, id)
-						}
-					}
-
-					pass.setPipeline(RendererUtils.worldModelPipeline)
-					RenderSystem.bindDefaultUniforms(pass)
-					RendererUtils.bindOverlayTexture(pass, "Sampler1")
-					RendererUtils.bindLightmapTexture(pass, "Sampler2")
-					RendererUtils.bindGlintTexture(pass, "Sampler3")
-					pass.setUniform("GlintTransforms", glintUniformL)
-					chunks.forEach { (renderer, transform) ->
-						if (renderer.hasOutlinedData(id)) {
-							pass.setUniform("DynamicTransforms", transform)
-							renderer.renderOutlinedModels(pass, id)
 						}
 					}
 				}
@@ -219,7 +202,6 @@ abstract class AbstractRenderer(val name: String, var depthTest: () -> Boolean) 
 
 						pass.setPipeline(RendererUtils.outlineImagePipeline)
 						RenderSystem.bindDefaultUniforms(pass)
-						RendererUtils.bindGlintTexture(pass, "Sampler1")
 						chunks.forEach { (renderer, transform) ->
 							if (renderer.hasOutlinedData(id)) {
 								pass.setUniform("DynamicTransforms", transform)
@@ -229,10 +211,6 @@ abstract class AbstractRenderer(val name: String, var depthTest: () -> Boolean) 
 
 						pass.setPipeline(RendererUtils.outlineModelPipeline)
 						RenderSystem.bindDefaultUniforms(pass)
-						RendererUtils.bindOverlayTexture(pass, "Sampler1")
-						RendererUtils.bindLightmapTexture(pass, "Sampler2")
-						RendererUtils.bindGlintTexture(pass, "Sampler3")
-						pass.setUniform("GlintTransforms", glintUniformL)
 						chunks.forEach { (renderer, transform) ->
 							if (renderer.hasOutlinedData(id)) {
 								pass.setUniform("DynamicTransforms", transform)

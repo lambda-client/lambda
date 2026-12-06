@@ -66,7 +66,7 @@ object PacketMine : Module(
 	description = "automatically breaks blocks, and does it faster",
 	tag = ModuleTag.PLAYER
 ) {
-	private val ignoreWhenHolding by itemCollectionSetting("Ignore When Holding", emptySet<Item>(), description = "These items won't initiate a break if held when attacking a block")
+	private val ignoreWhenHolding by itemCollectionSetting("Ignore When Holding", emptySet(), description = "These items won't initiate a break if held when attacking a block")
 	private val rebreakMode by enumSetting("Rebreak Mode", RebreakMode.Manual, "The method used to re-break blocks after they've been broken once").disabled { !breakConfig.rebreak }
 	private val breakRadius by intSetting("Break Radius", 0, 0..5, 1, "Selects and breaks all blocks within the break radius of the selected block")
 	private val flatten by boolSetting("Flatten", true, "Wont allow breaking extra blocks under your players position") { breakRadius > 0 }

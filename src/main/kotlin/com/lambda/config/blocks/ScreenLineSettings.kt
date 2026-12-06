@@ -20,19 +20,13 @@ package com.lambda.config.blocks
 import androidx.compose.ui.unit.dp
 import com.lambda.config.Config
 import com.lambda.config.ConfigBlock
-import com.lambda.config.Group
 import com.lambda.config.settings.complex.colorSetting
 import com.lambda.config.settings.numeric.floatSetting
+import com.lambda.gui.LambdaGui
 import java.awt.Color
 
-class ScreenLineSettings(override val c: Config) : ConfigBlock {
-	companion object {
-		private const val COLOR_GROUP = "Color"
-	}
-
+class ScreenLineSettings(override val c: Config) : LineConfig, ConfigBlock {
+	override val color by c.colorSetting("Color", Color.WHITE, "The color of the line")
 	val widthSetting by c.floatSetting("Width", 0.5f, 0.025f..5f, 0.025f, "The width of the line. 0.5 is one pixel at 1080p")
-	val width get() = widthSetting.dp
-
-	@Group(COLOR_GROUP) val startColor by c.colorSetting("Start Color", Color.WHITE, "The color at the start of the line")
-	@Group(COLOR_GROUP) val endColor by c.colorSetting("End Color", Color.WHITE, "The color at the end of the line")
+	override val width get() = -LambdaGui.screenFraction(widthSetting.dp)
 }

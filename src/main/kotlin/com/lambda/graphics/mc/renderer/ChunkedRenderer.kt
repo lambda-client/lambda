@@ -37,6 +37,7 @@ import com.mojang.blaze3d.systems.RenderSystem
 import net.minecraft.util.math.ChunkPos
 import net.minecraft.util.math.Vec3d
 import net.minecraft.world.chunk.WorldChunk
+import org.joml.Matrix4f
 import org.joml.Vector3f
 import org.joml.Vector4f
 import java.util.concurrent.ConcurrentHashMap
@@ -135,8 +136,6 @@ class ChunkedRenderer(
 		val activeChunks = chunkMap.values.filter { it.renderer.hasData() }
 		if (activeChunks.isEmpty()) return emptyList()
 		
-		val glintMatrix = RendererUtils.createGlintTransform(0.25f)
-
 		return activeChunks.map { chunkData ->
 			val offsetX = (chunkData.originX - cameraPos.x).toFloat()
 			val offsetY = (chunkData.originY - cameraPos.y).toFloat()
@@ -147,7 +146,7 @@ class ChunkedRenderer(
 					RenderMain.cameraRotationMatrix,
 					Vector4f(1f, 1f, 1f, 1f),
 					Vector3f(offsetX, offsetY, offsetZ),
-					glintMatrix
+					Matrix4f()
 				)
 
 			chunkData.renderer to dynamicTransform

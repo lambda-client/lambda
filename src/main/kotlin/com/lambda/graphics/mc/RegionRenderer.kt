@@ -26,7 +26,6 @@ import com.mojang.blaze3d.systems.RenderPass
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.FilterMode
 import com.mojang.blaze3d.vertex.VertexFormat
-import net.minecraft.client.render.item.ItemRenderer
 import org.lwjgl.system.MemoryUtil
 import java.util.*
 
@@ -35,7 +34,7 @@ class RegionRenderer {
 	private var edgeVertexBuffer: GpuBuffer? = null
 	private var textVertexBuffer: GpuBuffer? = null
 
-	private var worldImageBatches: List<TextureBatchResult> = emptyList()
+	private var imageBatches: List<TextureBatchResult> = emptyList()
 	private var modelBatches: List<TextureBatchResult> = emptyList()
 
 	private var faceIndexCount = 0
@@ -45,10 +44,10 @@ class RegionRenderer {
 	private var outlinedBatches: Map<Int, OutlinedBatchResult> = emptyMap()
 	private var customOutlineStyles: Map<Int, OutlineStyle> = emptyMap()
 
-	private var hasWorldData = false
+	private var dataPresent = false
 
 	fun upload(collector: RegionVertexCollector) {
-		val result = collector.buildWorld()
+		val result = collector.build()
 
 		fun uploadBatch(batch: BuiltBatch?, label: String, oldBuffer: GpuBuffer?): BufferResult {
 			oldBuffer?.close()
@@ -71,20 +70,20 @@ class RegionRenderer {
 			}
 		}
 
-		val faceRes = uploadBatch(result.faces, "Lambda World Face Buffer", faceVertexBuffer)
+		val faceRes = uploadBatch(result.faces, "Lambda Face Buffer", faceVertexBuffer)
 		faceVertexBuffer = faceRes.buffer
 		faceIndexCount = faceRes.indexCount
 
-		val edgeRes = uploadBatch(result.edges, "Lambda World Edge Buffer", edgeVertexBuffer)
+		val edgeRes = uploadBatch(result.edges, "Lambda Edge Buffer", edgeVertexBuffer)
 		edgeVertexBuffer = edgeRes.buffer
 		edgeIndexCount = edgeRes.indexCount
 
-		val textRes = uploadBatch(result.text, "Lambda World Text Buffer", textVertexBuffer)
+		val textRes = uploadBatch(result.text, "Lambda Text Buffer", textVertexBuffer)
 		textVertexBuffer = textRes.buffer
 		textIndexCount = textRes.indexCount
 
-		worldImageBatches = uploadTextureBatches(result.images, "Lambda World Image Buffer", worldImageBatches)
-		modelBatches = uploadTextureBatches(result.models, "Lambda World Model Buffer", modelBatches)
+		imageBatches = uploadTextureBatches(result.images, "Lambda Image Buffer", imageBatches)
+		modelBatches = uploadTextureBatches(result.models, "Lambda Model Buffer", modelBatches)
 
 		val oldOutlined = outlinedBatches
 		outlinedBatches = result.outlined.mapValues { (id, out) ->
@@ -110,7 +109,7 @@ class RegionRenderer {
 
 		customOutlineStyles = result.customOutlineStyles
 
-		hasWorldData = faceVertexBuffer != null || edgeVertexBuffer != null || textVertexBuffer != null || worldImageBatches.isNotEmpty() || modelBatches.isNotEmpty() || outlinedBatches.isNotEmpty()
+		dataPresent = faceVertexBuffer != null || edgeVertexBuffer != null || textVertexBuffer != null || imageBatches.isNotEmpty() || modelBatches.isNotEmpty() || outlinedBatches.isNotEmpty()
 	}
 
 	fun getOutlineIds(): Set<Int> = outlinedBatches.keys
@@ -156,7 +155,7 @@ class RegionRenderer {
 		val shapeIndexBuffer = RenderSystem.getSequentialBuffer(VertexFormat.DrawMode.QUADS)
 		val linearSampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR)
 		val nearestSampler = RenderSystem.getSamplerCache().get(FilterMode.NEAREST)
-		for (batch in batches) {
+		batches.forEach { batch ->
 			val sampler = if (batch.useNearestFilter) nearestSampler else linearSampler
 			renderPass.bindTexture("Sampler0", batch.textureView, sampler)
 			renderPass.setVertexBuffer(0, batch.buffer)
@@ -170,11 +169,9 @@ class RegionRenderer {
 		val shapeIndexBuffer = RenderSystem.getSequentialBuffer(VertexFormat.DrawMode.QUADS)
 		val linearSampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR)
 		val nearestSampler = RenderSystem.getSamplerCache().get(FilterMode.NEAREST)
-		val glintTexture = mc.textureManager.getTexture(ItemRenderer.ITEM_ENCHANTMENT_GLINT)?.glTextureView
-		for (batch in batches) {
+		batches.forEach { batch ->
 			val sampler = if (batch.useNearestFilter) nearestSampler else linearSampler
 			renderPass.bindTexture("Sampler0", batch.textureView, sampler)
-			if (glintTexture != null) renderPass.bindTexture("Sampler3", glintTexture, linearSampler)
 			renderPass.setVertexBuffer(0, batch.buffer)
 			val indexBuffer = shapeIndexBuffer.getIndexBuffer(batch.indexCount)
 			renderPass.setIndexBuffer(indexBuffer, shapeIndexBuffer.indexType)
@@ -220,14 +217,14 @@ class RegionRenderer {
 
 	fun hasTextData(): Boolean = textVertexBuffer != null && textIndexCount > 0
 
-	fun renderWorldImages(renderPass: RenderPass) {
-		if (worldImageBatches.isEmpty()) return
+	fun renderImages(renderPass: RenderPass) {
+		if (imageBatches.isEmpty()) return
 		
 		val shapeIndexBuffer = RenderSystem.getSequentialBuffer(VertexFormat.DrawMode.QUADS)
 		val linearSampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR)
 		val nearestSampler = RenderSystem.getSamplerCache().get(FilterMode.NEAREST)
 		
-		for (batch in worldImageBatches) {
+		imageBatches.forEach { batch ->
 			val sampler = if (batch.useNearestFilter) nearestSampler else linearSampler
 			renderPass.bindTexture("Sampler0", batch.textureView, sampler)
 			renderPass.setVertexBuffer(0, batch.buffer)
@@ -237,30 +234,11 @@ class RegionRenderer {
 		}
 	}
 
-	fun hasWorldImageData(): Boolean = worldImageBatches.isNotEmpty()
+	fun hasImageData(): Boolean = imageBatches.isNotEmpty()
 
 	fun renderModels(renderPass: RenderPass) {
 		if (modelBatches.isEmpty()) return
-		
-		val shapeIndexBuffer = RenderSystem.getSequentialBuffer(VertexFormat.DrawMode.QUADS)
-		val linearSampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR)
-		val nearestSampler = RenderSystem.getSamplerCache().get(FilterMode.NEAREST)
-
-		val glintTexture = mc.textureManager.getTexture(ItemRenderer.ITEM_ENCHANTMENT_GLINT)?.glTextureView
-		
-		for (batch in modelBatches) {
-			val sampler = if (batch.useNearestFilter) nearestSampler else linearSampler
-			renderPass.bindTexture("Sampler0", batch.textureView, sampler)
-
-			if (glintTexture != null) {
-				renderPass.bindTexture("Sampler3", glintTexture, linearSampler)
-			}
-			
-			renderPass.setVertexBuffer(0, batch.buffer)
-			val indexBuffer = shapeIndexBuffer.getIndexBuffer(batch.indexCount)
-			renderPass.setIndexBuffer(indexBuffer, shapeIndexBuffer.indexType)
-			renderPass.drawIndexed(0, 0, batch.indexCount, 1)
-		}
+		renderModelBatches(renderPass, modelBatches)
 	}
 
 	fun hasModelData(): Boolean = modelBatches.isNotEmpty()
@@ -272,15 +250,15 @@ class RegionRenderer {
 		faceIndexCount = 0
 		edgeIndexCount = 0
 		textIndexCount = 0
-		hasWorldData = false
+		dataPresent = false
 
 		outlinedBatches = emptyMap()
 		customOutlineStyles = emptyMap()
-		worldImageBatches = emptyList()
+		imageBatches = emptyList()
 		modelBatches = emptyList()
 	}
 
-	fun hasData(): Boolean = hasWorldData
+	fun hasData(): Boolean = dataPresent
 
 	companion object {
 		fun createRenderPass(label: String, useMcDepth: Boolean): RenderPass? {

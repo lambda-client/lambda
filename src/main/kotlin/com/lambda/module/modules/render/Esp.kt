@@ -84,7 +84,7 @@ object Esp : Module(
 	@Tab(GENERAL_TAB) @Group(BOX_OUTLINE_GROUP) private val boxOutlineSettings by configBlock(WorldLineSettings(this))
 		.withEdits {
 			forEachSetting { visibility { old -> { old() && mode == EspMode.Box && drawOutline } } }
-			hide(::startColor, ::endColor)
+			hide(::color)
 		}
 
 	@Tab(ENTITIES_TAB) private val entitySettings by configBlock(EntitySelectionSettings(this))
@@ -100,7 +100,7 @@ object Esp : Module(
 					drawEsp<Entity>(
 						entity,
 						color,
-						{ worldOutline(it, outlineStyle.toStyle(color)) },
+						{ outline(it, outlineStyle.toStyle(color)) },
 						{ listOf(it.interpolatedBox) }
 					)
 				}
@@ -112,7 +112,7 @@ object Esp : Module(
 						drawEsp<BlockEntity>(
 							blockEntity,
 							color,
-							{ worldOutline(it.pos, outlineStyle.toStyle(color)) },
+							{ outline(it.pos, outlineStyle.toStyle(color)) },
 							{ entity ->
 								entity.cachedState.getOutlineShape(world, entity.pos).boundingBoxes.map { box ->
 									box.offset(entity.pos)
