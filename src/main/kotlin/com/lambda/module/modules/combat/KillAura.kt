@@ -32,11 +32,12 @@ import com.lambda.context.SafeContext
 import com.lambda.event.events.InventoryEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
-import com.lambda.interaction.container.containers.HotbarContainer
-import com.lambda.interaction.container.selection.select
+import com.lambda.interaction.container.selection.ContainerSelection
+import com.lambda.interaction.container.selection.StackAndSlot
 import com.lambda.interaction.container.selection.stackSelection
 import com.lambda.interaction.handler.handlers.ContainerHandler.findSlot
 import com.lambda.interaction.manager.managers.hotbar.hotbarRequest
+import com.lambda.interaction.manager.managers.inventory.DeepSwapManager
 import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.interaction.manager.managers.rotating.rotationRequest
 import com.lambda.module.Module
@@ -123,52 +124,60 @@ object KillAura : Module(
 
         listen<InventoryEvent.HotbarSlot.Update> { cooldownFromSwap = true }
 
+        onDisable {
+            DeepSwapManager.restoreNow(KillAura)
+        }
+
         listen<TickEvent.Pre> {
             if (disableWhileGliding && player.isGliding) return@listen
 
-            target?.let { entity ->
-                val rotated = rotationMode == RotationMode.None ||
-                        withSafeAutomated {
-                            if (rotationMode == RotationMode.Minimal && !attackReady(1)) return@withSafeAutomated false
-                            val rotation = lookAtEntity(entity)?.rotation ?: return@listen
-                            rotationRequest { rotation(rotation) }.submit().done &&
-                                (entity.boundingBox.contains(player.eyePos) ||
-                                    RotationManager.serverRotation.castBox(entity.boundingBox, buildConfig.entityReach) != null)
-                        }
-
-                if (swap) {
-                    val selection =
-                        stackSelection {
-                            sortedWith {
-                                compareByDescending {
-                                    damageMode.block(this@listen, it.stack)
-                                }
-                            }
-                        }
-
-                    val slot =
-                        findSlot(
-                            selection,
-                            HotbarContainer.select()
-                        ) ?: return@listen
-                    if (!hotbarRequest(slot.index).submit().done) return@listen
-                }
-
-                if (!rotated || !attackReady(0)) return@listen
-
-                cooldownFromSwap = false
-
-                // Attack
-                connection.sendPacket(PlayerInteractEntityC2SPacket.attack(target, player.isSneaking))
-                if (interaction.gameMode != GameMode.SPECTATOR) {
-                    player.attack(target)
-                    player.resetTicksSince()
-                }
-                if (interactConfig.swing) player.swingHand(Hand.MAIN_HAND)
-
-                lastAttackTime = System.currentTimeMillis()
-                hitDelay = (hitDelay1..hitDelay2).random() * 50
+            val entity = target ?: run {
+                DeepSwapManager.restoreNow(KillAura)
+                return@listen
             }
+
+            val rotated = rotationMode == RotationMode.None ||
+                    withSafeAutomated {
+                        if (rotationMode == RotationMode.Minimal && !attackReady(1)) return@withSafeAutomated false
+                        val rotation = lookAtEntity(entity)?.rotation ?: return@listen
+                        rotationRequest { rotation(rotation) }.submit().done &&
+                            (entity.boundingBox.contains(player.eyePos) ||
+                                RotationManager.serverRotation.castBox(entity.boundingBox, buildConfig.entityReach) != null)
+                    }
+
+            if (swap) {
+                val selection = stackSelection {
+                    sortedWith {
+                        compareByDescending<StackAndSlot<*>> {
+                            damageMode.block(this@listen, it.stack)
+                        }.thenByDescending {
+                            it.slot?.index in 0..8
+                        }
+                    }
+                }
+
+                val slot = findSlot(selection, ContainerSelection.HOTBAR_AND_INVENTORY) ?: return@listen
+                val resolvedSlot = with(DeepSwapManager) {
+                    resolveSlot(KillAura, slot.index, priority = 8, restoreDelay = 2)
+                }
+                if (resolvedSlot !in 0..8) return@listen
+                if (!hotbarRequest(resolvedSlot).submit().done) return@listen
+            }
+
+            if (!rotated || !attackReady(0)) return@listen
+
+            cooldownFromSwap = false
+
+            // Attack
+            connection.sendPacket(PlayerInteractEntityC2SPacket.attack(entity, player.isSneaking))
+            if (interaction.gameMode != GameMode.SPECTATOR) {
+                player.attack(entity)
+                player.resetTicksSince()
+            }
+            if (interactConfig.swing) player.swingHand(Hand.MAIN_HAND)
+
+            lastAttackTime = System.currentTimeMillis()
+            hitDelay = (hitDelay1..hitDelay2).random() * 50
         }
     }
 }
