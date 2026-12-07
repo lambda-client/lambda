@@ -21,10 +21,13 @@ import com.lambda.Lambda
 import com.lambda.context.Automated
 import com.lambda.interaction.container.containers.HotbarContainer
 import com.lambda.interaction.container.containers.OffhandContainer
+import com.lambda.interaction.container.selection.ContainerSelection
 import com.lambda.interaction.container.selection.select
 import com.lambda.interaction.container.selection.stackSelection
+import com.lambda.interaction.handler.handlers.ContainerHandler.findSlot
 import com.lambda.interaction.handler.handlers.moveStack
 import com.lambda.interaction.manager.managers.hotbar.hotbarRequest
+import com.lambda.interaction.manager.managers.inventory.DeepSwapManager
 import com.lambda.interaction.manager.managers.rotating.Rotation.Companion.rotationTo
 import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.interaction.manager.managers.rotating.rotationRequest
@@ -142,12 +145,18 @@ class Opportunity(
 
 			if (itemToUse == null || swapHand == Hand.MAIN_HAND) {
 				if (swapHand == Hand.MAIN_HAND) {
-					val itemStack = selection.bestMatch(player.hotbarStacks)
-					if (itemStack == null) { // retrieve to hotbar
+					val slot = findSlot(selection, ContainerSelection.HOTBAR_AND_INVENTORY)
+					val resolvedSlot = if (slot != null) {
+						with(DeepSwapManager) {
+							resolveSlot(CrystalAura, slot.index, priority = 9, restoreDelay = 2)
+						}
+					} else {
 						if (!selection.moveStack(toSelection = swapTo)) return@runSafe
+						val itemStack = selection.bestMatch(player.hotbarStacks) ?: return@runSafe
+						player.hotbarStacks.indexOf(itemStack)
 					}
-					val s = player.hotbarStacks.indexOf(itemStack)
-					if ((!hotbarRequest(s, nowOrNothing = false).submit().done) && itemToUse == null) return@runSafe
+					if (resolvedSlot !in 0..8) return@runSafe
+					if ((!hotbarRequest(resolvedSlot, nowOrNothing = false).submit().done) && itemToUse == null) return@runSafe
 				} else { // retrieve to offhand
 					if (!selection.moveStack(toSelection = swapTo)) return@runSafe
 				}
