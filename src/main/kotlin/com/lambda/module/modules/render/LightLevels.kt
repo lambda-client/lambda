@@ -30,6 +30,10 @@ import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
 import com.lambda.graphics.mc.RenderBuilder
+import com.lambda.graphics.mc.builder.circleLine
+import com.lambda.graphics.mc.builder.filledQuad
+import com.lambda.graphics.mc.builder.line
+import com.lambda.graphics.mc.builder.polyline
 import com.lambda.graphics.mc.renderer.ChunkedRenderer.Companion.chunkedRenderer
 import com.lambda.graphics.mc.renderer.TickedRenderer.Companion.tickedRenderer
 import com.lambda.module.Module

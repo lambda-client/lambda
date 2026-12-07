@@ -18,6 +18,7 @@
 package com.lambda.module.modules.debug
 
 import com.lambda.config.settings.numeric.intSetting
+import com.lambda.graphics.mc.builder.box
 import com.lambda.graphics.mc.renderer.TickedRenderer.Companion.tickedRenderer
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag

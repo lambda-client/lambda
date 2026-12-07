@@ -31,6 +31,8 @@ import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.numeric.doubleSetting
 import com.lambda.config.withEdits
 import com.lambda.graphics.mc.RenderBuilder
+import com.lambda.graphics.mc.builder.box
+import com.lambda.graphics.mc.builder.outline
 import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
 import com.lambda.graphics.util.DynamicAABB.Companion.interpolatedBox
 import com.lambda.module.Module

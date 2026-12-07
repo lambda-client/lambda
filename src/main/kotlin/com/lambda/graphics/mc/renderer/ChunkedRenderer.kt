@@ -86,6 +86,10 @@ class ChunkedRenderer(
 			}
 		}
 		owner.listenUnsafe<WorldEvent.Leave>(alwaysListen = true) { clear() }
+		owner.listenUnsafe<WorldEvent.Respawn>(alwaysListen = true) {
+			clear()
+			rebuild()
+		}
 
 		owner.listenConcurrentlyUnsafe<TickEvent.Pre> {
 			if (pauseUpdates()) return@listenConcurrentlyUnsafe

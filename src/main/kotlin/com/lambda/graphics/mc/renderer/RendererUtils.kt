@@ -20,9 +20,7 @@ package com.lambda.graphics.mc.renderer
 import androidx.compose.ui.geometry.Offset
 import com.lambda.Lambda.mc
 import com.lambda.graphics.RenderMain.projModel
-import com.lambda.graphics.mc.LambdaRenderPipelines
 import com.mojang.blaze3d.buffers.GpuBuffer
-import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuTexture
 import com.mojang.blaze3d.textures.GpuTextureView
@@ -36,18 +34,6 @@ import kotlin.math.sqrt
 
 @Suppress("unused")
 object RendererUtils {
-	val facesPipeline: RenderPipeline get() = LambdaRenderPipelines.QUADS
-	val linesPipeline: RenderPipeline get() = LambdaRenderPipelines.LINES
-	val textPipeline: RenderPipeline get() = LambdaRenderPipelines.SDF_TEXT
-	val imagePipeline: RenderPipeline get() = LambdaRenderPipelines.IMAGES
-	val modelPipeline: RenderPipeline get() = LambdaRenderPipelines.MODELS
-
-	val outlineFacesPipeline: RenderPipeline get() = LambdaRenderPipelines.OUTLINE_QUADS
-	val outlineEdgesPipeline: RenderPipeline get() = LambdaRenderPipelines.OUTLINE_LINES
-	val outlineTextPipeline: RenderPipeline get() = LambdaRenderPipelines.OUTLINE_SDF_TEXT
-	val outlineImagePipeline: RenderPipeline get() = LambdaRenderPipelines.OUTLINE_IMAGES
-	val outlineModelPipeline: RenderPipeline get() = LambdaRenderPipelines.MODELS
-
 	private var xrayDepthTexture: GpuTexture? = null
 	private var xrayDepthView: GpuTextureView? = null
 	private var xrayDepthWidth = 0

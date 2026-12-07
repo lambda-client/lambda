@@ -61,6 +61,11 @@ public class ClientPlayNetworkHandlerMixin {
         EventFlow.post(new WorldEvent.Join());
     }
 
+    @Inject(method = "onPlayerRespawn(Lnet/minecraft/network/packet/s2c/play/PlayerRespawnS2CPacket;)V", at = @At("TAIL"))
+    void injectRespawnPacket(PlayerRespawnS2CPacket packet, CallbackInfo ci) {
+        EventFlow.post(new WorldEvent.Respawn());
+    }
+
     @Inject(method = "handlePlayerListAction(Lnet/minecraft/network/packet/s2c/play/PlayerListS2CPacket$Action;Lnet/minecraft/network/packet/s2c/play/PlayerListS2CPacket$Entry;Lnet/minecraft/client/network/PlayerListEntry;)V", at = @At("TAIL"))
     void injectPlayerList(PlayerListS2CPacket.Action action, PlayerListS2CPacket.Entry receivedEntry, PlayerListEntry currentEntry, CallbackInfo ci) {
         if (action != PlayerListS2CPacket.Action.UPDATE_LISTED) return;

@@ -78,30 +78,6 @@ object LambdaVertexFormats {
         .add("LineWidth", LINE_WIDTH_FLOAT)
         .build()
     
-    val POSITION_TEXTURE_COLOR_ANCHOR: VertexFormat = VertexFormat.builder()
-        .add("Position", VertexFormatElement.POSITION)
-        .add("UV0", VertexFormatElement.UV0)
-        .add("Color", VertexFormatElement.COLOR)
-        .add("Anchor", ANCHOR_ELEMENT)
-        .add("BillboardData", BILLBOARD_DATA_ELEMENT)
-        .build()
-
-    val DIRECTION_2D_ELEMENT: VertexFormatElement = VertexFormatElement.register(
-        22,
-        0,
-        VertexFormatElement.Type.FLOAT,
-        VertexFormatElement.Usage.GENERIC,
-        2
-    )
-
-    val LAYER_ELEMENT: VertexFormatElement = VertexFormatElement.register(
-        24,
-        0,
-        VertexFormatElement.Type.FLOAT,
-        VertexFormatElement.Usage.GENERIC,
-        1
-    )
-
     val SDF_STYLE_ELEMENT: VertexFormatElement = VertexFormatElement.register(
         23,
         0,
@@ -147,5 +123,19 @@ object LambdaVertexFormats {
         .add("UV0", VertexFormatElement.UV0)
         .add("Color", VertexFormatElement.COLOR)
         .build()
+
+    @Synchronized
+    fun element(
+        type: VertexFormatElement.Type,
+        usage: VertexFormatElement.Usage,
+        count: Int,
+        uvIndex: Int = 0
+    ): VertexFormatElement {
+        val id =
+            checkNotNull((VertexFormatElement.MAX_COUNT - 1 downTo 0).firstOrNull { VertexFormatElement.byId(it) == null }) {
+                "All ${VertexFormatElement.MAX_COUNT} vertex format element ids are taken"
+            }
+        return VertexFormatElement.register(id, uvIndex, type, usage, count)
+    }
 }
 

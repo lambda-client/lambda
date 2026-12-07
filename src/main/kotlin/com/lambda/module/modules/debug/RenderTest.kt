@@ -20,6 +20,7 @@ package com.lambda.module.modules.debug
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.numeric.doubleSetting
 import com.lambda.config.settings.stringSetting
+import com.lambda.graphics.mc.builder.box
 import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
 import com.lambda.graphics.mc.renderer.TickedRenderer.Companion.tickedRenderer
 import com.lambda.graphics.util.DynamicAABB.Companion.dynamicBox

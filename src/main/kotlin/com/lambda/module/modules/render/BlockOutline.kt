@@ -28,6 +28,8 @@ import com.lambda.config.settings.complex.colorSetting
 import com.lambda.config.withEdits
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
+import com.lambda.graphics.mc.builder.box
+import com.lambda.graphics.mc.builder.outline
 import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag

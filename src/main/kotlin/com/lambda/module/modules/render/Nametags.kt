@@ -57,7 +57,7 @@ import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
 import com.lambda.event.events.ComposeEvent
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
-import com.lambda.graphics.mc.RenderBuilder
+import com.lambda.graphics.mc.builder.SDFStyle
 import com.lambda.graphics.mc.renderer.RendererUtils.worldToScreenNormalized
 import com.lambda.graphics.util.DynamicAABB.Companion.interpolatedBox
 import com.lambda.gui.LambdaGui
@@ -264,21 +264,21 @@ object Nametags : Module(
 	}
 
 	@Composable
-	private fun Health(entity: LivingEntity, look: Look, textLook: RenderBuilder.SDFStyle) {
+	private fun Health(entity: LivingEntity, look: Look, textLook: SDFStyle) {
 		val text by observe { entity.fullHealth.format(precision = look.healthDecimals) }
 		val color by observe { lerp(entity.fullHealth / entity.maxFullHealth, Color.RED, Color.GREEN).brighter() }
 		TagText(text, textLook, look.textSize.sp, color)
 	}
 
 	@Composable
-	private fun Ping(entity: PlayerEntity, textLook: RenderBuilder.SDFStyle, size: TextUnit) {
+	private fun Ping(entity: PlayerEntity, textLook: SDFStyle, size: TextUnit) {
 		val latency by observeSafe { connection.getPlayerListEntry(entity.uuid)?.latency }
 		val shown = latency ?: return
 		TagText("[$shown]", textLook, size, lerp(shown / MAX_PING, Color.GREEN, Color.RED).brighter())
 	}
 
 	@Composable
-	private fun HeldName(entity: LivingEntity, look: Look, textLook: RenderBuilder.SDFStyle) {
+	private fun HeldName(entity: LivingEntity, look: Look, textLook: SDFStyle) {
 		val held by observe {
 			entity.mainHandStack.takeUnless { it.isEmpty }?.name?.string
 		}
@@ -286,7 +286,7 @@ object Nametags : Module(
 	}
 
 	@Composable
-	private fun Gear(entity: LivingEntity, look: Look, textLook: RenderBuilder.SDFStyle) {
+	private fun Gear(entity: LivingEntity, look: Look, textLook: SDFStyle) {
 		val stacks by observe {
 			buildList {
 				if (look.mainItem) add(entity.mainHandStack)
@@ -305,7 +305,7 @@ object Nametags : Module(
 	}
 
 	@Composable
-	private fun GearItem(stack: ItemStack, look: Look, textLook: RenderBuilder.SDFStyle) {
+	private fun GearItem(stack: ItemStack, look: Look, textLook: SDFStyle) {
 		val remaining by
 			observe {
 				if (look.durabilityMode.text && stack.isDamageable) 1 - (stack.damage / stack.maxDamage.toDouble())
@@ -340,7 +340,7 @@ object Nametags : Module(
 	}
 
 	@Composable
-	private fun TagText(text: String, look: RenderBuilder.SDFStyle, size: TextUnit, color: Color = look.color) {
+	private fun TagText(text: String, look: SDFStyle, size: TextUnit, color: Color = look.color) {
 		val em = with(LocalDensity.current) { size.toPx() }
 		val style = Type.body.copy(fontSize = size, lineHeight = size * LINE_HEIGHT)
 		val reach = em * SHADOW_REACH

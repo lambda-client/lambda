@@ -41,6 +41,8 @@ sealed class WorldEvent {
 
     class Leave : Event
 
+    class Respawn : Event
+
     // ToDo: Maybe create a network event seal with some s2c events
     sealed class Player {
         /**

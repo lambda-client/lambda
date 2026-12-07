@@ -19,6 +19,7 @@ package com.lambda.interaction.construction.simulation.context
 
 import com.lambda.context.Automated
 import com.lambda.graphics.mc.RenderBuilder
+import com.lambda.graphics.mc.builder.box
 import com.lambda.interaction.construction.simulation.processing.PreProcessingInfo
 import com.lambda.interaction.manager.managers.interacting.InteractRequest
 import com.lambda.interaction.manager.managers.rotating.RotationRequest
