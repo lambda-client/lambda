@@ -38,6 +38,7 @@ import com.lambda.interaction.manager.PositionBlocking
 import com.lambda.interaction.manager.Request.Companion.invoke
 import com.lambda.interaction.manager.managers.breaking.BreakManager
 import com.lambda.interaction.manager.managers.hotbar.hotbarRequest
+import com.lambda.interaction.manager.managers.inventory.DeepSwapManager
 import com.lambda.interaction.manager.managers.interacting.InteractManager.activeRequest
 import com.lambda.interaction.manager.managers.interacting.InteractManager.maxInteractionsThisTick
 import com.lambda.interaction.manager.managers.interacting.InteractManager.populateFrom
@@ -162,8 +163,12 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 			while(true) {
 				if (!canInteractThisTick()) break
 				val firstInteraction = potentialInteractions.first()
-				if (player.inventory.selectedSlot != firstInteraction.hotbarIndex) {
-					val hotbarRequest = hotbarRequest(firstInteraction.hotbarIndex, nowOrNothing = true)
+				val resolvedSlot = with(DeepSwapManager) {
+					resolveSlot(InteractManager, firstInteraction.hotbarIndex, priority = 5, restoreDelay = 2)
+				}
+				if (resolvedSlot !in 0..8) break
+				if (player.inventory.selectedSlot != resolvedSlot) {
+					val hotbarRequest = hotbarRequest(resolvedSlot, nowOrNothing = true)
 						.submit(false)
 					if (!hotbarRequest.done) break
 				}
@@ -192,7 +197,7 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 				iterator.remove()
 				continue
 			}
-			if (ctx.hotbarIndex != player.inventory.selectedSlot) return InteractResult.WrongSlot
+			if (DeepSwapManager.stagedSlotOrSelf(InteractManager, ctx.hotbarIndex) != player.inventory.selectedSlot) return InteractResult.WrongSlot
 			if (!canInteractThisTick()) break
 
 			shouldSneak = ctx.forceSneak

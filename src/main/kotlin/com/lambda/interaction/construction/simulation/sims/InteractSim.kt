@@ -27,8 +27,8 @@ import com.lambda.interaction.construction.simulation.result.results.GenericResu
 import com.lambda.interaction.construction.simulation.result.results.InteractResult
 import com.lambda.interaction.construction.simulation.sim
 import com.lambda.interaction.construction.verify.TargetState
-import com.lambda.interaction.container.containers.HotbarContainer
-import com.lambda.interaction.container.selection.select
+import com.lambda.interaction.container.selection.ContainerSelection
+import com.lambda.interaction.container.selection.StackAndSlot
 import com.lambda.interaction.container.selection.stackSelection
 import com.lambda.interaction.handler.handlers.ContainerHandler.findSlot
 import com.lambda.interaction.manager.managers.rotating.Rotation
@@ -222,10 +222,16 @@ class InteractSim internal constructor(simInfo: InteractSimInfo)
 				(targetState as? TargetState.Stack)?.let { target ->
 					sortedWith { compareByDescending { it.stack === target.itemStack } }
 				}
-				sortedWith { compareByDescending { it.slot?.index == player.inventory.selectedSlot } }
+				sortedWith {
+					compareByDescending<StackAndSlot<*>> {
+						it.slot?.index == player.inventory.selectedSlot
+					}.thenByDescending {
+						it.slot?.index in 0..8
+					}
+				}
 			}
 
-		return findSlot(stackSelection, HotbarContainer.select())
+		return findSlot(stackSelection, ContainerSelection.HOTBAR_AND_INVENTORY)
 			?: run {
 				result(GenericResult.WrongItemSelection(pos, stackSelection, player.mainHandStack))
 				null
