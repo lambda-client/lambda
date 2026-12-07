@@ -26,6 +26,7 @@ import com.lambda.config.hideAllExcept
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.numeric.doubleSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
 import com.lambda.event.events.ClientEvent
 import com.lambda.event.events.MovementEvent
@@ -81,6 +82,7 @@ object ElytraFly : Module(
     private val safetyMargin by doubleSetting("Safety Margin", 0.2, 0.0..2.0, 0.01, "The time (in seconds) to shorten the firework use delay to account for ping variation", "s")
     private val mute by boolSetting("Mute Elytra", false, "Mutes the elytra sound when gliding")
     @JvmStatic val fakeFly by boolSetting("Fake Fly", false, "Rapidly swaps the chestplate and elytra to give the appearance the player is flying without an elytra. May also reduce durability loss")
+    @JvmStatic val fakeFlyInterval by intSetting("Fake Fly Interval", 8, 4..20, 1, "How long each fake glide is kept alive before the elytra is swapped in to restart it", " ticks") { fakeFly }
 
     private const val BOUNCE_TAB = "Bounce"
 //    private const val CONTROL_TAB = "Control"

@@ -35,6 +35,7 @@ import com.lambda.util.player.MovementUtils.roundedStrafing
 import com.lambda.util.player.MovementUtils.sneaking
 import com.lambda.util.player.MovementUtils.sprinting
 import com.lambda.util.player.MovementUtils.update
+import net.minecraft.client.input.Input
 import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket
 
 @Suppress("unused")
@@ -79,29 +80,31 @@ object AutoWalk : Module(
 		}
 
 		listen<MovementEvent.InputUpdate> { event ->
-			val waitingAfterPlacing = placeWaitTicks > 0
+			applyTo(event.input)
 			if (placeWaitTicks > 0) placeWaitTicks--
-
-			if (pauseAfterPlacing && waitingAfterPlacing ||
-				pauseWhileMining && breakQueued ||
-				pauseWhilePlacing && placeQueued
-			) return@listen
-
-			val input = event.input
-			val forward =
-				if (walkForward || walkBackward) walkForward.toDouble() - walkBackward.toDouble()
-				else input.roundedForward
-			val strafe =
-				if (strafeLeft || strafeRight) strafeLeft.toDouble() - strafeRight.toDouble()
-				else input.roundedStrafing
-
-			input.update(
-				forward = forward,
-				strafe = strafe,
-				jump = jump || input.jumping,
-				sneak = sneak || input.sneaking,
-				sprint = sprint || input.sprinting
-			)
 		}
+	}
+
+	fun SafeContext.applyTo(input: Input) {
+		if (isDisabled ||
+			pauseAfterPlacing && placeWaitTicks > 0 ||
+			pauseWhileMining && breakQueued ||
+			pauseWhilePlacing && placeQueued
+		) return
+
+		val forward =
+			if (walkForward || walkBackward) walkForward.toDouble() - walkBackward.toDouble()
+			else input.roundedForward
+		val strafe =
+			if (strafeLeft || strafeRight) strafeLeft.toDouble() - strafeRight.toDouble()
+			else input.roundedStrafing
+
+		input.update(
+			forward = forward,
+			strafe = strafe,
+			jump = jump || input.jumping,
+			sneak = sneak || input.sneaking,
+			sprint = sprint || input.sprinting
+		)
 	}
 }

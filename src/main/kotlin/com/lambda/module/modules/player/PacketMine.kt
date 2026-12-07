@@ -55,7 +55,6 @@ import com.lambda.util.NamedEnum
 import com.lambda.util.math.distSq
 import com.lambda.util.math.lerp
 import com.lambda.util.math.setAlpha
-import net.minecraft.item.Item
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Box
 import java.awt.Color

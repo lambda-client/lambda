@@ -33,6 +33,7 @@ import com.lambda.module.modules.player.AutoElytraSwap.glideDelay
 import com.lambda.util.EnchantmentUtils.getEnchantment
 import com.lambda.util.player.PlayerUtils.canGlideWithChestPiece
 import com.lambda.util.player.PlayerUtils.canStartGliding
+import com.lambda.util.player.PlayerUtils.canTakeoff
 import net.minecraft.component.DataComponentTypes
 import net.minecraft.enchantment.Enchantments
 import net.minecraft.entity.attribute.EntityAttributes
@@ -110,11 +111,15 @@ object GlideHandler {
 
 	context(safeContext: SafeContext)
 	fun onGlide() {
+		if (pendingGlides.isNotEmpty()) return
 		if (!safeContext.prepForGlide()) return
 		val delay = if (swapped) glideDelay else 0
 		if (ElytraFly.isEnabled) {
 			val elytraFly = mode.elytraFly
-			registerOnGlide(delay) { with(elytraFly) { flyOrFakeFly() } }
+			registerOnGlide(delay) {
+				with(elytraFly) { startGlide() }
+				true
+			}
 		} else {
 			registerOnGlide(delay) {
 				if (!player.canStartGliding) return@registerOnGlide false
@@ -125,6 +130,14 @@ object GlideHandler {
 		}
 
 		safeContext.tickPendingGlides()
+	}
+
+	context(safeContext: SafeContext)
+	fun takeoff(): Boolean {
+		val player = safeContext.player
+		if (!player.canTakeoff || !player.canStartGliding) return false
+		onGlide()
+		return true
 	}
 
 	private fun SafeContext.tickPendingGlides() {

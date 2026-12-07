@@ -43,8 +43,8 @@ import com.lambda.util.SpeedUnit
 import com.lambda.util.TickTimer
 import com.lambda.util.math.distSq
 import com.lambda.util.math.minus
-import com.lambda.util.player.PlayerUtils.canStartGliding
 import com.lambda.util.player.PlayerUtils.canTakeoff
+import com.lambda.util.player.PlayerUtils.needsTakeoffJump
 import net.minecraft.client.input.KeyboardInput.getMovementMultiplier
 import net.minecraft.client.network.ClientPlayerEntity
 import net.minecraft.entity.Entity
@@ -177,11 +177,9 @@ class BounceElytraFly(
 			}
 
 			if (!player.isGliding) {
-				if (takeoff && player.canTakeoff) {
-					if (player.canStartGliding) {
-						GlideHandler.onGlide()
-						wantJump = jump
-					} else {
+				if (takeoff) {
+					if (GlideHandler.takeoff()) wantJump = jump
+					else if (player.needsTakeoffJump) {
 						val yawRad = Math.toRadians(player.yaw.toDouble())
 						val rightX = -cos(yawRad)
 						val rightZ = -sin(yawRad)
@@ -200,7 +198,7 @@ class BounceElytraFly(
 			if (minimizePackets && player.getFlag(Entity.GLIDING_FLAG_INDEX) && !fakeFly && !yMotion) return@listen
 			if (player.isOnGround) return@listen
 
-			flyOrFakeFly()
+			startGlide()
 		}
 
 		listen<TickEvent.Post>({ -100 }) {
