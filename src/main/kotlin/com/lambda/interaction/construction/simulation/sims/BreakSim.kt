@@ -28,12 +28,12 @@ import com.lambda.interaction.construction.simulation.result.results.BreakResult
 import com.lambda.interaction.construction.simulation.result.results.GenericResult
 import com.lambda.interaction.construction.simulation.sim
 import com.lambda.interaction.construction.verify.TargetState
-import com.lambda.interaction.container.containers.HotbarContainer
+import com.lambda.interaction.container.selection.ContainerSelection
 import com.lambda.interaction.container.selection.StackAndSlot
 import com.lambda.interaction.container.selection.StackSelection
 import com.lambda.interaction.container.selection.select
 import com.lambda.interaction.container.selection.stackSelection
-import com.lambda.interaction.handler.handlers.ContainerHandler.findStack
+import com.lambda.interaction.handler.handlers.ContainerHandler.findSlot
 import com.lambda.interaction.manager.managers.hotbar.HotbarManager
 import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.interaction.manager.managers.rotating.rotationRequest
@@ -89,7 +89,7 @@ class BreakSim internal constructor(simInfo: SimInfo)
 
 		if (breakConfig.avoidFluids && affectsFluids()) return
 
-		val (swapStack, stackSelection) = getSwapStack() ?: return
+		val (swapStack, swapIndex, stackSelection) = getSwapStack() ?: return
 		val instant = instantBreakable(
 			state, pos,
 			if (breakConfig.swapMode.isEnabled()) swapStack else player.mainHandStack,
@@ -105,7 +105,7 @@ class BreakSim internal constructor(simInfo: SimInfo)
 				val breakContext = BreakContext(
 					blockHit,
 					rotationRequest,
-					swapStack.inventoryIndexOrSelected,
+					swapIndex,
 					stackSelection,
 					instant,
 					true,
@@ -137,7 +137,7 @@ class BreakSim internal constructor(simInfo: SimInfo)
 		return
 	}
 
-	private fun AutomatedSafeContext.getSwapStack(): Pair<ItemStack, StackSelection>? {
+	private fun AutomatedSafeContext.getSwapStack(): Triple<ItemStack, Int, StackSelection>? {
 		val stackSelection =
 			stackSelection(1) {
 				countEmptyAsOne()
@@ -154,18 +154,20 @@ class BreakSim internal constructor(simInfo: SimInfo)
 					}.thenByDescending {
 						state.calcItemBlockBreakingDelta(pos, it.stack)
 					}.thenByDescending {
-						it.stack.inventoryIndex == HotbarManager.serverSlot
+						(it.slot?.index ?: it.stack.inventoryIndex) == HotbarManager.serverSlot
+					}.thenByDescending {
+						(it.slot?.index ?: it.stack.inventoryIndex) in 0..8
 					}
 				}
 			}
 
-		val bestStack = findStack(stackSelection, HotbarContainer.select())
+		val bestSlot = findSlot(stackSelection, ContainerSelection.HOTBAR_AND_INVENTORY)
 			?: run {
 				result(GenericResult.WrongItemSelection(pos, stackSelection, player.mainHandStack))
 				return null
 			}
 
-		return Pair(bestStack, stackSelection)
+		return Triple(bestSlot.stack, bestSlot.index, stackSelection)
 	}
 
 	private suspend fun AutomatedSafeContext.affectsFluids(): Boolean {
