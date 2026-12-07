@@ -46,6 +46,7 @@ import com.lambda.interaction.container.containers.external.DoubleChestContainer
 import com.lambda.interaction.container.containers.external.EnderChestContainer
 import com.lambda.interaction.container.containers.external.PlacedShulkerBoxContainer
 import com.lambda.interaction.container.selection.ContainerSelection
+import com.lambda.interaction.container.selection.StackAndSlot
 import com.lambda.interaction.container.selection.StackSelection
 import com.lambda.interaction.container.selection.containerSelection
 import com.lambda.interaction.container.selection.mutate
@@ -68,6 +69,7 @@ import net.minecraft.block.enums.ChestType
 import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket
 import net.minecraft.screen.ScreenHandler
 import net.minecraft.screen.ScreenHandlerType
+import net.minecraft.screen.slot.Slot
 import net.minecraft.state.property.Properties
 
 @Suppress("unused")
@@ -189,7 +191,8 @@ object ContainerHandler : Loadable {
 	) = predictionFor(stackSelection)
 		.let { prediction ->
 			findContainers(containerSelection, sorted)
-				.flatMap { stackSelection.filter(it.slots, sorted, prediction) }
+				.flatMap { it.slots }
+				.let { stackSelection.filter(it, sorted, prediction) }
 				.takeIf { it.isNotEmpty() && (stackSelection.isUnbounded || it.sumOf { slot -> prediction.stackIn(slot).count(stackSelection.countEmptyAsOne) } >= stackSelection.count) }
 				?.takeUpTo(stackSelection.count) { prediction.stackIn(it).count(stackSelection.countEmptyAsOne) }
 		}
@@ -222,10 +225,19 @@ object ContainerHandler : Loadable {
 			findContainers(containerSelection, sorted)
 				.flatMap { container ->
 					val slots = container.slots
-					if (prediction != null && slots.isNotEmpty()) {
-						stackSelection.filter(slots, sorted, prediction).map { prediction[it] }
-					} else stackSelection.filter(container.stacks, sorted)
+					if (slots.isNotEmpty()) {
+						stackSelection.filter(slots, false, prediction)
+							.map { StackAndSlot<Slot?>(prediction.stackIn(it), it) }
+					} else {
+						stackSelection.filter(container.stacks, false)
+							.map { StackAndSlot<Slot?>(it, null) }
+					}
 				}
+				.let { matches ->
+					if (sorted && stackSelection.comparator != null) matches.sortedWith(stackSelection.comparator)
+					else matches
+				}
+				.map { it.stack }
 				.takeIf { it.isNotEmpty() && (stackSelection.isUnbounded || it.count(stackSelection.countEmptyAsOne) >= stackSelection.count) }
 				?.takeUpTo(stackSelection.count) { it.count(stackSelection.countEmptyAsOne) }
 		}
