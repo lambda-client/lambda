@@ -37,14 +37,12 @@ import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRend
 import com.lambda.graphics.util.DirectionMask
 import com.lambda.interaction.construction.verify.TargetState
 import com.lambda.interaction.container.containers.HotbarContainer
-import com.lambda.interaction.container.containers.InventoryContainer
-import com.lambda.interaction.container.selection.StackSelection
+import com.lambda.interaction.container.selection.ContainerSelection
 import com.lambda.interaction.container.selection.select
-import com.lambda.interaction.container.selection.stackSelection
 import com.lambda.interaction.handler.handlers.BaritoneHandler
 import com.lambda.interaction.handler.handlers.ContainerHandler.findSlot
 import com.lambda.interaction.manager.managers.hotbar.hotbarRequest
-import com.lambda.interaction.manager.managers.inventory.inventoryRequest
+import com.lambda.interaction.manager.managers.inventory.DeepSwapManager
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
 import com.lambda.module.modules.world.AutoPortal.PosHandler.currAnchorPos
@@ -326,40 +324,22 @@ object AutoPortal : Module(
 
 			val selection = Items.FLINT_AND_STEEL.select()
 
-			val hotbarIndex = selection.bestMatch(HotbarContainer.slots)?.index
-			if (hotbarIndex != null) {
-				val request =
-					hotbarRequest(hotbarIndex) {
-						keepTicks(0)
-					}.submit(false)
-				if (request.done) block()
-				return
-			}
-
-			val invSlot =
-				if (inventory) findSlot(selection, InventoryContainer.select())
-				else null
-			if (invSlot == null) {
+			val containerSelection = if (inventory) ContainerSelection.HOTBAR_AND_INVENTORY else HotbarContainer.select()
+			val slot = findSlot(selection, containerSelection)
+			if (slot == null) {
 				failure("No Flint and Steel!")
 				return
 			}
-			val hotbarSlotToSwapWith =
-				findSlot(
-					stackSelection(StackSelection.UNBOUNDED) { isEmpty() },
-					HotbarContainer.select()
-				)?.index ?: 8
+			val resolvedSlot = with(DeepSwapManager) {
+				resolveSlot(AutoPortal, slot.index, priority = 4, restoreDelay = 2)
+			}
+			if (resolvedSlot !in 0..8) return
 
-			inventoryRequest {
-				swapWithHotbar(invSlot.id, hotbarSlotToSwapWith)
-				action {
-					val request =
-						hotbarRequest(hotbarSlotToSwapWith) {
-							keepTicks(0)
-						}.submit(false)
-					if (request.done) block()
-				}
-				swapWithHotbar(invSlot.id, hotbarSlotToSwapWith)
-			}.submit()
+			val request =
+				hotbarRequest(resolvedSlot) {
+					keepTicks(0)
+				}.submit(false)
+			if (request.done) block()
 		}
 	}
 }

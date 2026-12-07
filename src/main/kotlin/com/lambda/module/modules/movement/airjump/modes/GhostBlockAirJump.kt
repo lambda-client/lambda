@@ -23,11 +23,11 @@ import com.lambda.event.events.MovementEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.events.WorldEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
-import com.lambda.interaction.container.containers.HotbarContainer
-import com.lambda.interaction.container.selection.select
+import com.lambda.interaction.container.selection.ContainerSelection
 import com.lambda.interaction.container.selection.stackSelection
 import com.lambda.interaction.handler.handlers.ContainerHandler.findSlot
 import com.lambda.interaction.manager.managers.hotbar.hotbarRequest
+import com.lambda.interaction.manager.managers.inventory.DeepSwapManager
 import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.module.modules.movement.airjump.AirJump
 import com.lambda.module.modules.movement.airjump.AirJump.affectBounce
@@ -108,9 +108,13 @@ class GhostBlockAirJump(
 
 			val pos = player.blockPos.down()
 			if (pos in ghostBlocks || !blockState(pos).getCollisionShape(world, pos).isEmpty) return@listen
-			val slot = findSlot(FULL_CUBES, HotbarContainer.select()) ?: return@listen
+			val slot = findSlot(FULL_CUBES, ContainerSelection.HOTBAR_AND_INVENTORY) ?: return@listen
+			val resolvedSlot = with(DeepSwapManager) {
+				resolveSlot(GhostBlockAirJump, slot.index, priority = 5, restoreDelay = 2)
+			}
+			if (resolvedSlot !in 0..8) return@listen
 
-			if (!hotbarRequest(slot.index, nowOrNothing = true) { keepTicks(0) }.submit().done) return@listen
+			if (!hotbarRequest(resolvedSlot, nowOrNothing = true) { keepTicks(0) }.submit().done) return@listen
 
 			val rotation = RotationManager.activeRotation
 			repeat(FILLERS) {
