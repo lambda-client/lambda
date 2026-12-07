@@ -19,10 +19,14 @@ package com.lambda.mixin.render;
 
 import com.google.common.base.MoreObjects;
 import com.lambda.Lambda;
+import com.lambda.interaction.manager.managers.hotbar.HotbarManager;
 import com.lambda.module.modules.render.ViewModel;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
 import net.minecraft.client.render.item.HeldItemRenderer;
 import net.minecraft.client.util.math.MatrixStack;
@@ -43,6 +47,26 @@ public class HeldItemRendererMixin {
     @Shadow private ItemStack offHand;
     @Shadow private float equipProgressMainHand;
     @Shadow private float equipProgressOffHand;
+
+    @WrapMethod(method = "updateHeldItems")
+    private void wrapUpdateHeldItems(Operation<Void> original) {
+        HotbarManager.pushVisualMask();
+        try {
+            original.call();
+        } finally {
+            HotbarManager.popVisualMask();
+        }
+    }
+
+    @WrapMethod(method = "renderItem(FLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;Lnet/minecraft/client/network/ClientPlayerEntity;I)V")
+    private void wrapRenderItem(float tickProgress, MatrixStack matrices, OrderedRenderCommandQueue orderedRenderCommandQueue, ClientPlayerEntity player, int light, Operation<Void> original) {
+        HotbarManager.pushVisualMask();
+        try {
+            original.call(tickProgress, matrices, orderedRenderCommandQueue, player, light);
+        } finally {
+            HotbarManager.popVisualMask();
+        }
+    }
 
     @Inject(method = "renderFirstPersonItem", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/item/HeldItemRenderer;renderItem(Lnet/minecraft/entity/LivingEntity;Lnet/minecraft/item/ItemStack;Lnet/minecraft/item/ItemDisplayContext;Lnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;I)V"))
     private void injectRenderFirstPersonItem(AbstractClientPlayerEntity player, float tickProgress, float pitch, Hand hand, float swingProgress, ItemStack item, float equipProgress, MatrixStack matrices, OrderedRenderCommandQueue orderedRenderCommandQueue, int light, CallbackInfo ci) {

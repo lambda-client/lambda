@@ -19,8 +19,11 @@ package com.lambda.mixin.entity;
 
 import com.lambda.Lambda;
 import com.lambda.interaction.manager.managers.hotbar.HotbarManager;
+import com.lambda.interaction.manager.managers.inventory.DeepSwapManager;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.ItemStack;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -31,8 +34,26 @@ public class PlayerInventoryMixin {
     @ModifyExpressionValue(method = "*", at = @At(value = "FIELD", target = "Lnet/minecraft/entity/player/PlayerInventory;selectedSlot:I", opcode = Opcodes.GETFIELD))
     private int modifySelectedSlot(int original) {
         if (((PlayerInventory) ((Object) this)).player != Lambda.getMc().player) return original;
+        if (HotbarManager.isVisualMasked()) return original;
         final int hotbarSlot = HotbarManager.getActiveSlot();
         if (hotbarSlot == -1) return original;
         return hotbarSlot;
+    }
+
+    @ModifyReturnValue(method = "getStack", at = @At("RETURN"))
+    private ItemStack maskStagedStack(ItemStack original, int slot) {
+        if (((PlayerInventory) ((Object) this)).player != Lambda.getMc().player) return original;
+        if (!HotbarManager.isVisualMasked()) return original;
+        final ItemStack masked = DeepSwapManager.maskedStack(slot, original);
+        return masked != null ? masked : original;
+    }
+
+    @ModifyReturnValue(method = "getSelectedStack", at = @At("RETURN"))
+    private ItemStack maskSelectedStack(ItemStack original) {
+        final PlayerInventory inv = (PlayerInventory) (Object) this;
+        if (inv.player != Lambda.getMc().player) return original;
+        if (!HotbarManager.isVisualMasked()) return original;
+        final ItemStack masked = DeepSwapManager.maskedStack(inv.getSelectedSlot(), original);
+        return masked != null ? masked : original;
     }
 }
