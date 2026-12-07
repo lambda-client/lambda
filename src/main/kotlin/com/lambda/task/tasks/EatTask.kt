@@ -24,11 +24,10 @@ import com.lambda.context.AutomatedSafeContext
 import com.lambda.context.SafeContext
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
-import com.lambda.interaction.container.containers.HotbarContainer
-import com.lambda.interaction.container.containers.InventoryContainer
-import com.lambda.interaction.container.selection.select
+import com.lambda.interaction.container.selection.ContainerSelection
 import com.lambda.interaction.handler.handlers.ContainerHandler.findSlot
 import com.lambda.interaction.manager.managers.hotbar.hotbarRequest
+import com.lambda.interaction.manager.managers.inventory.DeepSwapManager
 import com.lambda.task.Task
 import com.lambda.task.TaskMarker
 import com.lambda.threading.withSafeAutomated
@@ -104,6 +103,7 @@ class EatTask @TaskMarker internal constructor(
 	}
 
 	private fun SafeContext.stopEating() {
+		DeepSwapManager.restoreNow(this@EatTask)
 		if (!holdingUse) return
 		mc.options.useKey.isPressed = false
 		holdingUse = false
@@ -112,25 +112,18 @@ class EatTask @TaskMarker internal constructor(
 
 	private fun AutomatedSafeContext.eat(reason: EatConfig.Reason): Boolean {
 		val selection = reason.selector()
-		val hotbarSlot = findSlot(selection, HotbarContainer.select())
-		if (hotbarSlot != null) {
+		val slot = findSlot(selection, ContainerSelection.HOTBAR_AND_INVENTORY)
+		if (slot != null) {
+			val resolvedSlot = with(DeepSwapManager) {
+				resolveSlot(this@EatTask, slot.index, priority = 7, restoreDelay = 2)
+			}
+			if (resolvedSlot !in 0..8) return true
 			val request =
-				hotbarRequest(hotbarSlot.index) {
+				hotbarRequest(resolvedSlot) {
 					keepTicks(hotbarConfig.keepTicks.coerceAtLeast(1))
 				}.submit()
 			if (!request.done) return true
 		} else {
-			if (selection isIn InventoryContainer) {
-				stopEating()
-				withSafeAutomated {
-					transfer(
-						selection,
-						InventoryContainer.select(),
-						HotbarContainer.select()
-					).start()
-				}
-				return true
-			}
 			if (holdingUse) {
 				mc.options.useKey.isPressed = false
 				holdingUse = false
