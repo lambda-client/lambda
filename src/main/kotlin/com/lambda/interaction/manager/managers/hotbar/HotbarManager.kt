@@ -21,8 +21,11 @@ import com.lambda.config.blocks.HotbarConfig.SwapMode
 import com.lambda.context.AutomatedSafeContext
 import com.lambda.context.SafeContext
 import com.lambda.event.Event
+import com.lambda.event.events.ConnectionEvent
 import com.lambda.event.events.TickEvent
+import com.lambda.event.events.WorldEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
+import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.interaction.manager.Manager
 import com.lambda.interaction.manager.managers.hotbar.HotbarManager.activeRequest
 import com.lambda.interaction.manager.managers.hotbar.HotbarManager.setActiveRequest
@@ -53,9 +56,37 @@ object HotbarManager : Manager<HotbarRequest>(1) {
 	private var swapsThisTick = 0
 	private var maxSwapsThisTick = 0
 	private var swapDelay = 0
+	private var visualMaskDepth = 0
+
+	@JvmStatic
+	fun pushVisualMask() {
+		visualMaskDepth++
+	}
+
+	@JvmStatic
+	fun popVisualMask() {
+		if (visualMaskDepth > 0) visualMaskDepth--
+	}
+
+	@JvmStatic
+	fun isVisualMasked() = visualMaskDepth > 0
+
+	private fun reset() {
+		activeRequest = null
+		activeSlot = -1
+		activeRequestStage = null
+		previousStack = null
+		swappedTicks = 0
+		swapsThisTick = 0
+		swapDelay = 0
+		visualMaskDepth = 0
+	}
 
 	override fun load(): String {
 		super.load()
+
+		listenUnsafe<WorldEvent.Leave>({ Int.MAX_VALUE }) { reset() }
+		listenUnsafe<ConnectionEvent.Connect.Pre>({ Int.MAX_VALUE }) { reset() }
 
         listen<TickEvent.Post>({ Int.MIN_VALUE }) {
             swapsThisTick = 0

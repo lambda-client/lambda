@@ -19,8 +19,11 @@ package com.lambda.mixin.render;
 
 import com.lambda.event.EventFlow;
 import com.lambda.event.events.HudRenderEvent;
+import com.lambda.interaction.manager.managers.hotbar.HotbarManager;
 import com.lambda.module.modules.render.NoRender;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.render.RenderTickCounter;
@@ -83,6 +86,16 @@ public class InGameHudMixin {
     @Inject(method = "renderCrosshair", at = @At("HEAD"), cancellable = true)
     private void injectRenderCrosshair(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
         if (NoRender.INSTANCE.isEnabled() && NoRender.getNoCrosshair()) ci.cancel();
+    }
+
+    @WrapMethod(method = "renderHotbar")
+    private void wrapRenderHotbar(DrawContext context, RenderTickCounter tickCounter, Operation<Void> original) {
+        HotbarManager.pushVisualMask();
+        try {
+            original.call(context, tickCounter);
+        } finally {
+            HotbarManager.popVisualMask();
+        }
     }
 
     /**
