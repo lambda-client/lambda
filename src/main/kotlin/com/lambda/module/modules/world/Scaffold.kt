@@ -29,10 +29,10 @@ import com.lambda.config.settings.complex.Bind
 import com.lambda.config.settings.complex.bindSetting
 import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
+import com.lambda.context.AutomatedSafeContext
 import com.lambda.context.SafeContext
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
-import com.lambda.context.AutomatedSafeContext
 import com.lambda.interaction.construction.simulation.context.BuildContext
 import com.lambda.interaction.construction.simulation.context.InteractContext
 import com.lambda.interaction.construction.simulation.result.Dependent

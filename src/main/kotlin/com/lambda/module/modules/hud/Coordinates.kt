@@ -17,79 +17,127 @@
 
 package com.lambda.module.modules.hud
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import com.lambda.config.Tab
+import androidx.compose.ui.unit.dp
+import com.lambda.config.Group
 import com.lambda.config.blocks.FormatterSettings
 import com.lambda.config.editSetting
 import com.lambda.config.settings.comparable.boolSetting
+import com.lambda.config.settings.comparable.enumSetting
+import com.lambda.config.settings.numeric.floatSetting
 import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
-import com.lambda.gui.core.observeSafe
+import com.lambda.gui.core.observe
+import com.lambda.gui.hud.HudConfig
 import com.lambda.gui.hud.HudText
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleTag
+import com.lambda.threading.runSafe
 import com.lambda.util.FormattingUtils.format
-import com.lambda.util.extension.dimensionName
+import com.lambda.util.NamedEnum
 import com.lambda.util.extension.isNether
+import com.lambda.util.extension.isOverworld
 import com.lambda.util.math.Vec2d
 import com.lambda.util.math.netherCoord
 import com.lambda.util.math.overworldCoord
+import com.lambda.util.math.toCompose
+import net.minecraft.util.math.Vec3d
+import kotlin.math.floor
+import kotlin.math.pow
 
 @Suppress("unused")
 object Coordinates : HudModule(
 	name = "Coordinates",
-	description = "Show your coordinates",
+	description = "Shows your position, and the matching position in the other dimension",
 	tag = ModuleTag.HUD,
 ) {
-	private val showDimension by boolSetting("Show Dimension Name", true)
-	private val showBiome by boolSetting("Show Biome Name", true)
-	private val showCurrentDimensionOnly by boolSetting("Show Current Dimension Only", true)
+	private const val FORMAT_GROUP = "Number Format"
+	private const val MUTED_ALPHA = 0.6f
+	private val LABEL_GAP = 4.dp
+	private val ENTRY_GAP = 8.dp
 
-	private const val CURRENT_DIMENSION_TAB = "Current Dimension"
-	@Tab(CURRENT_DIMENSION_TAB) private val formatter by configBlock(FormatterSettings(this))
-		.withEdits { ::timeFormat.editSetting { hide() } }
+	private enum class Layout(override val displayName: String) : NamedEnum {
+		Stacked("Stacked"),
+		Line("Line"),
+	}
 
-//	private val otherFormatter = FormatterSettings(this, Page.OtherDimension).apply {
-//		::timeFormat.edit { hide() }
-//		::group.edit { defaultValue(FormatterConfig.TupleGrouping.SquareBrackets) }
-//	}
+	private data class Entry(val label: String, val value: String, val muted: Boolean = false)
+
+	private val showCurrentDimensionOnly by boolSetting("Show Current Dimension Only", true, "Turned off, the matching position on the other side of a nether portal is shown as well. The End has none")
+	private val layout by enumSetting("Layout", Layout.Stacked, "Stacked puts each position on its own row. Line puts them on one row") { !showCurrentDimensionOnly }
+	private val rowSpacing by floatSetting("Row Spacing", 2f, 0f..10f, 0.5f, "Space between the rows. At 2 they sit as far apart as two HUD elements snapped on top of each other") { !showCurrentDimensionOnly && layout == Layout.Stacked }
+	private val labels by boolSetting("Labels", true, "Name each position in front of it")
+
+	@Group(FORMAT_GROUP) private val formatter by configBlock(FormatterSettings(this))
+		.withEdits {
+			::timeFormat.editSetting { hide() }
+			::floatingPrecision.editSetting { defaultValue(1) }
+		}
 
 	@Composable
 	override fun Content() {
-		val coordinates by observeSafe { coordinates() }
-		coordinates?.let { HudText(it) }
+		val shown by observe { runSafe { entries() } ?: placeholders() }
+		val layout by observe { layout }
+		val labelled by observe { labels }
+		val rows by observe { Arrangement.spacedBy(rowSpacing.dp) }
+
+		when (layout) {
+			Layout.Stacked ->
+				Row(horizontalArrangement = Arrangement.spacedBy(LABEL_GAP)) {
+					if (labelled) Column(verticalArrangement = rows) { shown.forEach { Label(it) } }
+					Column(verticalArrangement = rows) { shown.forEach { Value(it) } }
+				}
+			Layout.Line ->
+				Row(horizontalArrangement = Arrangement.spacedBy(ENTRY_GAP)) {
+					shown.forEach { entry ->
+						Row(horizontalArrangement = Arrangement.spacedBy(LABEL_GAP)) {
+							if (labelled) Label(entry)
+							Value(entry)
+						}
+					}
+				}
+		}
 	}
 
-	private fun SafeContext.coordinates(): String {
-		val position = player.pos.format(formatter)
-		val otherDimension =
-			if (world.isNether) player.overworldCoord
-			else player.netherCoord
-		val otherDimensionPos =
-			Vec2d(otherDimension.x, otherDimension.z).format(
-				formatter.locale,
-				formatter.separator,
-				"[",
-				"]",
-				formatter.precision
-			)
-
-		val text =
-			if (showCurrentDimensionOnly) position
-			else "$position $otherDimensionPos"
-
-		val withDimension =
-			if (showDimension) "$text ${world.dimensionName}"
-			else text
-
-		return if (showBiome) "$withDimension in ${beautifyBiome(world.getBiome(player.blockPos).idAsString)}"
-		else withDimension
+	@Composable
+	private fun Label(entry: Entry) {
+		val muted by observe { HudConfig.textColor.toCompose().run { copy(alpha = alpha * MUTED_ALPHA) } }
+		HudText(entry.label, color = muted)
 	}
 
-	fun beautifyBiome(biome: String): String = biome
-		.substringAfterLast(':')
-		.replace('_', ' ')
-		.split(' ')
-		.joinToString(" ") { it.replaceFirstChar(Char::uppercaseChar) }
+	@Composable
+	private fun Value(entry: Entry) {
+		val muted by observe { HudConfig.textColor.toCompose().run { copy(alpha = alpha * MUTED_ALPHA) } }
+		HudText(entry.value, color = muted.takeIf { entry.muted })
+	}
+
+	private fun SafeContext.entries() =
+		buildList {
+			add(Entry("XYZ", Vec3d(floored(player.x), floored(player.y), floored(player.z)).format(formatter)))
+			if (!showCurrentDimensionOnly) otherDimension()?.let(::add)
+		}
+
+	private fun placeholders() =
+		buildList {
+			add(Entry("XYZ", Vec3d.ZERO.format(formatter), muted = true))
+			if (!showCurrentDimensionOnly) add(Entry("Nether", Vec3d.ZERO.flatText, muted = true))
+		}
+
+	private fun SafeContext.otherDimension() =
+		when {
+			world.isNether -> Entry("Overworld", player.overworldCoord.flatText, muted = true)
+			world.isOverworld -> Entry("Nether", player.netherCoord.flatText, muted = true)
+			else -> null
+		}
+
+	private val Vec3d.flatText get() = Vec2d(floored(x), floored(z)).format(formatter)
+
+	private fun floored(value: Double): Double {
+		val scale = 10.0.pow(formatter.precision)
+		return floor(value * scale) / scale
+	}
 }

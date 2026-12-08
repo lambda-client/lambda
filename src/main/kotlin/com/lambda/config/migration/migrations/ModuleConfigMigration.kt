@@ -26,7 +26,7 @@ import tools.jackson.databind.node.ObjectNode
 @Suppress("unused")
 object ModuleConfigMigration : StepConfigMigration() {
 	override val category = ModuleCategory
-	override val latestVersion = 7
+	override val latestVersion = 8
 
 	init {
 		step(1, 2) { root ->
@@ -78,6 +78,14 @@ object ModuleConfigMigration : StepConfigMigration() {
 		step(6, 7) { root ->
 			val count = MigrationUtils.mergeLineColors(category, root)
 			LOG.info("Migrated Module config category schema v6 -> v7: $count line colors merged")
+		}
+
+		step(7, 8) { root ->
+			val coordinates = root.get("Coordinates")?.get("Settings") as? ObjectNode
+			coordinates?.remove("Current Dimension")?.let { format ->
+				if (!coordinates.has("Number Format")) coordinates.set("Number Format", format)
+			}
+			LOG.info("Migrated Module config category schema v7 -> v8: Coordinates Current Dimension tab renamed to the Number Format group")
 		}
 	}
 }

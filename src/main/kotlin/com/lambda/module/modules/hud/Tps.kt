@@ -60,14 +60,14 @@ object Tps : HudModule(
 	override fun Content() {
 		val format by observe { format }
 		val data by observe { recentData(format).toList() }
-		if (data.isEmpty()) {
-			HudText("No ${format.displayName} data yet")
-			return
-		}
-		val average = data.average().toFloat()
 		val showGraph by observe { showGraph }
+		val missing = "No ${format.displayName} data yet"
+		val average = data.average().toFloat()
 		if (!showGraph) {
-			HudText("${format.displayName}: ${average.format()}${format.unit}")
+			HudText(
+				if (data.isEmpty()) missing
+				else "${format.displayName}: ${average.format()}${format.unit}"
+			)
 			return
 		}
 
@@ -78,7 +78,10 @@ object Tps : HudModule(
 			Modifier.size(size).drawBehind { drawGraph(data, stride, lineColor) },
 			Alignment.TopCenter
 		) {
-			HudText("cur ${data.last().format()}${format.unit} | avg ${average.format()}${format.unit}")
+			HudText(
+				if (data.isEmpty()) missing
+				else "cur ${data.last().format()}${format.unit} | avg ${average.format()}${format.unit}"
+			)
 		}
 	}
 

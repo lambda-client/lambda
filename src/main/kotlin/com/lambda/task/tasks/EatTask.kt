@@ -53,7 +53,7 @@ class EatTask @TaskMarker internal constructor(
 	automated: Automated
 ) : Task<Unit>(), Automated by automated {
 	override val name: String
-		get() = reason?.message(eatStack ?: ItemStack.EMPTY).orEmpty()
+		get() = reason?.message(eatStack ?: ItemStack.EMPTY) ?: "Eat Task"
 
 	private var eatStack: ItemStack? = null
 	private var reason: EatConfig.Reason? = null

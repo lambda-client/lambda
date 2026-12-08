@@ -145,11 +145,14 @@ private fun HudElement(hud: HudModule, editor: HudEditorState?) {
 		CompositionLocalProvider(LocalDensity provides scaled) {
 			Box(Modifier.padding(ELEMENT_PADDING)) {
 				Box(Modifier.onSizeChanged { empty = it.width == 0 || it.height == 0 }) { hud.Content() }
-				if (editor != null && empty) HudText(hud.name, color = LambdaTheme.colors.onSurfaceVariant)
+				if (editor != null && empty) HudPlaceholder(hud.name)
 			}
 		}
 	}
 }
+
+@Composable
+fun HudPlaceholder(text: String, modifier: Modifier = Modifier) = HudText(text, modifier, LambdaTheme.colors.onSurfaceVariant)
 
 @Composable
 fun HudText(text: String, modifier: Modifier = Modifier, color: Color? = null) {
