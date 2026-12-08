@@ -18,6 +18,7 @@
 package com.lambda.module.modules.world
 
 import com.lambda.config.automation.setDefaultAutomationConfig
+import com.lambda.config.blocks.BuildConfig
 import com.lambda.config.editSetting
 import com.lambda.config.editTypedSettings
 import com.lambda.config.hide
@@ -90,6 +91,7 @@ object Scaffold : Module(
 						defaultValue(false)
 						hide()
 					}
+					::pointSelection.editSetting { defaultValue(BuildConfig.PointSelection.ByRotation) }
 					hide(::breakBlocks)
 				}
 				hotbarConfig::keepTicks.editSetting { defaultValue(0) }
