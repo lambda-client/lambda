@@ -329,12 +329,15 @@ internal fun Modifier.hudEditable(hud: HudModule, editor: HudEditorState): Modif
 		Modifier
 			.onGloballyPositioned { editor.bounds[hud] = Rect(it.positionInRoot(), it.size.toSize()) }
 			.onMousePress(PointerButton.Secondary) { position ->
+				Hud.raise(hud)
 				editor.bounds[hud]?.let { editor.openMenu(it.topLeft + position, hud) }
 			}
+			.onMousePress(PointerButton.Tertiary) { Hud.raise(hud) }
 			.pointerInput(hud) {
 				awaitEachGesture {
 					val down = awaitFirstDown()
 					val origin = editor.bounds[hud] ?: return@awaitEachGesture
+					Hud.raise(hud)
 					down.consume()
 
 					editor.draggedTo = origin.topLeft

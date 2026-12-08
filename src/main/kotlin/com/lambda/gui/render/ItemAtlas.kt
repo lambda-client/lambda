@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.skiaCanvas
 import com.lambda.Lambda.mc
+import com.mojang.blaze3d.systems.RenderSystem
 import net.minecraft.client.gui.DrawContext
 import net.minecraft.client.gui.render.GuiRenderer
 import net.minecraft.client.gui.render.state.GuiRenderState
@@ -34,6 +35,7 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.SamplingMode
 import kotlin.math.ceil
+import kotlin.math.sqrt
 
 object ItemAtlas {
 	class Slot {
@@ -50,6 +52,7 @@ object ItemAtlas {
 		private set
 
 	private val slots = ArrayList<Slot>()
+	private var columns = 1
 	private var strip: GameFramebuffer? = null
 	private var pendingImport = false
 	private var rearranged = false
@@ -85,11 +88,13 @@ object ItemAtlas {
 		val strip = image ?: return
 		val index = slot.renderedIndex
 		val cell = CELL * scale
-		if (index < 0 || slot.rendered.isEmpty || (index + 1) * cell > strip.width) return
+		val column = index % columns
+		val row = index / columns
+		if (index < 0 || slot.rendered.isEmpty || (column + 1) * cell > strip.width || (row + 1) * cell > strip.height) return
 		drawIntoCanvas { canvas ->
 			canvas.skiaCanvas.drawImageRect(
 				strip,
-				Rect.makeXYWH(index * cell.toFloat(), 0f, cell.toFloat(), cell.toFloat()),
+				Rect.makeXYWH(column * cell.toFloat(), row * cell.toFloat(), cell.toFloat(), cell.toFloat()),
 				Rect.makeWH(size.width * CELL / ITEM, size.height * CELL / ITEM),
 				SamplingMode.LINEAR,
 				null,
@@ -106,12 +111,17 @@ object ItemAtlas {
 			pendingImport = true
 			return true
 		}
-		val scale = ceil(slots.maxOf { it.size } / ITEM.toFloat()).toInt()
+		val columns = ceil(sqrt(slots.size.toFloat())).toInt()
+		val rows = ceil(slots.size / columns.toFloat()).toInt()
+		val largest = RenderSystem.getDevice().maxTextureSize / (columns * CELL)
+		val scale = ceil(slots.maxOf { it.size } / ITEM.toFloat()).toInt().coerceAtMost(largest)
 		if (scale <= 0) return false
 
 		slots.forEachIndexed { index, slot ->
-			context.drawItem(slot.stack, index * CELL, 0)
-			if (slot.damageBar || !slot.stack.isDamaged) context.drawStackOverlay(mc.textRenderer, slot.stack, index * CELL, 0)
+			val x = (index % columns) * CELL
+			val y = (index / columns) * CELL
+			context.drawItem(slot.stack, x, y)
+			if (slot.damageBar || !slot.stack.isDamaged) context.drawStackOverlay(mc.textRenderer, slot.stack, x, y)
 		}
 		val models = ArrayList<Any>()
 		var moving =
@@ -132,14 +142,17 @@ object ItemAtlas {
 		}
 		renderedAt = now
 
-		val width = slots.size * CELL * scale
-		val height = CELL * scale
+		val width = columns * CELL * scale
+		val height = rows * CELL * scale
 		val strip = strip?.takeIf { it.width == width && it.height == height }
 			?: run {
-				strip?.close()
+				val previous = strip
+				strip = null
+				previous?.close()
 				GameFramebuffer("Lambda GUI items", width, height).also { strip = it }
 			}
 		this.scale = scale
+		this.columns = columns
 		rearranged = false
 		renderedModels = models
 		slots.forEachIndexed { index, slot ->
@@ -156,8 +169,9 @@ object ItemAtlas {
 		slots.clear()
 		image?.close()
 		image = null
-		strip?.close()
+		val released = strip
 		strip = null
+		released?.close()
 		pendingImport = false
 		renderedModels = emptyList()
 	}

@@ -23,8 +23,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
+import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
-import com.lambda.config.settings.numeric.floatSetting
 import com.lambda.gui.component.ItemIcon
 import com.lambda.gui.core.observe
 import com.lambda.gui.core.observeSafe
@@ -40,13 +40,16 @@ object Armor : HudModule(
 	description = "Shows the armor you are wearing, as it looks in your inventory",
 	tag = ModuleTag.HUD,
 ) {
+	private val ICON_SIZE = 16.dp
+	private val ICON_GAP = 2.dp
+
 	private enum class Layout(override val displayName: String) : NamedEnum {
 		Horizontal("Horizontal"),
 		Vertical("Vertical"),
 	}
 
 	private val layout by enumSetting("Layout", Layout.Horizontal)
-	private val iconSize by floatSetting("Icon Size", 16f, 8f..64f, 1f, "Items are drawn at the nearest whole multiple of their 16 pixels, as Minecraft draws them")
+	private val pixelPerfect by boolSetting("Pixel Perfect", false, "Draw items at the nearest whole multiple of their 16 pixels, as Minecraft draws them. Sharper, but the size then changes in steps")
 
 	private val slots =
 		listOf(
@@ -60,22 +63,22 @@ object Armor : HudModule(
 	override fun Content() {
 		val worn by observeSafe { slots.map(player::getEquippedStack).filterNot { it.isEmpty } }
 		val layout by observe { layout }
-		val size by observe { iconSize.dp }
+		val snapped by observe { pixelPerfect }
 
 		val pieces = worn.orEmpty()
 		if (pieces.isEmpty()) {
 			HudText("No armor")
 			return
 		}
-		val spacing = Arrangement.spacedBy(size / 8)
+		val spacing = Arrangement.spacedBy(ICON_GAP)
 		when (layout) {
 			Layout.Horizontal ->
 				Row(horizontalArrangement = spacing) {
-					pieces.forEach { ItemIcon(it, size) }
+					pieces.forEach { ItemIcon(it, ICON_SIZE, snapped = snapped) }
 				}
 			Layout.Vertical ->
 				Column(verticalArrangement = spacing) {
-					pieces.forEach { ItemIcon(it, size) }
+					pieces.forEach { ItemIcon(it, ICON_SIZE, snapped = snapped) }
 				}
 		}
 	}

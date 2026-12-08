@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import androidx.compose.ui.zIndex
 import com.lambda.Lambda.mc
 import com.lambda.config.Config
 import com.lambda.config.categories.HudCategory
@@ -88,6 +89,12 @@ internal object Hud {
 			return if (!HudConfig.enabled || mc.world == null || hidden || covered) emptyList()
 			else enabled
 		}
+
+	fun raise(hud: HudModule) {
+		(modules.sortedBy { it.order } - hud + hud).forEachIndexed { index, module ->
+			if (module.order != index) module.order = index
+		}
+	}
 }
 
 @Composable
@@ -110,6 +117,7 @@ private fun HudElement(hud: HudModule, editor: HudEditorState?) {
 	val background by observe { hud.backgroundColor.value.toCompose() }
 	val scale by observe { hud.scale }
 	val clips by observe { hud.clipsContent }
+	val order by observe { hud.order }
 	var empty by remember { mutableStateOf(false) }
 	if (editor != null) DisposableEffect(hud) {
 		onDispose { editor.bounds -= hud }
@@ -119,6 +127,7 @@ private fun HudElement(hud: HudModule, editor: HudEditorState?) {
 	val scaled = remember(density, scale) { Density(density.density * scale, density.fontScale) }
 	Box(
 		Modifier
+			.zIndex(order.toFloat())
 			.layout { measurable, constraints ->
 				val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
 				val size = IntSize(placeable.width, placeable.height)

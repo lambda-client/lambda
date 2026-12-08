@@ -25,6 +25,7 @@ import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.complex.Bind
 import com.lambda.config.settings.complex.colorSetting
 import com.lambda.config.settings.numeric.floatSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.util.NamedEnum
 import java.awt.Color
 import kotlin.math.roundToInt
@@ -75,6 +76,8 @@ abstract class HudModule(
 
 	var anchorX by floatSetting("HUD X", defaultAnchorX, 0f..1f, 0.001f) { false }
 	var anchorY by floatSetting("HUD Y", defaultAnchorY ?: (DEFAULT_ANCHOR + (DEFAULT_SPACING * created++)).coerceAtMost(1f), 0f..1f, 0.001f) { false }
+
+	var order by intSetting("HUD Order", 0, 0..Int.MAX_VALUE) { false }
 
 	@Composable
 	abstract fun Content()
