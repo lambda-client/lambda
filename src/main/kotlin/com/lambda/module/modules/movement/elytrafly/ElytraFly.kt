@@ -76,7 +76,7 @@ object ElytraFly : Module(
     }
 
     private val boostSpeed by doubleSetting("Boost", 0.0, 0.0..0.5, 0.005, description = "Speed to add when flying")
-    @JvmStatic val rocketBoostMode by enumSetting("Rocket Boost Mode", RocketBoostMode.Grim)
+    @JvmStatic val rocketBoostMode by enumSetting("Rocket Boost Mode", RocketBoostMode.Standard)
     private val rocketSpeed by doubleSetting("Rocket Speed", 1.0, 0.0..2.0, 0.01, description = "Speed multiplier that the rocket gives you") { rocketBoostMode == RocketBoostMode.Standard }
     private val maxGrimBoost by doubleSetting("Max Grim Boost", 3.0, 0.0..3.0, 0.01, description = "Maximum additional speed the firework boost can add on top of the base rocket speed") { rocketBoostMode == RocketBoostMode.Grim }
     private val safetyMargin by doubleSetting("Safety Margin", 0.2, 0.0..2.0, 0.01, "The time (in seconds) to shorten the firework use delay to account for ping variation", "s")
