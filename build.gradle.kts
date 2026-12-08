@@ -64,7 +64,7 @@ val buildNum = if (project.hasProperty("buildNumber")) project.property("buildNu
 version = if (isDevBuild && buildNum != null) {
     "$modVersion+$minecraftVersion-dev.$buildNum"
 } else {
-    modVersion
+    "$modVersion+$minecraftVersion"
 }
 replacements["modVersion"] = version.toString()
 
