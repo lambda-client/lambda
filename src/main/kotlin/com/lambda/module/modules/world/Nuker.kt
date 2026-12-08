@@ -54,8 +54,7 @@ import org.lwjgl.glfw.GLFW
 object Nuker : Module(
 	name = "Nuker",
 	description = "Breaks blocks around you",
-	tag = ModuleTag.WORLD,
-	autoDisable = true
+	tag = ModuleTag.WORLD
 ) {
 	private val height by intSetting("Height", 6, 1..8, 1)
 	private val width by intSetting("Width", 6, 1..8, 1)
