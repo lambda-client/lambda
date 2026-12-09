@@ -51,6 +51,7 @@ object ChatTimestamp : Module(
 	private var color: Formatting by enumSetting("Color", Formatting.GRAY)
 		.onValueChange { from, to -> if (to.colorIndex !in 0..15) color = from }
 	val position by enumSetting("Position", Position.Before, "Where to place the timestamp relative to the message")
+	private val brackets by enumSetting("Brackets", Brackets.Square, "Brackets around the timestamp")
 	private val italic by boolSetting("Italic", false, "Renders the timestamp in italic font instead of normal font")
 	private val javaColor: Color
 		get() {
@@ -70,7 +71,7 @@ object ChatTimestamp : Module(
 
 	init {
 		listen<ChatEvent.Receive> {
-			val formattedTime = currentTime.format(formatter)
+			val formattedTime = "${brackets.open}${currentTime.format(formatter)}${brackets.close}"
 			it.message = buildText {
 				when (position) {
 					Position.Before -> {
@@ -91,5 +92,16 @@ object ChatTimestamp : Module(
 	enum class Position(override val displayName: String) : NamedEnum {
 		Before("Before Message"),
 		After("After Message")
+	}
+
+	private enum class Brackets(
+		override val displayName: String,
+		val open: String,
+		val close: String
+	) : NamedEnum {
+		None("None", "", ""),
+		Square("Square []", "[", "]"),
+		Round("Round ()", "(", ")"),
+		Angle("Angle <>", "<", ">")
 	}
 }
