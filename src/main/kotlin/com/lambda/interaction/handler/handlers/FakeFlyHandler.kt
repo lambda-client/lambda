@@ -83,6 +83,7 @@ object FakeFlyHandler : Muteable, Automated by ElytraFly {
 		private set
 
 	@Volatile private var state = State.Idle
+	val isActive get() = state != State.Idle
 	private var airTicks = 0
 	private var ticksSinceDeploy = CLEAR_WAIT_TICKS
 	private var jumpSpoofed = false

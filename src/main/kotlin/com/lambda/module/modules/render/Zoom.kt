@@ -17,6 +17,7 @@
 
 package com.lambda.module.modules.render
 
+import com.lambda.config.entries.onValueChangeUnsafe
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.numeric.floatSetting
@@ -33,6 +34,8 @@ object Zoom : Module(
 	description = "Zooms the current view",
 	tag = ModuleTag.RENDER,
 ) {
+	private val modeSetting = enumSetting("Mode", ZoomMode.Toggle, "Whether the zoom keybind toggles zoom or requires holding the key")
+	private var mode by modeSetting
 	private var zoom by floatSetting("Zoom", 2f, 1f..10f, 0.1f)
 	private val style by enumSetting("Style", ZoomStyle.EaseOut)
 	private val animationDuration by intSetting("Animation Duration", 200, 40..1500, 20, unit = "ms") { style != ZoomStyle.Instant }
@@ -55,6 +58,20 @@ object Zoom : Module(
 		get() = clamp((System.currentTimeMillis() - lastZoomTime) / (if (isEnabled) animationDuration else disableDuration).toDouble(), 0.0, 1.0).toFloat()
 
 	init {
+		modeSetting.onValueChangeUnsafe { _, to ->
+			val hold = to == ZoomMode.Hold
+			if (disableOnReleaseSetting.value != hold) {
+				disableOnReleaseSetting.value = hold
+			}
+		}
+
+		disableOnReleaseSetting.onValueChangeUnsafe { _, to ->
+			val target = if (to) ZoomMode.Hold else ZoomMode.Toggle
+			if (mode != target) {
+				mode = target
+			}
+		}
+
 		listen<ButtonEvent.Mouse.Scroll> { event ->
 			val yDelta = event.delta.y.toFloat()
 			val delta = (yDelta * sensitivity) + (((zoom + extraZoom) * sensitivity) * yDelta)
@@ -84,6 +101,12 @@ object Zoom : Module(
 		val target = if (isEnabled) targetZoom else 1f
 		lerpedZoom = style.apply(currentZoom, target, zoomProgress)
 		if (lerpedZoom == targetZoom) lerpedZoom = targetZoom
+	}
+
+	@Suppress("unused")
+	private enum class ZoomMode(override val displayName: String) : NamedEnum {
+		Toggle("Toggle"),
+		Hold("Hold")
 	}
 
 	@Suppress("unused")
