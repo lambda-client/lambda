@@ -117,6 +117,17 @@ object ContainerSerializer {
 		}
 	}
 
+	fun loadContainer(pos: BlockPos): PlacedContainer? {
+		val dimension = mc.world?.dim ?: return null
+		val worldDir = currentWorldDirectory() ?: return null
+		ensureIndex()
+		val chunkPos = ChunkPos(pos)
+		val byType = index[dimension]?.get(chunkPos) ?: return null
+		val type = byType.entries.firstOrNull { pos in it.value }?.key ?: return null
+		val file = worldDir.resolve(dimension.name).resolve(containerFileName(pos, type))
+		return readContainer(file)
+	}
+
 	@Synchronized
 	fun saveContainer(container: PlacedContainer) {
 		ensureIndex()
