@@ -22,6 +22,7 @@ import com.lambda.config.blocks.FormatterSettings
 import com.lambda.config.editTypedSettings
 import com.lambda.config.entries.onValueChange
 import com.lambda.config.hide
+import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.withEdits
 import com.lambda.event.events.ChatEvent
@@ -29,6 +30,7 @@ import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
 import com.lambda.util.FormattingUtils.format
+import com.lambda.util.NamedEnum
 import com.lambda.util.text.buildText
 import com.lambda.util.text.literal
 import com.lambda.util.text.styled
@@ -48,6 +50,8 @@ object ChatTimestamp : Module(
 ) {
 	private var color: Formatting by enumSetting("Color", Formatting.GRAY)
 		.onValueChange { from, to -> if (to.colorIndex !in 0..15) color = from }
+	val position by enumSetting("Position", Position.Before, "Where to place the timestamp relative to the message")
+	private val italic by boolSetting("Italic", false, "Renders the timestamp in italic font instead of normal font")
 	private val javaColor: Color
 		get() {
 			val rgb = color.colorValue ?: return Color.GRAY
@@ -66,11 +70,26 @@ object ChatTimestamp : Module(
 
 	init {
 		listen<ChatEvent.Receive> {
+			val formattedTime = currentTime.format(formatter)
 			it.message = buildText {
-				text(it.message)
-				literal(" ")
-				styled(javaColor, italic = true) { literal(currentTime.format(formatter)) }
+				when (position) {
+					Position.Before -> {
+						styled(javaColor, italic = italic) { literal(formattedTime) }
+						literal(" ")
+						text(it.message)
+					}
+					Position.After -> {
+						text(it.message)
+						literal(" ")
+						styled(javaColor, italic = italic) { literal(formattedTime) }
+					}
+				}
 			}
 		}
+	}
+
+	enum class Position(override val displayName: String) : NamedEnum {
+		Before("Before Message"),
+		After("After Message")
 	}
 }
