@@ -64,8 +64,9 @@ import kotlin.math.roundToInt
 
 private val HUD_TEXT_SHADOW = Color.Black.copy(alpha = 0.75f)
 private val ELEMENT_PADDING = 1.dp
-private val CHAT_BAR_OFFSET = 16.dp
+private val CHAT_BAR_OFFSET = 9.dp
 private const val CHAT_SHIFT_MIN_Y = 0.75f
+private const val CHAT_SHIFT_CORNER_X = 0.25f
 private const val VANILLA_PACKAGE = "net.minecraft."
 
 object HudConfig : Loadable, Config("HUD", HudCategory) {
@@ -145,7 +146,8 @@ private fun HudElement(hud: HudModule, editor: HudEditorState?) {
 				val topLeft = if (editor != null) {
 					rawTopLeft
 				} else {
-					val chatShift = if (chatOpen && shiftForChat && pinned.y >= CHAT_SHIFT_MIN_Y) CHAT_BAR_OFFSET.roundToPx() else 0
+					val inBottomCorner = pinned.y >= CHAT_SHIFT_MIN_Y && (pinned.x <= CHAT_SHIFT_CORNER_X || pinned.x >= 1f - CHAT_SHIFT_CORNER_X)
+					val chatShift = if (chatOpen && shiftForChat && inBottomCorner) CHAT_BAR_OFFSET.roundToPx() else 0
 					val maxX = (screen.width - size.width).coerceAtLeast(0)
 					val maxY = (screen.height - size.height).coerceAtLeast(0)
 					IntOffset(
