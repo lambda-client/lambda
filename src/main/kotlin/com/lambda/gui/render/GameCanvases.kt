@@ -115,7 +115,7 @@ object GameCanvases {
 				image,
 				Rect.makeWH(image.width.toFloat(), image.height.toFloat()),
 				Rect.makeLTRB(-bleed, -bleed, size.width + bleed, size.height + bleed),
-				SamplingMode.LINEAR,
+				SamplingMode.DEFAULT,
 				null,
 				true
 			)

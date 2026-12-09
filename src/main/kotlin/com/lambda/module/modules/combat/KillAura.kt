@@ -33,6 +33,7 @@ import com.lambda.event.events.InventoryEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.interaction.container.containers.HotbarContainer
+import com.lambda.interaction.container.selection.StackAndSlot
 import com.lambda.interaction.container.selection.select
 import com.lambda.interaction.container.selection.stackSelection
 import com.lambda.interaction.handler.handlers.ContainerHandler.findSlot
@@ -49,7 +50,9 @@ import com.lambda.util.math.random
 import com.lambda.util.player.RotationUtils.lookAtEntity
 import net.minecraft.entity.Entity
 import net.minecraft.item.ItemStack
+import net.minecraft.item.Items
 import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket
+import net.minecraft.registry.tag.ItemTags
 import net.minecraft.util.Hand
 import net.minecraft.world.GameMode
 
@@ -64,6 +67,8 @@ object KillAura : Module(
 
     @Tab(GENERAL_TAB) private val rotationMode by enumSetting("Rotation Mode", RotationMode.Minimal)
     @Tab(GENERAL_TAB) private val swap by boolSetting("Swap", true, "Swap to the item with the highest damage")
+    @Tab(GENERAL_TAB) private val weaponPreference by enumSetting("Weapon Preference", WeaponPreference.Any, "Preferred weapon type to use when swapping") { swap }
+    @Tab(GENERAL_TAB) private val onlyPreferredWeapon by boolSetting("Only Preferred Weapon", false, "Only swap to and attack with the preferred weapon type") { swap && weaponPreference != WeaponPreference.Any }
     @Tab(GENERAL_TAB) private val disableWhileGliding by boolSetting("Disable While Gliding", false, "Disables when gliding with an elytra")
     @Tab(GENERAL_TAB) private val damageMode by enumSetting("Damage Mode", DamageMode.Dps)
     @Tab(GENERAL_TAB) private val attackMode by enumSetting("Attack Mode", AttackMode.Cooldown)
@@ -99,6 +104,21 @@ object KillAura : Module(
     ) : NamedEnum {
         Dps("Damage Per Second", { player.attackDamage(stack = it) * player.attackSpeed(stack = it) }),
         Total("Hit Damage", { player.attackDamage(stack = it) })
+    }
+
+    @Suppress("unused")
+    enum class WeaponPreference(
+        override val displayName: String,
+        val matches: (ItemStack) -> Boolean
+    ) : NamedEnum {
+        Any("Any", { false }),
+        Sword("Sword", { it.isIn(ItemTags.SWORDS) }),
+        Axe("Axe", { it.isIn(ItemTags.AXES) }),
+        Trident("Trident", { it.item == Items.TRIDENT }),
+        Mace("Mace", { it.item == Items.MACE }),
+        Pickaxe("Pickaxe", { it.isIn(ItemTags.PICKAXES) }),
+        Shovel("Shovel", { it.isIn(ItemTags.SHOVELS) }),
+        Hoe("Hoe", { it.isIn(ItemTags.HOES) })
     }
 
     private fun SafeContext.attackReady(ticks: Int) =
@@ -139,8 +159,13 @@ object KillAura : Module(
                 if (swap) {
                     val selection =
                         stackSelection {
+                            if (onlyPreferredWeapon && weaponPreference != WeaponPreference.Any) {
+                                predicate { stack, _ -> weaponPreference.matches(stack) }
+                            }
                             sortedWith {
-                                compareByDescending {
+                                compareByDescending<StackAndSlot<*>> {
+                                    weaponPreference.matches(it.stack)
+                                }.thenByDescending {
                                     damageMode.block(this@listen, it.stack)
                                 }
                             }

@@ -15,7 +15,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-package com.lambda.module.modules.client
+package com.lambda.module.modules.render
 
 import com.lambda.config.settings.collections.collectionSetting
 import com.lambda.event.events.ClientEvent
@@ -29,7 +29,7 @@ import net.minecraft.util.Identifier
 object SoundBlocker : Module(
 	name = "SoundBlocker",
 	description = "Blocks specific Minecraft sounds from playing",
-	tag = ModuleTag.CLIENT
+	tag = ModuleTag.RENDER
 ) {
 	private val allSounds: Set<String> =
 		Registries.SOUND_EVENT.ids
