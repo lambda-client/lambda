@@ -99,6 +99,7 @@ object HighwayTools : Module(
 	@Group(PAVEMENT_GROUP) private val pavement by enumSetting("Pavement", Material.Block, "Material for the pavement")
 	@Group(PAVEMENT_GROUP) private val pavementMaterial by blockSetting("Pavement Material", Blocks.OBSIDIAN, "Material to build the highway with") { pavement == Material.Block }
 	@Group(PAVEMENT_GROUP) private val rimHeight by intSetting("Pavement Rim Height", 1, 0..6, 1) { pavement != Material.None }
+	@Group(PAVEMENT_GROUP) private val mineAboveRims by boolSetting("Mine Above Rims", true, "Whether to mine the blocks above the pavement rims") { pavement != Material.None && rimHeight > 0 }
 
 	@Group(FLOOR_GROUP) private val floor by enumSetting("Floor", Material.None, "Material for the floor")
 	@Group(FLOOR_GROUP) private val floorMaterial by blockSetting("Floor Material", Blocks.NETHERRACK, "Material to build the floor with") { floor == Material.Block }
@@ -426,6 +427,26 @@ object HighwayTools : Module(
 					-center,
 					0,
 				).associateWith { TargetState.Support(Direction.UP) }
+			}
+		}
+
+		if (pavement != Material.None && rimHeight > 0 && !mineAboveRims) {
+			val aboveRimHeight = height - rimHeight - 1
+			if (aboveRimHeight > 0) {
+				structure -= generateDirectionalTube(
+					orthogonal,
+					1,
+					aboveRimHeight,
+					-center + width - 1,
+					rimHeight + 1,
+				)
+				structure -= generateDirectionalTube(
+					orthogonal,
+					1,
+					aboveRimHeight,
+					-center,
+					rimHeight + 1,
+				)
 			}
 		}
 
