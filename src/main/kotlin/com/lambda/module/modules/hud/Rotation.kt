@@ -29,6 +29,7 @@ import com.lambda.gui.hud.HudText
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleTag
 import com.lambda.util.FormattingUtils.format
+import net.minecraft.util.math.MathHelper
 import net.minecraft.util.math.Vec2f
 
 @Suppress("unused")
@@ -44,7 +45,9 @@ object Rotation : HudModule(
 
 	@Composable
 	override fun Content() {
-		val rotation by observeSafe { player.rotationClient.format(formatter) }
+		val rotation by observeSafe {
+			Vec2f(player.pitch, MathHelper.wrapDegrees(player.yaw)).format(formatter)
+		}
 		val placeholder by observe { Vec2f.ZERO.format(formatter) }
 		rotation?.let { HudText(it) }
 			?: HudPlaceholder(placeholder)

@@ -58,17 +58,21 @@ import com.lambda.gui.theme.Type
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleRegistry
 import com.lambda.util.math.toCompose
+import net.minecraft.client.gui.screen.ChatScreen
 import net.minecraft.client.gui.screen.Screen
 import kotlin.math.roundToInt
 
 private val HUD_TEXT_SHADOW = Color.Black.copy(alpha = 0.75f)
 private val ELEMENT_PADDING = 1.dp
+private val CHAT_BAR_OFFSET = 16.dp
+private const val CHAT_SHIFT_MIN_Y = 0.75f
 private const val VANILLA_PACKAGE = "net.minecraft."
 
 object HudConfig : Loadable, Config("HUD", HudCategory) {
 	val enabled by boolSetting("Enabled", true, "Draw HUD elements. Turned off, they are only shown in the HUD editor")
 	val showInScreens by boolSetting("Show In Screens", true, "Keep HUD elements drawn while one of Minecraft's own screens (inventory, chat, pause menu, ...) is open. Screens added by other mods always hide them, and the HUD editor always shows them.")
 	val showInClickGui by boolSetting("Show In Click GUI", false, "Keep HUD elements drawn behind the click GUI while it is open")
+	val shiftForChat by boolSetting("Shift For Chat", true, "Shifts bottom HUD elements above the chat input bar while chat is open")
 	val textColor by colorSetting("Text Color", java.awt.Color.WHITE, "Colour of HUD text")
 	val scale by floatSetting("Scale", 1f, 0.5f..3f, 0.05f, "Size of HUD text")
 }
@@ -118,6 +122,8 @@ private fun HudElement(hud: HudModule, editor: HudEditorState?) {
 	val scale by observe { hud.scale }
 	val clips by observe { hud.clipsContent }
 	val order by observe { hud.order }
+	val chatOpen by observe { mc.currentScreen is ChatScreen }
+	val shiftForChat by observe { HudConfig.shiftForChat }
 	var empty by remember { mutableStateOf(false) }
 	if (editor != null) DisposableEffect(hud) {
 		onDispose { editor.bounds -= hud }
@@ -135,7 +141,18 @@ private fun HudElement(hud: HudModule, editor: HudEditorState?) {
 				hud.shownSize = size
 				hud.shownScreen = screen
 				val point = IntOffset((screen.width * pinned.x).roundToInt(), (screen.height * pinned.y).roundToInt())
-				val topLeft = editor?.shownPosition(hud)?.round() ?: (point - anchor.offset(size))
+				val rawTopLeft = editor?.shownPosition(hud)?.round() ?: (point - anchor.offset(size))
+				val topLeft = if (editor != null) {
+					rawTopLeft
+				} else {
+					val chatShift = if (chatOpen && shiftForChat && pinned.y >= CHAT_SHIFT_MIN_Y) CHAT_BAR_OFFSET.roundToPx() else 0
+					val maxX = (screen.width - size.width).coerceAtLeast(0)
+					val maxY = (screen.height - size.height).coerceAtLeast(0)
+					IntOffset(
+						rawTopLeft.x.coerceIn(0, maxX),
+						(rawTopLeft.y - chatShift).coerceIn(0, maxY)
+					)
+				}
 				layout(screen.width, screen.height) { placeable.place(topLeft) }
 			}
 			.then(if (editor != null) Modifier.hudEditable(hud, editor) else Modifier)

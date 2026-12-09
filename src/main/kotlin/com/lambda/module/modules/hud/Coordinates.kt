@@ -129,8 +129,8 @@ object Coordinates : HudModule(
 
 	private fun SafeContext.otherDimension() =
 		when {
-			world.isNether -> Entry("Overworld", player.overworldCoord.flatText, muted = true)
-			world.isOverworld -> Entry("Nether", player.netherCoord.flatText, muted = true)
+			world.isNether -> Entry("Overworld", player.overworldCoord.flatText)
+			world.isOverworld -> Entry("Nether", player.netherCoord.flatText)
 			else -> null
 		}
 
