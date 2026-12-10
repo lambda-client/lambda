@@ -67,7 +67,7 @@ object Coordinates : HudModule(
 
 	private data class Entry(val label: String, val value: String, val muted: Boolean = false)
 
-	private val showCurrentDimensionOnly by boolSetting("Show Current Dimension Only", true, "Turned off, the matching position on the other side of a nether portal is shown as well. The End has none")
+	private val showCurrentDimensionOnly by boolSetting("Show Current Dimension Only", false, "Turned off, the matching position on the other side of a nether portal is shown as well. The End has none")
 	private val layout by enumSetting("Layout", Layout.Stacked, "Stacked puts each position on its own row. Line puts them on one row") { !showCurrentDimensionOnly }
 	private val rowSpacing by floatSetting("Row Spacing", 2f, 0f..10f, 0.5f, "Space between the rows. At 2 they sit as far apart as two HUD elements snapped on top of each other") { !showCurrentDimensionOnly && layout == Layout.Stacked }
 	private val labels by boolSetting("Labels", true, "Name each position in front of it")
