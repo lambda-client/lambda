@@ -24,6 +24,11 @@ import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.complex.Bind
 import com.lambda.config.settings.complex.bindSetting
 import com.lambda.config.settings.numeric.floatSetting
+import com.lambda.config.settings.numeric.intSetting
+import com.lambda.event.events.HudRenderEvent
+import com.lambda.event.listener.SafeListener.Companion.listen
+import com.lambda.interaction.container.ContainerSerializer
+import com.lambda.interaction.container.containers.external.DoubleChestContainer
 import com.lambda.interaction.container.containers.external.EnderChestContainer
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
@@ -36,7 +41,11 @@ import com.lambda.util.item.ItemUtils.BUNDLES
 import com.lambda.util.item.ItemUtils.SHULKER_BOXES
 import com.lambda.util.text.buildText
 import com.lambda.util.text.literal
+import net.minecraft.block.BarrelBlock
+import net.minecraft.block.ChestBlock
+import net.minecraft.block.EnderChestBlock
 import net.minecraft.block.ShulkerBoxBlock
+import net.minecraft.block.enums.ChestType
 import net.minecraft.client.font.TextRenderer
 import net.minecraft.client.gl.RenderPipelines
 import net.minecraft.client.gui.DrawContext
@@ -53,9 +62,13 @@ import net.minecraft.item.ItemStack
 import net.minecraft.item.Items
 import net.minecraft.item.tooltip.TooltipData
 import net.minecraft.screen.slot.Slot
+import net.minecraft.text.Text
 import net.minecraft.util.Colors
 import net.minecraft.util.DyeColor
 import net.minecraft.util.Identifier
+import net.minecraft.util.hit.BlockHitResult
+import net.minecraft.util.hit.HitResult
+import net.minecraft.util.math.BlockPos
 import net.minecraft.world.World
 import org.joml.Matrix3x2f
 import kotlin.math.max
@@ -67,6 +80,7 @@ object ContainerPreview : Module(
 ) {
     private const val CONTAINER_TOOLTIP_TAB = "Container Tooltip"
     private const val CONTENT_PREVIEW_TAB = "Content Preview"
+    private const val WORLD_PREVIEW_TAB = "World Preview"
 
     @Tab(CONTAINER_TOOLTIP_TAB) private val lockKey by bindSetting("Lock Key", Bind(KeyCode.LeftShift.code, 0, -1), "Key to lock the tooltip in place for item interaction")
     @Tab(CONTAINER_TOOLTIP_TAB) private val colorTint by boolSetting("Color Tint", true, "Tint the background with the shulker box color")
@@ -77,6 +91,37 @@ object ContainerPreview : Module(
     @Tab(CONTENT_PREVIEW_TAB) private val previewItemYOffset by floatSetting("Item Y Offset", 2f, -32f..32f, 0.1f, "Y offset of the item icons on a container item") { contentPreview }
     @Tab(CONTENT_PREVIEW_TAB) private val previewItemWeightedCount by boolSetting("Weighted Count", true, description = "Count items for preview in containers relative to max stack size") { contentPreview }
         .onValueChange { _, _ -> containerCache.clear() }
+
+    @Tab(WORLD_PREVIEW_TAB) private val worldPreview by boolSetting("World Preview", true, "Shows a preview of a container's cached contents when looking at it")
+    @Tab(WORLD_PREVIEW_TAB) private val worldPreviewScale by floatSetting("Preview Scale", 0.85f, 0.4f..1.5f, 0.05f, "Scale of the world container preview") { worldPreview }
+    @Tab(WORLD_PREVIEW_TAB) private val worldPreviewYOffset by intSetting("Preview Y Offset", 14, -100..100, 1, "Vertical offset below the crosshair") { worldPreview }
+    @Tab(WORLD_PREVIEW_TAB) private val worldPreviewEnderChest by boolSetting("Ender Chest", true, "Show cached Ender Chest contents when looking at an Ender Chest") { worldPreview }
+
+    private var cachedWorldPos: BlockPos? = null
+    private var cachedWorldTime: Long = 0L
+    private var cachedWorldData: WorldPreviewData? = null
+
+    init {
+        listen<HudRenderEvent> { event ->
+            if (!worldPreview || mc.currentScreen != null) return@listen
+            val hit = mc.crosshairTarget as? BlockHitResult ?: return@listen
+            if (hit.type != HitResult.Type.BLOCK) return@listen
+
+            val pos = hit.blockPos
+            val now = System.currentTimeMillis()
+            val data = if (pos == cachedWorldPos && now - cachedWorldTime < 500L) {
+                cachedWorldData
+            } else {
+                val resolved = resolveWorldPreview(pos)
+                cachedWorldPos = pos
+                cachedWorldTime = now
+                cachedWorldData = resolved
+                resolved
+            } ?: return@listen
+
+            renderWorldPreview(event.context, data)
+        }
+    }
 
     private val background = Identifier.ofVanilla("textures/gui/container/shulker_box.png")
 
@@ -303,7 +348,7 @@ object ContainerPreview : Module(
         return y
     }
 
-    private fun drawBackground(context: DrawContext, x: Int, y: Int, width: Int, tintColor: Int) {
+    private fun drawBackground(context: DrawContext, x: Int, y: Int, width: Int, tintColor: Int, rows: Int = ROWS) {
         // Draw the shulker box texture background with tint
         // The shulker_box.png texture is 176x166
         // Top part (title area): y=0 to y=17
@@ -322,7 +367,7 @@ object ContainerPreview : Module(
         )
 
         // Middle rows
-	    (0 until ROWS).forEach { row ->
+	    (0 until rows).forEach { row ->
 		    context.drawTexture(
 			    RenderPipelines.GUI_TEXTURED,
 			    background,
@@ -339,13 +384,86 @@ object ContainerPreview : Module(
         context.drawTexture(
             RenderPipelines.GUI_TEXTURED,
             background,
-            x, y + TITLE_HEIGHT + ROWS * SLOT_SIZE,
+            x, y + TITLE_HEIGHT + rows * SLOT_SIZE,
             0f, 160f,
             width, PADDING,
             width, PADDING,
             256, 256,
             tintColor
         )
+    }
+
+    private fun resolveWorldPreview(pos: BlockPos): WorldPreviewData? {
+        val world = mc.world ?: return null
+        val state = world.getBlockState(pos)
+        val block = state.block
+
+        if (block is EnderChestBlock) {
+            if (!worldPreviewEnderChest || EnderChestContainer.stacks.isEmpty()) return null
+            val tint = if (colorTint) 0xFF1E1E2E.toInt() else 0xFFFFFFFF.toInt()
+            return WorldPreviewData(block.name, EnderChestContainer.stacks, 3, tint)
+        }
+
+        if (block !is ChestBlock && block !is ShulkerBoxBlock && block !is BarrelBlock) return null
+
+        var container = ContainerSerializer.loadContainer(pos)
+        if (container == null && block is ChestBlock) {
+            val chestType = state.get(ChestBlock.CHEST_TYPE)
+            if (chestType != ChestType.SINGLE) {
+                val otherPos = pos.offset(ChestBlock.getFacing(state))
+                container = ContainerSerializer.loadContainer(otherPos)
+            }
+        }
+        if (container == null) return null
+
+        val rows = if (container is DoubleChestContainer || container.stacks.size > 27) 6 else 3
+        val tint = if (colorTint && block is ShulkerBoxBlock) {
+            block.color?.entityColor ?: 0xFFFFFFFF.toInt()
+        } else {
+            0xFFFFFFFF.toInt()
+        }
+        val title = if (rows == 6) Text.literal("Double Chest") else block.name
+        return WorldPreviewData(title, container.stacks, rows, tint)
+    }
+
+    private fun renderWorldPreview(context: DrawContext, data: WorldPreviewData) {
+        val textRenderer = mc.textRenderer
+        val width = getTooltipWidth()
+        val height = TITLE_HEIGHT + data.rows * SLOT_SIZE + PADDING
+        val scale = worldPreviewScale
+        val scaledW = (width * scale).toInt()
+        val scaledH = (height * scale).toInt()
+
+        val screenW = mc.window.scaledWidth
+        val screenH = mc.window.scaledHeight
+        val drawX = ((screenW - scaledW) / 2).coerceIn(4, (screenW - scaledW - 4).coerceAtLeast(4))
+        var drawY = screenH / 2 + worldPreviewYOffset
+        if (drawY + scaledH > screenH - 4) {
+            drawY = (screenH / 2 - worldPreviewYOffset - scaledH).coerceAtLeast(4)
+        }
+
+        val matrices = context.matrices
+        matrices.pushMatrix()
+        matrices.translate(drawX.toFloat(), drawY.toFloat())
+        matrices.scale(scale, scale)
+
+        drawBackground(context, 0, 0, width, data.tintColor, data.rows)
+        val textColor = getTextColor(data.tintColor)
+        context.drawText(textRenderer, data.title, PADDING, 4, textColor, false)
+
+        val maxSlots = COLS * data.rows
+        for ((index, item) in data.stacks.withIndex()) {
+            if (index >= maxSlots) break
+            if (item.isEmpty) continue
+            val col = index % COLS
+            val row = index / COLS
+            val itemX = PADDING + col * SLOT_SIZE + 1
+            val itemY = TITLE_HEIGHT + row * SLOT_SIZE + 1
+            context.drawItem(item, itemX, itemY)
+            context.drawStackOverlay(textRenderer, item, itemX, itemY)
+        }
+
+        matrices.popMatrix()
     }
 
     private fun getShulkerColor(stack: ItemStack): DyeColor? {
@@ -438,4 +556,11 @@ object ContainerPreview : Module(
     }
 
     data class ContainerPreviewInfo(val stack: ItemStack?, val hasMore: Boolean)
+
+    private data class WorldPreviewData(
+        val title: Text,
+        val stacks: List<ItemStack>,
+        val rows: Int,
+        val tintColor: Int
+    )
 }

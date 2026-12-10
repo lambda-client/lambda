@@ -46,7 +46,7 @@ object Inventory : HudModule(
 	private val SLOT_GAP = 2.dp
 
 	private val hotbar by boolSetting("Hotbar", true, "Show the hotbar row under the inventory")
-	private val pixelPerfect by boolSetting("Pixel Perfect", false, "Draw items at the nearest whole multiple of their 16 pixels, as Minecraft draws them. Sharper, but the size then changes in steps")
+	private val pixelPerfect by boolSetting("Pixel Perfect", true, "Draw items at the nearest whole multiple of their 16 pixels, as Minecraft draws them. Sharper, but the size then changes in steps")
 
 	@Composable
 	override fun Content() {

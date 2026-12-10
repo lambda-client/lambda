@@ -39,6 +39,7 @@ import com.lambda.interaction.handler.handlers.ContainerHandler.findSlots
 import com.lambda.interaction.manager.managers.inventory.inventoryRequest
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
+import com.lambda.module.modules.movement.elytrafly.ElytraFly
 import com.lambda.util.EnchantmentUtils.getEnchantment
 import com.lambda.util.item.ItemUtils.armorSlot
 import net.minecraft.component.DataComponentTypes
@@ -71,6 +72,7 @@ object AutoArmor : Module(
 	private var tickedThisTick = false
 
 	var overriddenElytraPriority: Boolean? = null
+	private val fakeFlyActive get() = ElytraFly.isEnabled && ElytraFly.fakeFly
 
 	val SORTER =
 		compareByDescending<StackAndSlot<*>> {
@@ -78,7 +80,7 @@ object AutoArmor : Module(
 				-Double.MAX_VALUE
 			else 0.0
 		}.thenByDescending {
-			if (overriddenElytraPriority ?: elytraPriority) {
+			if (!fakeFlyActive && (overriddenElytraPriority ?: elytraPriority)) {
 				if (it.stack.item == Items.ELYTRA) 1.0
 				else 0.0
 			} else 0.0
@@ -138,7 +140,9 @@ object AutoArmor : Module(
 		val swappable =
 			findSlots(
 				stackSelection(StackSelection.UNBOUNDED) {
-					predicate { stack, _ -> stack.isEquipable(armorSlots) }
+					predicate { stack, _ ->
+						stack.isEquipable(armorSlots) && !(fakeFlyActive && stack.item == Items.ELYTRA)
+					}
 					if (ignoreBinding) withoutEnchantment(Enchantments.BINDING_CURSE)
 					sortedWith(SORTER)
 				},

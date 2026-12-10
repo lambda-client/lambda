@@ -96,7 +96,7 @@ object ItemAtlas {
 				strip,
 				Rect.makeXYWH(column * cell.toFloat(), row * cell.toFloat(), cell.toFloat(), cell.toFloat()),
 				Rect.makeWH(size.width * CELL / ITEM, size.height * CELL / ITEM),
-				SamplingMode.LINEAR,
+				SamplingMode.DEFAULT,
 				null,
 				true
 			)

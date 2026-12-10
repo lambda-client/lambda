@@ -76,6 +76,11 @@ public class PlayerListHudMixin {
         return ExtraTab.INSTANCE.isEnabled() ? ExtraTab.getRows() : original;
     }
 
+    @ModifyExpressionValue(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/ClientConnection;isEncrypted()Z"))
+    private boolean alwaysShowPlayerHeads(boolean original) {
+        return true;
+    }
+
     @ModifyExpressionValue(method = "getPlayerName", at = @At(value = "INVOKE", target = "Lnet/minecraft/text/Text;copy()Lnet/minecraft/text/MutableText;"))
     private MutableText modifyPlayerName(MutableText original) { return modifyName(original); }
 

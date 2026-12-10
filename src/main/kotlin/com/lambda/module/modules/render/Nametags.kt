@@ -133,7 +133,7 @@ object Nametags : Module(
 	@Tab(GENERAL_TAB) private val armorOffset by floatSetting("Armor Offset", 0f, -4f..8f, 0.5f) { gear }
 	@Tab(GENERAL_TAB) private val armorSpacing by floatSetting("Armor Spacing", 0f, 0f..8f, 0.5f) { gear }
 	@Tab(GENERAL_TAB) private val durabilityMode by enumSetting("Durability Mode", DurabilityMode.Bar) { gear }
-	@Tab(GENERAL_TAB) private val inventoryModel by boolSetting("Inventory Model", true, "Shows your own nametag above the player model in the inventory")
+	@Tab(GENERAL_TAB) private val inventoryModel by boolSetting("Inventory Model", false, "Shows your own nametag above the player model in the inventory")
 	@Tab(GENERAL_TAB) private val inventoryScale by floatSetting("Inventory Scale", 0.65f, 0.1f..1.0f, 0.01f) { inventoryModel }
 	@Tab(GENERAL_TAB) private val hudModel by boolSetting("HUD Model", false, "Shows your own nametag above the PlayerModel HUD element") { PlayerModel.isEnabled }
 	@Tab(GENERAL_TAB) private val hudModelScale by floatSetting("HUD Model Scale", 0.65f, 0.1f..1.0f, 0.01f) { PlayerModel.isEnabled && hudModel }

@@ -32,6 +32,8 @@ import com.lambda.util.ReflectionUtils.scanResult
 import net.minecraft.block.entity.BlockEntity
 import net.minecraft.client.particle.Particle
 import net.minecraft.entity.Entity
+import net.minecraft.particle.ParticleType
+import net.minecraft.registry.Registries
 
 //ToDo: Implement unimplemented settings. (Keep in mind compatibility with other mods like sodium)
 object NoRender : Module(
@@ -40,6 +42,7 @@ object NoRender : Module(
 	tag = ModuleTag.RENDER,
 ) {
 	private val particleMap = createParticleNameMap()
+	private val particleTypeMap = createParticleTypeNameMap()
 
 	private const val EFFECT_TAB = "Effect"
 	private const val HUD_TAB = "Hud"
@@ -66,6 +69,7 @@ object NoRender : Module(
 	@Tab(HUD_TAB) @JvmStatic val noBossBar by boolSetting("No Boss Bar", false)
 	@Tab(HUD_TAB) @JvmStatic val noScoreBoard by boolSetting("No Score Board", false)
 	@Tab(HUD_TAB) @JvmStatic val noStatusEffects by boolSetting("No Status Effects", false)
+	@Tab(HUD_TAB) @JvmStatic val noInventoryStatusEffects by boolSetting("No Inventory Status Effects", false, "Hides active status effects in the inventory screen")
 	@Tab(HUD_TAB) @JvmStatic val no2b2tActionText by boolSetting("No 2b2t Action Text", true, description = "Blocks the '2b2t.org' text from the action bar 2b2t randomly sends")
 
 	@Tab(ENTITY_TAB) @JvmStatic val noArmor by boolSetting("No Armor", false)
@@ -93,12 +97,29 @@ object NoRender : Module(
 	@Tab(WORLD_TAB) @JvmStatic val noBeaconBeams by boolSetting("No Beacon Beams", false)
 	@Tab(WORLD_TAB) @JvmStatic val noSpawnerMob by boolSetting("No Spawner Mob", false)
 	@Tab(WORLD_TAB) private val particles by collectionSetting("Particles", emptySet(), particleMap.values.toSet(), "Particles to omit from rendering")
+	@Tab(WORLD_TAB) private val particleTypes by collectionSetting("Particle Types", emptySet(), particleTypeMap.values.toSet(), "Specific Minecraft particle types to omit")
 
 	private fun createParticleNameMap() =
 		scanResult
 			.getSubclasses(Particle::class.java)
 			.filter { !it.isAbstract }
 			.createNameMap("net.minecraft.client.particle.", "Particle")
+
+	private fun createParticleTypeNameMap(): Map<ParticleType<*>, String> =
+		Registries.PARTICLE_TYPE.ids
+			.sortedBy { it.path }
+			.mapNotNull { id ->
+				val type = Registries.PARTICLE_TYPE.get(id) ?: return@mapNotNull null
+				val label = id.path.split('_').joinToString(" ") { part ->
+					part.replaceFirstChar { it.uppercaseChar() }
+				}
+				type to label
+			}
+			.toMap()
+
+	@JvmStatic
+	fun shouldOmitParticle(type: ParticleType<*>) =
+		isEnabled && particleTypeMap[type] in particleTypes
 
 	@JvmStatic
 	fun shouldOmitParticle(particle: Particle) =

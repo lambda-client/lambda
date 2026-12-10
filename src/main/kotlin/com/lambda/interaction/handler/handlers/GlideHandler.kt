@@ -45,7 +45,7 @@ object GlideHandler {
 	val ELYTRA_SELECTION =
 		stackSelection {
 			isItem(Items.ELYTRA)
-			predicate { stack, _ -> stack.damage < stack.maxDamage }
+			predicate { stack, _ -> !stack.willBreakNextUse() }
 			sortedWith {
 				compareByDescending<StackAndSlot<*>> {
 					it.stack.getEnchantment(Enchantments.UNBREAKING)
@@ -92,7 +92,7 @@ object GlideHandler {
 	init {
 		listen<TickEvent.Pre>({ -1000 }) {
 			if (pendingGlides.isEmpty()) {
-				if (swapped && !player.isGliding) AutoElytraSwap.restore()
+				if (swapped && !player.isGliding && !FakeFlyHandler.isActive) AutoElytraSwap.restore()
 				return@listen
 			}
 			tickPendingGlides()
@@ -113,7 +113,12 @@ object GlideHandler {
 	fun onGlide() {
 		if (pendingGlides.isNotEmpty()) return
 		if (!safeContext.prepForGlide()) return
-		val delay = if (swapped) glideDelay else 0
+		val fakeFlyActive = ElytraFly.isEnabled && ElytraFly.fakeFly
+		val delay = when {
+			!swapped -> 0
+			fakeFlyActive -> maxOf(glideDelay, 1)
+			else -> glideDelay
+		}
 		if (ElytraFly.isEnabled) {
 			val elytraFly = mode.elytraFly
 			registerOnGlide(delay) {
@@ -161,15 +166,18 @@ object GlideHandler {
 		val readyToGlide = player.canGlideWithChestPiece() == elytra
 		if (!autoSwapChecking || readyToGlide) return readyToGlide
 
-		swapped = true
-
 		AutoArmor.overriddenElytraPriority = elytra
-		if (AutoArmor.isEnabled)  {
+		if (AutoArmor.isEnabled) {
 			with(AutoArmor) { tick() }
-			return elytra == player.canGlideWithChestPiece()
+			val ok = elytra == player.canGlideWithChestPiece()
+			if (ok) swapped = true
+			else AutoArmor.overriddenElytraPriority = null
+			return ok
 		}
 
 		manuallySwapped = AutoElytraSwap.manualSwap(elytra)
+		if (manuallySwapped) swapped = true
+		else AutoArmor.overriddenElytraPriority = null
 		return manuallySwapped
 	}
 
