@@ -14,6 +14,7 @@ noperspective out vec4 v_EdgeDistance;
 
 const float NEAR_CLIP = 0.05;
 const float MIN_EDGE = 0.0001;
+const float MAX_STEP = 0.5;
 
 vec2 inwardNormal(vec2 from, vec2 to, float winding) {
     vec2 edge = to - from;
@@ -70,10 +71,15 @@ void main() {
     vec2 alongPrevious = edgePrevious.xy - ndc * edgePrevious.w;
     vec2 target = ndc * clip.w - clip.xy;
     float det = alongNext.x * alongPrevious.y - alongPrevious.x * alongNext.y;
+
+    gl_Position = vec4(ndc * clip.w, clip.z, clip.w);
     if (abs(det) < 0.0000001) return;
-    
+
     float stepNext = (target.x * alongPrevious.y - alongPrevious.x * target.y) / det;
     float stepPrevious = (alongNext.x * target.y - target.x * alongNext.y) / det;
-    gl_Position = clip + edgeNext * stepNext + edgePrevious * stepPrevious;
+    if (max(abs(stepNext), abs(stepPrevious)) > MAX_STEP) return;
+
+    vec4 expanded = clip + edgeNext * stepNext + edgePrevious * stepPrevious;
+    if (expanded.w >= NEAR_CLIP) gl_Position = expanded;
 #endif
 }
