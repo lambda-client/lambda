@@ -146,7 +146,6 @@ abstract class Module(
         .onPress { toggle() }
         .onRelease { if (disableOnRelease) disable() }
     val disableOnReleaseSetting = boolSetting("Disable On Release", false) { false }
-    val drawSetting = boolSetting("Draw", true, "Draws the module in the module list hud element") { false }
     val showInClickGui = boolSetting("Show In Click GUI", true, "Shows the module in the ClickGui layout") { false }
 
 	var isEnabled: Boolean
@@ -158,7 +157,6 @@ abstract class Module(
 
     val keybind by keybindSetting
     val disableOnRelease by disableOnReleaseSetting
-    val draw by drawSetting
 
     override val isMuted: Boolean
         get() = !isEnabled && !alwaysListening

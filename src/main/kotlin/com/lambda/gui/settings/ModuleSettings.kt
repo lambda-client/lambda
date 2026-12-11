@@ -130,7 +130,6 @@ private fun moduleSettings(module: Module): List<Setting<*>> =
 		module.keybindSetting.takeUnless { module.alwaysEnabled },
 		module.prioritySetting,
 		module.disableOnReleaseSetting.takeUnless { module.alwaysEnabled },
-		module.drawSetting.takeUnless { module.alwaysEnabled },
 	)
 
 @Composable
