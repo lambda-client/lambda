@@ -28,11 +28,12 @@ import com.lambda.config.blocks.FormatterSettings
 import com.lambda.config.editSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
+import com.lambda.config.settings.complex.ColorPlus
+import com.lambda.config.settings.complex.colorPlusSetting
 import com.lambda.config.settings.numeric.floatSetting
 import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
 import com.lambda.gui.core.observe
-import com.lambda.gui.hud.HudConfig
 import com.lambda.gui.hud.HudText
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleTag
@@ -44,8 +45,8 @@ import com.lambda.util.extension.isOverworld
 import com.lambda.util.math.Vec2d
 import com.lambda.util.math.netherCoord
 import com.lambda.util.math.overworldCoord
-import com.lambda.util.math.toCompose
 import net.minecraft.util.math.Vec3d
+import java.awt.Color
 import kotlin.math.floor
 import kotlin.math.pow
 
@@ -56,7 +57,7 @@ object Coordinates : HudModule(
 	tag = ModuleTag.HUD,
 ) {
 	private const val FORMAT_GROUP = "Number Format"
-	private const val MUTED_ALPHA = 0.6f
+	private val SECONDARY = Color(255, 255, 255, 160)
 	private val LABEL_GAP = 4.dp
 	private val ENTRY_GAP = 8.dp
 
@@ -71,6 +72,7 @@ object Coordinates : HudModule(
 	private val layout by enumSetting("Layout", Layout.Stacked, "Stacked puts each position on its own row. Line puts them on one row") { !showCurrentDimensionOnly }
 	private val rowSpacing by floatSetting("Row Spacing", 2f, 0f..10f, 0.5f, "Space between the rows. At 2 they sit as far apart as two HUD elements snapped on top of each other") { !showCurrentDimensionOnly && layout == Layout.Stacked }
 	private val labels by boolSetting("Labels", true, "Name each position in front of it")
+	private val secondaryColor by colorPlusSetting("Secondary Color", ColorPlus(SECONDARY), "Colour of the labels and of the position in the other dimension. Your own position takes the text colour in the Font group")
 
 	@Group(FORMAT_GROUP) private val formatter by configBlock(FormatterSettings(this))
 		.withEdits {
@@ -105,14 +107,14 @@ object Coordinates : HudModule(
 
 	@Composable
 	private fun Label(entry: Entry) {
-		val muted by observe { HudConfig.textColor.toCompose().run { copy(alpha = alpha * MUTED_ALPHA) } }
-		HudText(entry.label, color = muted)
+		val secondary by observe { secondaryColor }
+		HudText(entry.label, color = secondary)
 	}
 
 	@Composable
 	private fun Value(entry: Entry) {
-		val muted by observe { HudConfig.textColor.toCompose().run { copy(alpha = alpha * MUTED_ALPHA) } }
-		HudText(entry.value, color = muted.takeIf { entry.muted })
+		val secondary by observe { secondaryColor }
+		HudText(entry.value, color = secondary.takeIf { entry.muted })
 	}
 
 	private fun SafeContext.entries() =

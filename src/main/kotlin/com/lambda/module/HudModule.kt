@@ -20,12 +20,16 @@ package com.lambda.module
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.lambda.config.Group
+import com.lambda.config.blocks.HudFontSettings
 import com.lambda.config.entries.onValueChangeUnsafe
+import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.complex.Bind
 import com.lambda.config.settings.complex.colorSetting
 import com.lambda.config.settings.numeric.floatSetting
 import com.lambda.config.settings.numeric.intSetting
+import com.lambda.gui.hud.HudConfig
 import com.lambda.util.NamedEnum
 import java.awt.Color
 import kotlin.math.roundToInt
@@ -79,6 +83,13 @@ abstract class HudModule(
 
 	var order by intSetting("HUD Order", 0, 0..Int.MAX_VALUE) { false }
 
+	@Group(FONT_GROUP) private val customFont by boolSetting("Custom Font", false, "Give this element its own font and text colour, in place of the ones in HUD Settings")
+	@Group(FONT_GROUP) private val ownFont by configBlock(HudFontSettings(this, { HudConfig.font.font }) { customFont })
+
+	val font get() =
+		if (customFont) ownFont
+		else HudConfig.font
+
 	@Composable
 	abstract fun Content()
 
@@ -98,6 +109,8 @@ abstract class HudModule(
 	}
 
 	private companion object {
+		const val FONT_GROUP = "Font"
+
 		const val DEFAULT_ANCHOR = 0.01f
 
 		const val DEFAULT_SPACING = 0.06f

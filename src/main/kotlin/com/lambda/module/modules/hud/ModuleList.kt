@@ -21,14 +21,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.Color
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.complex.Bind
+import com.lambda.config.settings.complex.ColorPlus
 import com.lambda.gui.core.observe
 import com.lambda.gui.hud.HudText
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleRegistry
 import com.lambda.module.ModuleTag
+import java.awt.Color
+
+private val BOUND = ColorPlus(Color.GREEN)
+private val UNBOUND = ColorPlus(Color.RED)
 
 @Suppress("unused")
 object ModuleList : HudModule(
@@ -59,8 +63,8 @@ object ModuleList : HudModule(
 						HudText(
 							" [${(bind ?: Bind.EMPTY).name}]",
 							color =
-								if (bind != null) Color.Green
-								else Color.Red
+								if (bind != null) BOUND
+								else UNBOUND
 						)
 					}
 				}

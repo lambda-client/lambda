@@ -257,10 +257,31 @@ private class Typography(font: GuiFont, scale: Float = 1f) {
 		)
 }
 
+@Composable
+private fun rememberTypography(font: GuiFont, fontSize: Float): Typography {
+	val measurer = rememberTextMeasurer()
+	return remember(font, fontSize) {
+		if (font == GuiFont.Minecraft) return@remember Typography(font, fontSize)
+		val line =
+			measurer.measure(
+				"Ag",
+				Typography(font).body,
+				density = Density(1f)
+			).size.height
+		Typography(font, (LINE_HEIGHT / line).coerceAtMost(1f) * fontSize)
+	}
+}
+
 object Type {
 	val title: TextStyle @Composable @ReadOnlyComposable get() = LocalTypography.current.title
 	val body: TextStyle @Composable @ReadOnlyComposable get() = LocalTypography.current.body
 	val label: TextStyle @Composable @ReadOnlyComposable get() = LocalTypography.current.label
+
+	@Composable
+	fun bodyOf(font: GuiFont): TextStyle {
+		val fontSize by observe { GuiConfig.fontSize }
+		return rememberTypography(font, fontSize).body
+	}
 }
 
 object LambdaTheme {
@@ -273,18 +294,7 @@ fun LambdaTheme(content: @Composable () -> Unit) {
 	val palette by observe { GuiConfig.palette }
 	val font by observe { GuiConfig.font }
 	val fontSize by observe { GuiConfig.fontSize }
-	val measurer = rememberTextMeasurer()
-	val typography =
-		remember(font, fontSize) {
-			if (font == GuiFont.Minecraft) return@remember Typography(font, fontSize)
-			val line =
-				measurer.measure(
-					"Ag",
-					Typography(font).body,
-					density = Density(1f)
-				).size.height
-			Typography(font, (LINE_HEIGHT / line).coerceAtMost(1f) * fontSize)
-		}
+	val typography = rememberTypography(font, fontSize)
 	CompositionLocalProvider(
 		LocalPalette provides palette,
 		LocalTypography provides typography,

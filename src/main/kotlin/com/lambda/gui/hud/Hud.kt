@@ -21,9 +21,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +38,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -44,13 +47,16 @@ import androidx.compose.ui.unit.round
 import androidx.compose.ui.zIndex
 import com.lambda.Lambda.mc
 import com.lambda.config.Config
+import com.lambda.config.blocks.HudFontSettings
 import com.lambda.config.categories.HudCategory
 import com.lambda.config.settings.comparable.boolSetting
-import com.lambda.config.settings.complex.colorSetting
+import com.lambda.config.settings.complex.ColorPlus
 import com.lambda.config.settings.numeric.floatSetting
 import com.lambda.core.Loadable
+import com.lambda.gui.GuiConfig
 import com.lambda.gui.GuiScreen
 import com.lambda.gui.component.Text
+import com.lambda.gui.component.rainbow
 import com.lambda.gui.component.shadowed
 import com.lambda.gui.core.observe
 import com.lambda.gui.theme.LambdaTheme
@@ -65,12 +71,15 @@ private val HUD_TEXT_SHADOW = Color.Black.copy(alpha = 0.75f)
 private val ELEMENT_PADDING = 1.dp
 private const val VANILLA_PACKAGE = "net.minecraft."
 
+val LocalHudTextStyle = compositionLocalOf<TextStyle> { error("HUD text was drawn outside a HUD element") }
+val LocalHudColor = compositionLocalOf<ColorPlus> { error("HUD text was drawn outside a HUD element") }
+
 object HudConfig : Loadable, Config("HUD", HudCategory) {
 	val enabled by boolSetting("Enabled", true, "Draw HUD elements. Turned off, they are only shown in the HUD editor")
 	val showInScreens by boolSetting("Show In Screens", true, "Keep HUD elements drawn while one of Minecraft's own screens (inventory, chat, pause menu, ...) is open. Screens added by other mods always hide them, and the HUD editor always shows them.")
 	val showInClickGui by boolSetting("Show In Click GUI", false, "Keep HUD elements drawn behind the click GUI while it is open")
-	val textColor by colorSetting("Text Color", java.awt.Color.WHITE, "Colour of HUD text")
 	val scale by floatSetting("Scale", 1f, 0.5f..3f, 0.05f, "Size of HUD text")
+	val font by configBlock(HudFontSettings(this, { GuiConfig.font }))
 }
 
 internal object Hud {
@@ -118,6 +127,7 @@ private fun HudElement(hud: HudModule, editor: HudEditorState?) {
 	val scale by observe { hud.scale }
 	val clips by observe { hud.clipsContent }
 	val order by observe { hud.order }
+	val font by observe { hud.font }
 	var empty by remember { mutableStateOf(false) }
 	if (editor != null) DisposableEffect(hud) {
 		onDispose { editor.bounds -= hud }
@@ -143,29 +153,43 @@ private fun HudElement(hud: HudModule, editor: HudEditorState?) {
 			.background(background)
 	) {
 		CompositionLocalProvider(LocalDensity provides scaled) {
-			Box(Modifier.padding(ELEMENT_PADDING)) {
-				Box(Modifier.onSizeChanged { empty = it.width == 0 || it.height == 0 }) { hud.Content() }
-				if (editor != null && empty) HudPlaceholder(hud.name)
+			HudFont(font) {
+				Box(Modifier.padding(ELEMENT_PADDING)) {
+					Box(Modifier.onSizeChanged { empty = it.width == 0 || it.height == 0 }) { hud.Content() }
+					if (editor != null && empty) HudPlaceholder(hud.name)
+				}
 			}
 		}
 	}
 }
 
 @Composable
-fun HudPlaceholder(text: String, modifier: Modifier = Modifier) = HudText(text, modifier, LambdaTheme.colors.onSurfaceVariant)
+private fun HudFont(font: HudFontSettings, content: @Composable () -> Unit) {
+	val scale by observe { HudConfig.scale }
+	val family by observe { font.font }
+	val shadowed by observe { font.shadow }
+	val color by observe { font.color }
+
+	val body = Type.bodyOf(family)
+	val size = body.fontSize * scale
+	val plain = body.copy(fontSize = size, lineHeight = size * 1.25f)
+	val style =
+		if (shadowed) plain.shadowed(HUD_TEXT_SHADOW)
+		else plain
+	CompositionLocalProvider(LocalHudTextStyle provides style, LocalHudColor provides color, content = content)
+}
 
 @Composable
-fun HudText(text: String, modifier: Modifier = Modifier, color: Color? = null) {
-	val hudColor by observe { HudConfig.textColor.toCompose() }
-	val scale by observe { HudConfig.scale }
-	val size = Type.body.fontSize * scale
-	Text(
-		text,
-		modifier,
-		color ?: hudColor,
-		Type.body.copy(
-			fontSize = size,
-			lineHeight = size * 1.25f
-		).shadowed(HUD_TEXT_SHADOW)
-	)
+fun HudPlaceholder(text: String, modifier: Modifier = Modifier) =
+	Text(text, modifier, LambdaTheme.colors.onSurfaceVariant, LocalHudTextStyle.current)
+
+@Composable
+fun HudText(text: String, modifier: Modifier = Modifier, color: ColorPlus? = null, alpha: Float = 1f) {
+	val paint = color ?: LocalHudColor.current
+	val tint =
+		if (paint.rainbow) Color.White.copy(alpha = paint.color.alpha / 255f * alpha)
+		else paint.color.toCompose().run { copy(alpha = this.alpha * alpha) }
+	val style = LocalHudTextStyle.current
+	val shadow = style.shadow?.let { it.copy(color = it.color.copy(alpha = it.color.alpha * tint.alpha)) }
+	BasicText(text, modifier.rainbow(paint), style.copy(color = tint, shadow = shadow))
 }
