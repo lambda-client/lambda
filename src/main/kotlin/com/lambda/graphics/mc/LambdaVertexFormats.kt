@@ -94,6 +94,31 @@ object LambdaVertexFormats {
         .add("Style", LINE_STYLE_ELEMENT)
         .add("Tangent", LINE_TANGENT_ELEMENT)
         .build()
+
+    val TUBE_PROGRESS_ELEMENT: VertexFormatElement = VertexFormatElement.register(7, 0, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.GENERIC, 4)
+
+    val TUBE_MOTION_ELEMENT: VertexFormatElement = VertexFormatElement.register(8, 0, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.GENERIC, 4)
+
+    val TUBE_MOTION_END_ELEMENT: VertexFormatElement = VertexFormatElement.register(9, 0, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.GENERIC, 3)
+
+    val TUBE_DRIFT_ELEMENT: VertexFormatElement = VertexFormatElement.register(10, 0, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.GENERIC, 3)
+
+    val TUBE_DRIFT_END_ELEMENT: VertexFormatElement = VertexFormatElement.register(11, 0, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.GENERIC, 3)
+
+    val TUBE_LINE: VertexFormat = VertexFormat.builder()
+        .add("Position", VertexFormatElement.POSITION)
+        .add("Color", VertexFormatElement.COLOR)
+        .add("Normal", NORMAL_FLOAT)
+        .add("LineWidth", LINE_WIDTH_FLOAT)
+        .add("Dash", DASH_ELEMENT)
+        .add("Style", LINE_STYLE_ELEMENT)
+        .add("Tangent", LINE_TANGENT_ELEMENT)
+        .add("Progress", TUBE_PROGRESS_ELEMENT)
+        .add("Motion", TUBE_MOTION_ELEMENT)
+        .add("MotionEnd", TUBE_MOTION_END_ELEMENT)
+        .add("Drift", TUBE_DRIFT_ELEMENT)
+        .add("DriftEnd", TUBE_DRIFT_END_ELEMENT)
+        .build()
     
     val POSITION_TEXTURE_COLOR_ANCHOR: VertexFormat = VertexFormat.builder()
         .add("Position", VertexFormatElement.POSITION)

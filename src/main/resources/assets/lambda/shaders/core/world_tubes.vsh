@@ -11,6 +11,24 @@ in float LineWidth;
 in vec4 Dash;
 in vec4 Style;
 in vec3 Tangent;
+in vec4 Progress;
+in vec4 Motion;
+in vec3 MotionEnd;
+in vec3 Drift;
+in vec3 DriftEnd;
+
+layout(std140) uniform TubeMotion {
+    vec4 TubeHead;
+    vec4 TubeClock;
+    vec4 TubeFade;
+    vec4 TubeTime;
+    vec4 TubeFades[8];
+};
+
+float tubeFade(float slot) {
+    int index = int(slot + 0.5);
+    return TubeFades[index / 4][index % 4];
+}
 
 out vec4 v_Color;
 out vec3 v_RayTarget;
@@ -21,19 +39,40 @@ flat out vec3 v_End;
 flat out vec3 v_Camera;
 flat out vec4 v_Style;
 flat out float v_PixelScale;
+flat out vec4 v_Progress;
+flat out float v_Kind;
+
+float firmness(float born) {
+    float settled = clamp((TubeClock.x - born) / TubeClock.y, 0.0, 1.0);
+    return settled * settled * (3.0 - 2.0 * settled);
+}
 
 void main() {
     int vertexIndex = gl_VertexID % 4;
     bool isStart = (vertexIndex < 2);
     float side = (vertexIndex == 0 || vertexIndex == 3) ? -1.0 : 1.0;
 
-    float segmentLength = length(Normal);
-    vec3 lineDir = Normal / segmentLength;
+    float kind = Motion.w;
+    bool faded = kind > 2.5;
+    bool walked = kind > 1.5 && !faded;
+    bool tracked = kind > 0.5 && !faded;
+    bool hidden = faded ? tubeFade(Progress.x) <= 0.0 : tracked && (walked ? (Progress.x > TubeHead.x || Progress.y < TubeHead.z) : Progress.y < TubeHead.x);
+    if (hidden) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
 
     vec3 pos = Position + ModelOffset;
-    vec3 lineCenter = isStart ? (pos + Normal * 0.5) : (pos - Normal * 0.5);
-    vec3 lineStart = lineCenter - lineDir * (segmentLength * 0.5);
-    vec3 lineEnd = lineCenter + lineDir * (segmentLength * 0.5);
+    vec3 lineStart = isStart ? pos : pos - Normal;
+    vec3 lineEnd = lineStart + Normal;
+    if (tracked) {
+        lineStart += Motion.xyz * TubeClock.z + Drift * TubeClock.w;
+        lineEnd += MotionEnd * TubeClock.z + DriftEnd * TubeClock.w;
+    }
+    vec3 axis = lineEnd - lineStart;
+    float segmentLength = max(length(axis), 1.0e-6);
+    vec3 lineDir = axis / segmentLength;
+    vec3 lineCenter = (lineStart + lineEnd) * 0.5;
     vec3 thisPoint = isStart ? lineStart : lineEnd;
 
     mat3 rotationInv = transpose(mat3(ModelViewMat));
@@ -59,6 +98,9 @@ void main() {
     float worldPixelSize = viewDepth * pixelScale;
 
     float width = LineWidth < 0.0 ? -LineWidth * 2.0 * viewDepth * tanHalfFov : LineWidth;
+    if (tracked && !walked) {
+        width *= mix(TubeFade.w, 1.0, firmness(isStart ? Progress.z : Progress.w));
+    }
     if (LineWidth > 0.0 && (Style.x > 0.0 || Style.y > 0.0)) {
         width = max(width, worldPixelSize * 2.5);
     }
@@ -79,4 +121,6 @@ void main() {
     v_Camera = cameraPos;
     v_Style = Style;
     v_PixelScale = pixelScale;
+    v_Progress = Progress;
+    v_Kind = kind;
 }

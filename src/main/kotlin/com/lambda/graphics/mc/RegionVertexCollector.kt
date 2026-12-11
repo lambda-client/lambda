@@ -32,7 +32,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.atomic.AtomicInteger
 
-class RegionVertexCollector {
+class RegionVertexCollector(private val tubes: Boolean = false) {
 	val faceVertices = ConcurrentLinkedDeque<FaceVertex>()
 	val edgeVertices = ConcurrentLinkedDeque<EdgeVertex>()
 	val styledEdgeVertices = ConcurrentLinkedDeque<StyledEdgeVertex>()
@@ -49,6 +49,7 @@ class RegionVertexCollector {
 
 	companion object {
 		private val nextCustomId = AtomicInteger(1_000_000)
+		private val STILL_TUBE = FloatArray(17)
 	}
 
 	data class FaceVertex(
@@ -96,6 +97,7 @@ class RegionVertexCollector {
 		val tx: Float,
 		val ty: Float,
 		val tz: Float,
+		val tube: FloatArray? = null,
 	)
 
 	data class WorldImageVertex(
@@ -226,6 +228,7 @@ class RegionVertexCollector {
 		tx: Float,
 		ty: Float,
 		tz: Float,
+		tube: FloatArray? = null,
 	) {
 		val edge = EdgeVertex(
 			x, y, z,
@@ -237,7 +240,7 @@ class RegionVertexCollector {
 			dashStyle?.offset ?: 0f,
 			if (dashStyle?.animated == true) dashStyle.animationSpeed else 0f
 		)
-		styledEdgeVertices.add(StyledEdgeVertex(edge, style.glow, style.pulsePeriod, time, pace, tx, ty, tz))
+		styledEdgeVertices.add(StyledEdgeVertex(edge, style.glow, style.pulsePeriod, time, pace, tx, ty, tz, tube))
 	}
 
 	fun addTextVertex(
@@ -344,8 +347,9 @@ class RegionVertexCollector {
 		styledEdgeVertices.clear()
 
 		var result: BuiltBatch? = null
-		BufferAllocator(vertices.size * 76).use { allocator ->
-			val builder = BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, LambdaVertexFormats.STYLED_LINE)
+		val format = if (tubes) LambdaVertexFormats.TUBE_LINE else LambdaVertexFormats.STYLED_LINE
+		BufferAllocator(vertices.size * format.vertexSize).use { allocator ->
+			val builder = BufferBuilder(allocator, VertexFormat.DrawMode.QUADS, format)
 			vertices.forEach { styled ->
 				val v = styled.edge
 				builder.vertex(v.x, v.y, v.z).color(v.r, v.g, v.b, v.a)
@@ -372,6 +376,7 @@ class RegionVertexCollector {
 						MemoryUtil.memPutFloat(p, styled.tx); MemoryUtil.memPutFloat(p + 4, styled.ty); MemoryUtil.memPutFloat(p + 8, styled.tz)
 					}
 				}
+				if (tubes) putTube(builder, styled.tube ?: STILL_TUBE)
 			}
 			builder.endNullable()?.let { built ->
 				val copy = MemoryUtil.memAlloc(built.buffer.remaining())
@@ -382,6 +387,22 @@ class RegionVertexCollector {
 			}
 		}
 		return result
+	}
+
+	private fun putTube(builder: BufferBuilder, tube: FloatArray) {
+		fun put(element: VertexFormatElement, from: Int, count: Int) {
+			val p = builder.beginElement(element)
+			if (p != -1L) for (i in 0 until count) MemoryUtil.memPutFloat(p + 4L * i, tube[from + i])
+		}
+		put(LambdaVertexFormats.TUBE_PROGRESS_ELEMENT, 0, 4)
+		val motion = builder.beginElement(LambdaVertexFormats.TUBE_MOTION_ELEMENT)
+		if (motion != -1L) {
+			for (i in 0 until 3) MemoryUtil.memPutFloat(motion + 4L * i, tube[5 + i])
+			MemoryUtil.memPutFloat(motion + 12, tube[4])
+		}
+		put(LambdaVertexFormats.TUBE_MOTION_END_ELEMENT, 8, 3)
+		put(LambdaVertexFormats.TUBE_DRIFT_ELEMENT, 11, 3)
+		put(LambdaVertexFormats.TUBE_DRIFT_END_ELEMENT, 14, 3)
 	}
 
 	private fun buildText(): BuiltBatch? {

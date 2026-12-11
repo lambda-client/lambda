@@ -67,8 +67,8 @@ annotation class RenderDsl
 
 @Suppress("unused")
 @RenderDsl
-class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false) {
-	val collector = RegionVertexCollector()
+class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false, tubes: Boolean = false) {
+	val collector = RegionVertexCollector(tubes)
 
 	var fontAtlas: SDFFontAtlas? = null
 		private set
@@ -203,6 +203,7 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		style: LineStyle? = null,
 		widthAt: ((index: Int) -> Float)? = null,
 		time: ((index: Int) -> Double)? = null,
+		track: TubeTrack? = null,
 	) {
 		if (points.size < 2) return
 		val joined = style != null
@@ -231,7 +232,7 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 			val pace = if (end > start) (length / (end - start)).toFloat() else 0f
 			line(
 				from.x, from.y, from.z, to.x, to.y, to.z, color(i), color(i + 1), widthAt?.invoke(i) ?: width, dash, style, start.toFloat(), pace,
-				joint(i, directions[i]), joint(i + 1, directions[i]), widthAt?.invoke(i + 1) ?: width,
+				joint(i, directions[i]), joint(i + 1, directions[i]), widthAt?.invoke(i + 1) ?: width, track?.segment(i, i + 1),
 			)
 			travelled += length
 		}
@@ -1232,6 +1233,7 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 		startTangent: Vec3d? = null,
 		endTangent: Vec3d? = null,
 		endWidth: Float = width,
+		tube: FloatArray? = null,
 	) {
 		val rx1 = (x1 - cameraPos.x).toFloat()
 		val ry1 = (y1 - cameraPos.y).toFloat()
@@ -1257,10 +1259,10 @@ class RenderBuilder(private val cameraPos: Vec3d, var depthTest: Boolean = false
 			collector.addEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, endWidth, dashStyle, activeOutlineId)
 			return
 		}
-		collector.addStyledEdgeVertex(rx1, ry1, rz1, color1, dx, dy, dz, width, dashStyle, style, time, pace, sx, sy, sz)
-		collector.addStyledEdgeVertex(rx1, ry1, rz1, color1, dx, dy, dz, width, dashStyle, style, time, pace, sx, sy, sz)
-		collector.addStyledEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, endWidth, dashStyle, style, time, pace, ex, ey, ez)
-		collector.addStyledEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, endWidth, dashStyle, style, time, pace, ex, ey, ez)
+		collector.addStyledEdgeVertex(rx1, ry1, rz1, color1, dx, dy, dz, width, dashStyle, style, time, pace, sx, sy, sz, tube)
+		collector.addStyledEdgeVertex(rx1, ry1, rz1, color1, dx, dy, dz, width, dashStyle, style, time, pace, sx, sy, sz, tube)
+		collector.addStyledEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, endWidth, dashStyle, style, time, pace, ex, ey, ez, tube)
+		collector.addStyledEdgeVertex(rx2, ry2, rz2, color2, dx, dy, dz, endWidth, dashStyle, style, time, pace, ex, ey, ez, tube)
 	}
 
 	@Suppress("SameParameterValue")

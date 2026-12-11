@@ -78,12 +78,13 @@ object LambdaRenderPipelines : Loadable {
 				.withFragmentShader(Identifier.of("lambda", "core/world_tubes"))
 				.withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER)
 				.withUniform("Projection", UniformType.UNIFORM_BUFFER)
+				.withUniform("TubeMotion", UniformType.UNIFORM_BUFFER)
 				.withBlend(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA)
 				.withDepthWrite(false)
 				.withDepthTestFunction(DepthTestFunction.LEQUAL_DEPTH_TEST)
 				.withCull(false)
 				.withVertexFormat(
-					LambdaVertexFormats.STYLED_LINE,
+					LambdaVertexFormats.TUBE_LINE,
 					VertexFormat.DrawMode.QUADS
 				)
 				.build()
