@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.lambda.gui.GuiConfig
 import com.lambda.gui.core.Observation
@@ -235,7 +236,11 @@ enum class GuiFont(
 }
 
 @Immutable
-private class Typography(font: GuiFont, scale: Float = 1f) {
+private class Typography(
+	font: GuiFont,
+	scale: Float = 1f,
+	private val spacing: Float = 0f
+) {
 	val title = compact(font, font.size * scale, font.titleWeight)
 	val body = compact(font, font.size * scale)
 	val label = compact(font, font.smallSize * scale)
@@ -249,6 +254,7 @@ private class Typography(font: GuiFont, scale: Float = 1f) {
 			fontFamily = font.family,
 			fontWeight = weight,
 			fontSize = size,
+			letterSpacing = spacing.em,
 			lineHeight = if (font == GuiFont.Minecraft) size else size * 1.25f,
 			lineHeightStyle = LineHeightStyle(
 				LineHeightStyle.Alignment.Center,
@@ -259,16 +265,17 @@ private class Typography(font: GuiFont, scale: Float = 1f) {
 
 @Composable
 private fun rememberTypography(font: GuiFont, fontSize: Float): Typography {
+	val spacing by observe { GuiConfig.letterSpacing }
 	val measurer = rememberTextMeasurer()
-	return remember(font, fontSize) {
-		if (font == GuiFont.Minecraft) return@remember Typography(font, fontSize)
+	return remember(font, fontSize, spacing) {
+		if (font == GuiFont.Minecraft) return@remember Typography(font, fontSize, spacing)
 		val line =
 			measurer.measure(
 				"Ag",
 				Typography(font).body,
 				density = Density(1f)
 			).size.height
-		Typography(font, (LINE_HEIGHT / line).coerceAtMost(1f) * fontSize)
+		Typography(font, (LINE_HEIGHT / line).coerceAtMost(1f) * fontSize, spacing)
 	}
 }
 

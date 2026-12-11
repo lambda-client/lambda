@@ -118,6 +118,7 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 	@Tab(STYLE_TAB) private val themeMode by enumSetting("Theme", ThemeMode.Dark, "Auto follows the theme of your operating system")
 	@Tab(STYLE_TAB) val font by enumSetting("Font", GuiFont.Minecraft, "The Minecraft font is sharpest where the interface is a whole number of times its natural size: at 1080p and 2160p with a scale of 1")
 	@Tab(STYLE_TAB) val fontSize by floatSetting("Font Size", 0.85f, 0.5f..1.2f, 0.05f, "Size of text, as a share of the size the font reads best at. Rows grow to fit larger text. The Minecraft font is only sharp at 1")
+	@Tab(STYLE_TAB) val letterSpacing by floatSetting("Letter Spacing", 0f, -0.1f..1f, 0.01f, "Space added between the letters of all text, in the interface and the HUD, as a part of the text size", "em")
 	@Tab(STYLE_TAB) val scale by floatSetting("Scale", 1f, 0.5f..1.5f, 0.05f, "Size of the interface. Dragged, it is applied when the button is let go. No larger than leaves room on the screen for every window and dialog").appliedOnRelease()
 
 	@Tab(STYLE_TAB) @Group(BACKDROP_GROUP) val dimBackground by boolSetting("Dim Background", true, "Darkens what is behind the click GUI while it is open, whatever NoRender says about GUI shadows")
