@@ -27,29 +27,44 @@ import net.minecraft.item.ItemStack
 import net.minecraft.registry.Registries
 
 @ConfigEntryDsl
-@JvmName("collectionSetting2")
-fun Config.itemCollectionSetting(
+@JvmName("itemSetSetting2")
+fun Config.itemSetSetting(
 	name: String,
-	defaultValue: Collection<Item>,
+	defaultValue: Set<Item>,
 	immutableCollection: Collection<Item> = Registries.ITEM.toList(),
 	description: String = "",
 	visibility: () -> Boolean = { true }
-) = setting(name) { layer -> ItemCollectionSetting(name, description, this, layer, visibility, immutableCollection, defaultValue.toMutableList()) }
+) = itemSetSetting(name, defaultValue, { immutableCollection }, description, visibility)
+
+@ConfigEntryDsl
+@JvmName("itemSetSetting7")
+fun Config.itemSetSetting(
+	name: String,
+	defaultValue: Set<Item>,
+	options: () -> Collection<Item>,
+	description: String = "",
+	visibility: () -> Boolean = { true }
+) = setting(name) { layer -> ItemCollectionSetting(name, description, this, layer, visibility, options, defaultValue.toMutableSet()) }
 
 class ItemCollectionSetting(
 	name: String,
 	description: String,
 	config: Config,
-	layer: SettingEntryLayer<CollectionSetting<Item>, MutableCollection<Item>>,
+	layer: SettingEntryLayer<CollectionSetting<Item, MutableSet<Item>>, MutableSet<Item>>,
 	visibility: () -> Boolean,
-	immutableCollection: Collection<Item>,
-	defaultValue: MutableCollection<Item>
-) : CollectionSetting<Item>(
-	name, description, config, layer, visibility,
+	options: () -> Collection<Item>,
+	defaultValue: MutableSet<Item>
+) : CollectionSetting<Item, MutableSet<Item>>(
+	name,
+	description,
+	config,
+	layer,
+	visibility,
 	defaultValue,
-	immutableCollection,
+	options,
 	typeFactory.constructCollectionType(Collection::class.java, Item::class.java),
 	serialize = true,
+	wrap = { items, missing -> SettingSet(items, missing) }
 ) {
 	override fun label(item: Item) = ItemSerializer.stringify(item)
 	override fun icon(item: Item) = ItemStack(item)

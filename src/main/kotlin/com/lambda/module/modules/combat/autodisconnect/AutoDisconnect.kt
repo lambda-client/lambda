@@ -20,7 +20,7 @@ package com.lambda.module.modules.combat.autodisconnect
 import com.lambda.Lambda
 import com.lambda.config.Group
 import com.lambda.config.Tab
-import com.lambda.config.settings.collections.collectionSetting
+import com.lambda.config.settings.collections.setSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.numeric.doubleSetting
 import com.lambda.config.settings.numeric.intSetting
@@ -180,7 +180,7 @@ object AutoDisconnect : Module(
     @Tab(TRIGGERS_TAB) @Group(ARMOR_GROUP) private val armorSmart by boolSetting("Smart Toggle", true, "Stop re-triggering on armor until durability climbs back above the minimum.") { armor }
 
     @Tab(TRIGGERS_TAB) private val entities by boolSetting("Entity", false, "Disconnect when an entity of a selected type is within range.")
-    @Tab(TRIGGERS_TAB) @Group(ENTITY_GROUP) private val selectedEntities by collectionSetting("Entities", setOf(Registries.ENTITY_TYPE.getId(EntityType.TNT_MINECART).path), Registries.ENTITY_TYPE.ids.map { it.path }.sorted(), "Select specific entities.") { entities }
+    @Tab(TRIGGERS_TAB) @Group(ENTITY_GROUP) private val selectedEntities by setSetting("Entities", setOf(Registries.ENTITY_TYPE.getId(EntityType.TNT_MINECART).path), Registries.ENTITY_TYPE.ids.map { it.path }.sorted(), "Select specific entities.") { entities }
     @Tab(TRIGGERS_TAB) @Group(ENTITY_GROUP) private val entityRange by doubleSetting("Entity Range", 10.0, 0.0..100.0, 1.0, "The range to check for entities.", unit = " blocks") { entities }
     @Tab(TRIGGERS_TAB) @Group(ENTITY_GROUP) private val entitiesSmart by boolSetting("Smart Toggle", true, "Stop re-triggering on entities until none of the selected types are within range.") { entities }
 

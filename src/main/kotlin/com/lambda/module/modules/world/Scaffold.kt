@@ -23,7 +23,7 @@ import com.lambda.config.editSetting
 import com.lambda.config.editTypedSettings
 import com.lambda.config.hide
 import com.lambda.config.hideAllExcept
-import com.lambda.config.settings.collections.blockCollectionSetting
+import com.lambda.config.settings.collections.blockSetSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.complex.Bind
 import com.lambda.config.settings.complex.bindSetting
@@ -72,7 +72,7 @@ object Scaffold : Module(
 	description = "Places blocks under the player",
 	tag = ModuleTag.WORLD,
 ) {
-	private val blacklistedBlocks by blockCollectionSetting("Blacklisted Blocks", mutableSetOf())
+	private val blacklistedBlocks by blockSetSetting("Blacklisted Blocks", mutableSetOf())
 	private val width by intSetting("Width", 1, 1..5, 1, "The width of the scaffold, centered on the player", unit = " blocks")
 	private val length by intSetting("Length", 1, 1..5, 1, "How many blocks the scaffold covers in the direction the player is looking, starting under the player", unit = " blocks")
 	private val movementLength by intSetting("Movement Length", 0, 0..5, 1, "How many blocks the scaffold covers ahead of the player in the direction of movement while moving", unit = " blocks")

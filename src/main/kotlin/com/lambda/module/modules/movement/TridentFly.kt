@@ -112,7 +112,7 @@ object TridentFly : Module(
 	init {
 		setDefaultAutomationConfig()
 			.withEdits {
-				hotbarConfig::tickStageMask.editSetting { defaultValue(TickEvent.ALL_STAGES.toMutableList()) }
+				hotbarConfig::tickStageMask.editSetting { defaultValue(TickEvent.ALL_STAGES.toMutableSet()) }
 				hotbarConfig::swapsPerTick.editSetting { defaultValue(10) }
 				hideAllExcept(::hotbarConfig)
 			}
@@ -187,13 +187,12 @@ object TridentFly : Module(
 		val slow = underCap(velo.horizontalLength())
 		val speed = velo.horizontalLength() + (if (keys && slow) strength else 0.0)
 		val steer = (Vec3d.fromPolar(0f, steerYaw) * speed).add(0.0, vyStar(y, goal, climb), 0.0)
-		val yaw = steerYaw
-		val level = pitchFor(velo, yaw, steer.y)
+		val level = pitchFor(velo, steerYaw, steer.y)
 
 		val seek =
 			if (!pushReady(50L)) null
 			else {
-				val coast = glide(velo, yaw, level)
+				val coast = glide(velo, steerYaw, level)
 				val coastYaw = glideYaw(coast, steer)
 				val waitCost =
 					cost(
@@ -206,20 +205,20 @@ object TridentFly : Module(
 						true
 					)
 
-				val up = pushPathClear(velo + pushVec(yaw, -15f, strength))
-				val dropped = glide(velo, yaw, 90f)
+				val up = pushPathClear(velo + pushVec(steerYaw, -15f, strength))
+				val dropped = glide(velo, steerYaw, 90f)
 				val best = bestPush(dropped, steer, strength, up)
 				if (best == null || best.cost >= waitCost) null
-				else if (planColumn(y + dropped.y) == null) bandSeekPitch(velo, y, yaw, steer.y)
+				else if (planColumn(y + dropped.y) == null) bandSeekPitch(velo, y, steerYaw, steer.y)
 				else {
 					plan =
 						Plan(
-							yaw,
+							steerYaw,
 							up,
 							if (climb == 0) Vec3d(steer.x, vyStar(y + dropped.y, goal, climb), steer.z)
 							else steer
 						)
-					return look(yaw, 90f, false)
+					return look(steerYaw, 90f, false)
 				}
 			}
 
@@ -230,8 +229,8 @@ object TridentFly : Module(
 				pushReady(100L) &&
 				slow
 		look(
-			yaw,
-			if (holding) pitchFor(velo, yaw, (goal - y + 0.0784) / 1.98)
+			steerYaw,
+			if (holding) pitchFor(velo, steerYaw, (goal - y + 0.0784) / 1.98)
 			else seek ?: level,
 			false
 		)

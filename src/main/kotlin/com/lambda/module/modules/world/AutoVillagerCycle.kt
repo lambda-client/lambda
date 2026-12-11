@@ -20,7 +20,7 @@ package com.lambda.module.modules.world
 import com.lambda.config.Group
 import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.hideAllExcept
-import com.lambda.config.settings.collections.collectionSetting
+import com.lambda.config.settings.collections.setSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.complex.Bind
 import com.lambda.config.settings.complex.bindSetting
@@ -90,7 +90,7 @@ object AutoVillagerCycle : Module(
 		}
 
 	private const val ENCHANTMENTS_GROUP = "Enchantments"
-	@Group(ENCHANTMENTS_GROUP) private val desiredEnchantments by collectionSetting("Desired Enchantments", emptySet(), allEnchantments)
+	@Group(ENCHANTMENTS_GROUP) private val desiredEnchantments by setSetting("Desired Enchantments", emptySet(), allEnchantments)
 	@Group(ENCHANTMENTS_GROUP) private val minLevel by intSetting("Min Level", 1, 1..5, 1, "Minimum enchantment level to look for")
 
 	private var cycleState = CycleState.Idle

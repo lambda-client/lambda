@@ -64,13 +64,14 @@ import com.lambda.gui.theme.Look
 import com.lambda.gui.theme.Type
 import net.minecraft.item.ItemStack
 import net.minecraft.registry.Registries
+import tools.jackson.databind.JsonNode
 
 private val ICON_SIZE = 8.dp
 private const val WARM_UP_ENTRIES = 64
 
 @Composable
-internal fun <R : Any> CollectionButton(setting: CollectionSetting<R>) {
-	val count by observe { setting.value.size }
+internal fun <R : Any> CollectionButton(setting: CollectionSetting<R, *>) {
+	val count by observe { setting.value.size + setting.missing.size }
 	var editing by remember { mutableStateOf(false) }
 
 	Labeled(setting.name) {
@@ -84,23 +85,24 @@ internal fun <R : Any> CollectionButton(setting: CollectionSetting<R>) {
 
 @Composable
 private fun <R : Any> CollectionWindow(
-	setting: CollectionSetting<R>,
+	setting: CollectionSetting<R, *>,
 	onDismiss: () -> Unit
 ) {
-	val selected by observe { setting.value.toSet() }
-	val entries =
-		remember(setting.immutableCollection) {
-			setting.immutableCollection.map {
-				Entry(it, setting.label(it), setting.icon(it))
-			}
-		}
+	val selected by observe { setting.value.toList() }
+	val missing by observe { setting.missing.toList() }
+	val options = remember(setting) { setting.options().map { Entry(it, setting.label(it), setting.icon(it)) } }
 	var query by remember { mutableStateOf("") }
-	val matching =
-		remember(entries, query) {
-			entries.filter { it.label.contains(query.trim(), ignoreCase = true) }
+	val available =
+		remember(options, selected, query) {
+			val taken = selected.toSet()
+			options.filter { it.item !in taken && it.label.matches(query) }
 		}
-	val (chosen, available) =
-		remember(matching, selected) { matching.partition { it.item in selected } }
+	val chosen =
+		remember(selected, missing, query) {
+			val kept = selected.map { Entry({ setting.deselect(it) }, setting.label(it), setting.icon(it)) }
+			val gone = missing.map { Entry({ setting.forget(it) }, "${it.takeIf(JsonNode::isString)?.stringValue() ?: it} (missing)", null) }
+			(kept + gone).filter { it.label.matches(query) }
+		}
 
 	Dialog(onDismiss) {
 		Column(Modifier.width(360.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -127,9 +129,7 @@ private fun <R : Any> CollectionWindow(
 				Pane("Available (${available.size})", available, Modifier.weight(1f)) {
 					setting.select(it)
 				}
-				Pane("Selected (${chosen.size})", chosen, Modifier.weight(1f)) {
-					setting.deselect(it)
-				}
+				Pane("Selected (${chosen.size})", chosen, Modifier.weight(1f)) { it() }
 			}
 		}
 	}
@@ -199,6 +199,8 @@ internal fun PickerWarmUp() {
 }
 
 private class Entry<R>(val item: R, val label: String, val icon: ItemStack?)
+
+private fun String.matches(query: String) = contains(query.trim(), ignoreCase = true)
 
 @Composable
 private fun <R> Pane(

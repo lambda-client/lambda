@@ -19,52 +19,53 @@
 
 package com.lambda.config.serializers
 
+import com.lambda.Lambda.LOG
 import com.lambda.config.FallbackDeserializer
 import com.lambda.config.FallbackSerializer
 import com.lambda.config.settings.collections.CollectionSetting
+import com.lambda.config.settings.collections.missing
 import tools.jackson.core.JsonGenerator
 import tools.jackson.core.JsonParser
 import tools.jackson.databind.DeserializationContext
+import tools.jackson.databind.JsonNode
 import tools.jackson.databind.SerializationContext
 
-object CollectionSettingFallbackSerializer : FallbackSerializer<CollectionSetting<*>>(CollectionSetting::class.java) {
-	override fun serialize(setting: CollectionSetting<*>, gen: JsonGenerator, ctxt: SerializationContext) {
-		if (setting.serialize) mapper.writeValue(gen, setting.originalCore.value)
-		else {
-			gen.writeStartArray()
-			setting.originalCore.value.forEach { element ->
-				gen.writeString(element.toString())
-			}
-			gen.writeEndArray()
+object CollectionSettingFallbackSerializer : FallbackSerializer<CollectionSetting<*, *>>(CollectionSetting::class.java) {
+	override fun serialize(setting: CollectionSetting<*, *>, gen: JsonGenerator, ctxt: SerializationContext) = write(setting, gen)
+
+	private fun <R : Any> write(setting: CollectionSetting<R, *>, gen: JsonGenerator) {
+		gen.writeStartArray()
+		setting.originalCore.value.forEach { element ->
+			if (setting.serialize) gen.writePOJO(element)
+			else gen.writeString(setting.key(element))
 		}
+		setting.originalCore.value.missing.forEach { gen.writeTree(it) }
+		gen.writeEndArray()
 	}
 }
 
-object CollectionSettingFallbackDeserializer : FallbackDeserializer<CollectionSetting<*>>(CollectionSetting::class.java) {
-	override fun deserialize(p: JsonParser, ctxt: DeserializationContext): CollectionSetting<*> {
+object CollectionSettingFallbackDeserializer : FallbackDeserializer<CollectionSetting<*, *>>(CollectionSetting::class.java) {
+	override fun deserialize(p: JsonParser, ctxt: DeserializationContext): CollectionSetting<*, *> {
 		throw initFromJsonException("CollectionSetting")
 	}
 
-	override fun deserialize(p: JsonParser, ctxt: DeserializationContext, settingCore: CollectionSetting<*>): CollectionSetting<*> =
-		settingCore.apply {
-			val newValue = mutableListOf<Any>()
+	override fun deserialize(p: JsonParser, ctxt: DeserializationContext, settingCore: CollectionSetting<*, *>): CollectionSetting<*, *> =
+		settingCore.apply { read(this, mapper.readTree(p)) }
 
-			if (serialize) {
-				val tree = mapper.readTree(p)
-				val deserialized = mapper.treeToValue<Collection<Any>>(tree, type)
-				newValue.addAll(deserialized)
-			} else {
-				val node = mapper.readTree(p)
-				if (!node.isArray) throw IllegalStateException("CollectionSetting's serialized value is not an array.")
-				node.forEach { element ->
-					if (!element.isString) throw IllegalStateException("CollectionSetting's serialized array contains a non-string value. A CollectionSetting's JSON array must only contain strings if CollectionSetting.serialize is false.")
-					val str = element.stringValue()
-					val matched = immutableCollection.find { it.toString() == str }
-					if (matched != null) newValue.add(matched)
-				}
-			}
-
-			@Suppress("unchecked_cast")
-			(this as CollectionSetting<Any>).originalCore.value = newValue
+	private fun <R : Any> read(setting: CollectionSetting<R, *>, node: JsonNode) {
+		if (!node.isArray) throw IllegalStateException("CollectionSetting's serialized value is not an array.")
+		val keyed by lazy { buildMap { setting.options().forEach { putIfAbsent(setting.key(it), it) } } }
+		val loaded = mutableListOf<R>()
+		val missing = mutableListOf<JsonNode>()
+		node.forEach { element ->
+			val item =
+				if (setting.serialize) runCatching { mapper.treeToValue<R>(element, setting.type.contentType) }
+					.onFailure { LOG.debug("Kept $element in ${setting.name} as it could not be loaded: ${it.message}") }
+					.getOrNull()
+				else keyed[element.takeIf { it.isString }?.stringValue()]
+			if (item != null) loaded.add(item)
+			else missing.add(element)
 		}
+		setting.load(loaded, missing)
+	}
 }

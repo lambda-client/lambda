@@ -18,7 +18,7 @@
 package com.lambda.module.modules.network
 
 import com.lambda.config.entries.onValueChange
-import com.lambda.config.settings.collections.collectionSetting
+import com.lambda.config.settings.collections.setSetting
 import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.settings.numeric.longSetting
 import com.lambda.event.events.PacketEvent
@@ -64,7 +64,7 @@ object PacketLimiter : Module(
 	inline fun <reified T> nameOf(): String = T::class.className
 
 	// ToDo: Find a way to have a list of serverbound packets
-	private val ignorePackets by collectionSetting("Ignore Packets", defaultIgnorePackets, description = "Packets to ignore when limiting")
+	private val ignorePackets by setSetting("Ignore Packets", defaultIgnorePackets, description = "Packets to ignore when limiting")
 
 	init {
 		onEnable {

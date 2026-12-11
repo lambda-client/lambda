@@ -34,9 +34,9 @@ import com.lambda.config.automation.AutomationConfig
 import com.lambda.config.blocks.RotationSettings
 import com.lambda.config.categories.LambdaCategory
 import com.lambda.config.entries.onValueChange
-import com.lambda.config.settings.collections.blockCollectionSetting
-import com.lambda.config.settings.collections.collectionSetting
-import com.lambda.config.settings.collections.itemCollectionSetting
+import com.lambda.config.settings.collections.blockSetSetting
+import com.lambda.config.settings.collections.itemSetSetting
+import com.lambda.config.settings.collections.listSetting
 import com.lambda.config.settings.collections.mapSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
@@ -292,7 +292,7 @@ object BaritoneHandler : Config(
         @Tab(BEHAVIOR_TAB) @Group(MOVEMENT_GROUP) val allowOvershootDiagonalDescend by c.boolSetting("Allow Overshoot Diagonal Descend", bSettings.allowOvershootDiagonalDescend.value).onValueChange { _, it -> bSettings.allowOvershootDiagonalDescend.value = it }
         @Tab(BEHAVIOR_TAB) @Group(MOVEMENT_GROUP) val sprintInWater by c.boolSetting("Sprint In Water", bSettings.sprintInWater.value).onValueChange { _, it -> bSettings.sprintInWater.value = it }
         @Tab(BEHAVIOR_TAB) @Group(INTERACTION_GROUP) val allowBreak by c.boolSetting("Allow Break", bSettings.allowBreak.value).onValueChange { _, it -> bSettings.allowBreak.value = it }
-        @Tab(BEHAVIOR_TAB) @Group(INTERACTION_GROUP) val allowBreakAnyway by c.blockCollectionSetting("Allow Break Anyway", bSettings.allowBreakAnyway.value).onValueChange { _, it -> bSettings.allowBreakAnyway.value = it.toList() }
+        @Tab(BEHAVIOR_TAB) @Group(INTERACTION_GROUP) val allowBreakAnyway by c.blockSetSetting("Allow Break Anyway", bSettings.allowBreakAnyway.value.toSet()).onValueChange { _, it -> bSettings.allowBreakAnyway.value = it.toList() }
         @Tab(BEHAVIOR_TAB) @Group(INTERACTION_GROUP) val allowSprint by c.boolSetting("Allow Sprint", bSettings.allowSprint.value).onValueChange { _, it -> bSettings.allowSprint.value = it }
         @Tab(BEHAVIOR_TAB) @Group(INTERACTION_GROUP) val allowPlace by c.boolSetting("Allow Place", bSettings.allowPlace.value).onValueChange { _, it -> bSettings.allowPlace.value = it }
         @Tab(BEHAVIOR_TAB) @Group(INTERACTION_GROUP) val allowPlaceInFluidsSource by c.boolSetting("Allow Place In Fluids Source", bSettings.allowPlaceInFluidsSource.value).onValueChange { _, it -> bSettings.allowPlaceInFluidsSource.value = it }
@@ -377,18 +377,18 @@ object BaritoneHandler : Config(
         @Tab(BUILDING_TAB) @Group(SCHEMATIC_GROUP) val buildSchematicMirror: BlockMirror by c.enumSetting("Build Schematic Mirror", bSettings.buildSchematicMirror.value).onValueChange { _, it -> bSettings.buildSchematicMirror.value = it }
         @Tab(BUILDING_TAB) @Group(SCHEMATIC_GROUP) val schematicFallbackExtension by c.stringSetting("Schematic Fallback Extension", bSettings.schematicFallbackExtension.value).onValueChange { _, it -> bSettings.schematicFallbackExtension.value = it }
         @Tab(BUILDING_TAB) @Group(SCHEMATIC_GROUP) val builderTickScanRadius by c.intSetting("Builder Tick Scan Radius", bSettings.builderTickScanRadius.value, 0..64).onValueChange { _, it -> bSettings.builderTickScanRadius.value = it }
-        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val acceptableThrowawayItems by c.itemCollectionSetting("Acceptable Throwaway Items", bSettings.acceptableThrowawayItems.value).onValueChange { _, it -> bSettings.acceptableThrowawayItems.value = it.toList() }
-        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val blocksToAvoid by c.blockCollectionSetting("Blocks To Avoid", bSettings.blocksToAvoid.value).onValueChange { _, it -> bSettings.blocksToAvoid.value = it.toList() }
-        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val blocksToDisallowBreaking by c.blockCollectionSetting("Blocks To Disallow Breaking", bSettings.blocksToDisallowBreaking.value).onValueChange { _, it -> bSettings.blocksToDisallowBreaking.value = it.toList() }
-        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val blocksToAvoidBreaking by c.blockCollectionSetting("Blocks To Avoid Breaking", bSettings.blocksToAvoidBreaking.value).onValueChange { _, it -> bSettings.blocksToAvoidBreaking.value = it.toList() }
-        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val buildIgnoreBlocks by c.blockCollectionSetting("Build Ignore Blocks", bSettings.buildIgnoreBlocks.value).onValueChange { _, it -> bSettings.buildIgnoreBlocks.value = it.toList() }
-        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val buildSkipBlocks by c.blockCollectionSetting("Build Skip Blocks", bSettings.buildSkipBlocks.value).onValueChange { _, it -> bSettings.buildSkipBlocks.value = it.toList() }
+        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val acceptableThrowawayItems by c.itemSetSetting("Acceptable Throwaway Items", bSettings.acceptableThrowawayItems.value.toSet()).onValueChange { _, it -> bSettings.acceptableThrowawayItems.value = it.toList() }
+        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val blocksToAvoid by c.blockSetSetting("Blocks To Avoid", bSettings.blocksToAvoid.value.toSet()).onValueChange { _, it -> bSettings.blocksToAvoid.value = it.toList() }
+        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val blocksToDisallowBreaking by c.blockSetSetting("Blocks To Disallow Breaking", bSettings.blocksToDisallowBreaking.value.toSet()).onValueChange { _, it -> bSettings.blocksToDisallowBreaking.value = it.toList() }
+        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val blocksToAvoidBreaking by c.blockSetSetting("Blocks To Avoid Breaking", bSettings.blocksToAvoidBreaking.value.toSet()).onValueChange { _, it -> bSettings.blocksToAvoidBreaking.value = it.toList() }
+        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val buildIgnoreBlocks by c.blockSetSetting("Build Ignore Blocks", bSettings.buildIgnoreBlocks.value.toSet()).onValueChange { _, it -> bSettings.buildIgnoreBlocks.value = it.toList() }
+        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val buildSkipBlocks by c.blockSetSetting("Build Skip Blocks", bSettings.buildSkipBlocks.value.toSet()).onValueChange { _, it -> bSettings.buildSkipBlocks.value = it.toList() }
         @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val buildValidSubstitutes by c.mapSetting("Build Valid Substitutes", bSettings.buildValidSubstitutes.value).onValueChange { _, it -> bSettings.buildValidSubstitutes.value = it.mapValues { (_, v) -> v.toList() } }
         @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val buildSubstitutes by c.mapSetting("Build Substitutes", bSettings.buildSubstitutes.value).onValueChange { _, it -> bSettings.buildSubstitutes.value = it.mapValues { (_, v) -> v.toList() } }
-        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val okIfAir by c.blockCollectionSetting("Ok If Air", bSettings.okIfAir.value).onValueChange { _, it -> bSettings.okIfAir.value = it.toList() }
+        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val okIfAir by c.blockSetSetting("Ok If Air", bSettings.okIfAir.value.toSet()).onValueChange { _, it -> bSettings.okIfAir.value = it.toList() }
         @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val buildIgnoreExisting by c.boolSetting("Build Ignore Existing", bSettings.buildIgnoreExisting.value).onValueChange { _, it -> bSettings.buildIgnoreExisting.value = it }
         @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val buildIgnoreDirection by c.boolSetting("Build Ignore Direction", bSettings.buildIgnoreDirection.value).onValueChange { _, it -> bSettings.buildIgnoreDirection.value = it }
-        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val buildIgnoreProperties by c.collectionSetting("Build Ignore Properties", bSettings.buildIgnoreProperties.value).onValueChange { _, it -> bSettings.buildIgnoreProperties.value = it.toList() }
+        @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val buildIgnoreProperties by c.listSetting("Build Ignore Properties", bSettings.buildIgnoreProperties.value).onValueChange { _, it -> bSettings.buildIgnoreProperties.value = it.toList() }
         @Tab(BUILDING_TAB) @Group(BLOCK_RULES_GROUP) val avoidUpdatingFallingBlocks by c.boolSetting("Avoid Updating Falling Blocks", bSettings.avoidUpdatingFallingBlocks.value).onValueChange { _, it -> bSettings.avoidUpdatingFallingBlocks.value = it }
         @Tab(RENDERING_TAB) @Group(RENDERING_GROUP) val renderPath by c.boolSetting("Render Path", bSettings.renderPath.value).onValueChange { _, it -> bSettings.renderPath.value = it }
         @Tab(RENDERING_TAB) @Group(RENDERING_GROUP) val renderPathAsLine by c.boolSetting("Render Path As Line", bSettings.renderPathAsLine.value).onValueChange { _, it -> bSettings.renderPathAsLine.value = it }

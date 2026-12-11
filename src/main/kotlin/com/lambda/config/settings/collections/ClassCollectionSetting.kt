@@ -21,29 +21,33 @@ import com.lambda.Lambda.typeFactory
 import com.lambda.config.Config
 import com.lambda.config.entries.SettingEntryLayer
 import com.lambda.util.ReflectionUtils.className
+import tools.jackson.databind.JsonNode
 
 /**
  * @see [CollectionSetting]
  * @see [com.lambda.config.Config]
  */
-class ClassCollectionSetting<T : Any>(
+class ClassCollectionSetting<T : Any, C : MutableCollection<T>>(
 	name: String,
 	description: String,
 	config: Config,
-	layer: SettingEntryLayer<CollectionSetting<T>, MutableCollection<T>>,
+	layer: SettingEntryLayer<CollectionSetting<T, C>, C>,
 	visibility: () -> Boolean,
-	immutableCollection: Collection<T>,
-	defaultValue: MutableCollection<T>
-) : CollectionSetting<T>(
+	options: () -> Collection<T>,
+	defaultValue: C,
+	wrap: (Collection<T>, List<JsonNode>) -> SettingCollection<C>
+) : CollectionSetting<T, C>(
 	name,
 	description,
 	config,
 	layer,
 	visibility,
 	defaultValue,
-	immutableCollection,
+	options,
 	typeFactory.constructCollectionType(Collection::class.java, Any::class.java),
 	serialize = false,
+	wrap
 ) {
 	override fun label(item: T) = item.className
+	override fun key(item: T) = item.className
 }

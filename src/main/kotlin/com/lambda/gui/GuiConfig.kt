@@ -30,7 +30,7 @@ import com.lambda.config.entries.onHold
 import com.lambda.config.entries.onValueChange
 import com.lambda.config.entries.onValueChangeUnsafe
 import com.lambda.config.settings.appliedOnRelease
-import com.lambda.config.settings.collections.collectionSetting
+import com.lambda.config.settings.collections.setSetting
 import com.lambda.config.settings.comparable.EnumSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
@@ -153,9 +153,9 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val animations by boolSetting("Animations", true, "Unfolds, slides and fades the interface. Off, everything but scrolling is where it is going at once")
 	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val animationSpeed by floatSetting("Animation Speed", 1f, 0.25f..4f, 0.25f, "How fast the interface animates, as a multiple of what it is made with") { animations }
 	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val openAnimation by boolSetting("Open Animation", true, "Animates the click GUI in when it opens") { animations }
-	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val openStyle by collectionSetting("Open Style", setOf(GuiTransition.Unfold), GuiTransition.entries.toSet(), "What the click GUI does as it comes in, any of them together: its windows unfold out of their headers, and all of it fades, slides down or zooms in") { animations && openAnimation }
+	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val openStyle by setSetting("Open Style", setOf(GuiTransition.Unfold), GuiTransition.entries.toSet(), "What the click GUI does as it comes in, any of them together: its windows unfold out of their headers, and all of it fades, slides down or zooms in") { animations && openAnimation }
 	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val closeAnimation by boolSetting("Close Animation", true, "Animates the click GUI out when it closes. The game has the mouse and keyboard back at once: the animation only plays over it") { animations }
-	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val closeStyle by collectionSetting("Close Style", setOf(GuiTransition.Unfold, GuiTransition.Fade), GuiTransition.entries.toSet(), "What the click GUI does as it goes out, any of them together: its windows fold into their headers, and all of it fades, slides up or zooms out") { animations && closeAnimation }
+	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val closeStyle by setSetting("Close Style", setOf(GuiTransition.Unfold, GuiTransition.Fade), GuiTransition.entries.toSet(), "What the click GUI does as it goes out, any of them together: its windows fold into their headers, and all of it fades, slides up or zooms out") { animations && closeAnimation }
 	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val interruptedAnimation by enumSetting("Interrupted Animation", GuiInterrupt.Reverse, "What happens when the click GUI is opened or closed again before its animation is done: it turns around from where it is, or skips to the end and plays the other one in full") { animations && (openAnimation || closeAnimation) }
 	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val windowAnimations by boolSetting("Window Animations", true, "Category windows unfold out of their headers") { animations }
 	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val panelAnimations by boolSetting("Panel Animations", true, "Settings panels, menus, dropdowns and search results unfold out of what opened them") { animations }

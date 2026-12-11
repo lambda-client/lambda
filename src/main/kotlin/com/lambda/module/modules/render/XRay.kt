@@ -19,8 +19,8 @@ package com.lambda.module.modules.render
 
 import com.lambda.Lambda.mc
 import com.lambda.config.entries.onValueChange
-import com.lambda.config.settings.collections.blockCollectionSetting
-import com.lambda.config.settings.collections.fluidCollectionSetting
+import com.lambda.config.settings.collections.blockSetSetting
+import com.lambda.config.settings.collections.fluidSetSetting
 import com.lambda.config.settings.collections.onDeselect
 import com.lambda.config.settings.collections.onSelect
 import com.lambda.config.settings.numeric.intSetting
@@ -50,13 +50,13 @@ object XRay : Module(
 		Blocks.ANCIENT_DEBRIS
 	)
 
-	val fluids = BlockUtils.FLUIDS - Fluids.EMPTY
+	val fluids = (BlockUtils.FLUIDS - Fluids.EMPTY).toSet()
 
 	@JvmStatic val opacity by intSetting("Opacity", 40, 1..100, 1, "Opacity of the non x-rayed blocks, (automatically overridden as 0 when running Sodium)").onValueChange(::reload)
-	@JvmStatic val blockSelection by blockCollectionSetting("Block Selection", defaultBlocks, Registries.BLOCK - setOf(Blocks.WATER, Blocks.LAVA), description = "Block selection that will be shown (whitelist) or hidden (blacklist)")
+	@JvmStatic val blockSelection by blockSetSetting("Block Selection", defaultBlocks, Registries.BLOCK - setOf(Blocks.WATER, Blocks.LAVA), description = "Block selection that will be shown (whitelist) or hidden (blacklist)")
 		.onSelect { _ -> reload(null, null, null) }
 		.onDeselect { _ -> reload(null, null, null) }
-	@JvmStatic val fluidSelection by fluidCollectionSetting("Fluid Selection", fluids, fluids, description = "Fluids that will be shown when x-raying")
+	@JvmStatic val fluidSelection by fluidSetSetting("Fluid Selection", fluids, fluids, description = "Fluids that will be shown when x-raying")
 		.onSelect { _ -> reload(null, null, null) }
 		.onDeselect { _ -> reload(null, null, null) }
 

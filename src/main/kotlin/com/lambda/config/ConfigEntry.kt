@@ -22,7 +22,7 @@ import kotlin.reflect.KProperty
 interface ConfigEntry<T> {
 	val name: String
 	val originalCore: EntryCore<T>
-	var core: EntryCore<T>
+	val core: EntryCore<T>
 	val layer: EntryLayer.Single<*>
 	val config: Config
 

@@ -26,33 +26,44 @@ import net.minecraft.fluid.Fluid
 import net.minecraft.registry.Registries
 
 @ConfigEntryDsl
-@JvmName("collectionSetting3")
-fun Config.fluidCollectionSetting(
+@JvmName("fluidSetSetting3")
+fun Config.fluidSetSetting(
 	name: String,
-	defaultValue: Collection<Fluid>,
+	defaultValue: Set<Fluid>,
 	immutableCollection: Collection<Fluid> = Registries.FLUID.toList(),
 	description: String = "",
 	visibility: () -> Boolean = { true }
-) = setting(name) { layer -> FluidCollectionSetting(name, description, this, layer, visibility, immutableCollection, defaultValue.toMutableList()) }
+) = fluidSetSetting(name, defaultValue, { immutableCollection }, description, visibility)
+
+@ConfigEntryDsl
+@JvmName("fluidSetSetting8")
+fun Config.fluidSetSetting(
+	name: String,
+	defaultValue: Set<Fluid>,
+	options: () -> Collection<Fluid>,
+	description: String = "",
+	visibility: () -> Boolean = { true }
+) = setting(name) { layer -> FluidCollectionSetting(name, description, this, layer, visibility, options, defaultValue.toMutableSet()) }
 
 class FluidCollectionSetting(
 	name: String,
 	description: String,
 	config: Config,
-	layer: SettingEntryLayer<CollectionSetting<Fluid>, MutableCollection<Fluid>>,
+	layer: SettingEntryLayer<CollectionSetting<Fluid, MutableSet<Fluid>>, MutableSet<Fluid>>,
 	visibility: () -> Boolean,
-	immutableCollection: Collection<Fluid>,
-	defaultValue: MutableCollection<Fluid>,
-) : CollectionSetting<Fluid>(
+	options: () -> Collection<Fluid>,
+	defaultValue: MutableSet<Fluid>
+) : CollectionSetting<Fluid, MutableSet<Fluid>>(
 	name,
 	description,
 	config,
 	layer,
 	visibility,
 	defaultValue,
-	immutableCollection,
+	options,
 	typeFactory.constructCollectionType(MutableCollection::class.java, Fluid::class.java),
 	serialize = true,
+	wrap = { items, missing -> SettingSet(items, missing) }
 ) {
 	override fun label(item: Fluid) = FluidSerializer.stringify(item)
 }

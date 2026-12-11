@@ -21,7 +21,7 @@ import com.lambda.config.Tab
 import com.lambda.config.blocks.EntitySelectionSettings
 import com.lambda.config.editTypedSettings
 import com.lambda.config.hide
-import com.lambda.config.settings.collections.collectionSetting
+import com.lambda.config.settings.collections.setSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.numeric.doubleSetting
 import com.lambda.config.withEdits
@@ -92,7 +92,7 @@ object NoRender : Module(
 //    @JvmStatic val noBlockBreakingOverlay by setting("No Block Breaking Overlay", false).group(Group.World)
 	@Tab(WORLD_TAB) @JvmStatic val noBeaconBeams by boolSetting("No Beacon Beams", false)
 	@Tab(WORLD_TAB) @JvmStatic val noSpawnerMob by boolSetting("No Spawner Mob", false)
-	@Tab(WORLD_TAB) private val particles by collectionSetting("Particles", emptySet(), particleMap.values.toSet(), "Particles to omit from rendering")
+	@Tab(WORLD_TAB) private val particles by setSetting("Particles", emptySet(), particleMap.values.toSet(), "Particles to omit from rendering")
 
 	private fun createParticleNameMap() =
 		scanResult

@@ -20,7 +20,7 @@ package com.lambda.config.blocks
 import com.lambda.Lambda.mc
 import com.lambda.config.Config
 import com.lambda.config.ConfigBlock
-import com.lambda.config.settings.collections.collectionSetting
+import com.lambda.config.settings.collections.setSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.interaction.handler.handlers.AngerHandler
 import com.lambda.util.EntityUtils.blockEntityMap
@@ -39,24 +39,24 @@ import net.minecraft.entity.SpawnGroup
 class EntitySelectionSettings(override val c: Config) : ConfigBlock, EntitySelectionConfig {
 	override val self by c.boolSetting("Self", false, "Render own player in third person")
 	override val enablePlayerEntities by c.boolSetting("Enable Player Entities", true)
-	override val playerEntities by c.collectionSetting("Player Entities", playerEntityMap.values.toSet(), playerEntityMap.values.toSet(), "Player entities to omit from rendering") { enablePlayerEntities }
+	override val playerEntities by c.setSetting("Player Entities", playerEntityMap.values.toSet(), playerEntityMap.values.toSet(), "Player entities to omit from rendering") { enablePlayerEntities }
 	override val enableMobEntities by c.boolSetting("Enable Mob Entities", true)
-	override val mobEntities by c.collectionSetting("Mob Entities", mobEntityMap.values.toSet(), mobEntityMap.values.toSet(), "Mob entities to omit from rendering") { enableMobEntities }
+	override val mobEntities by c.setSetting("Mob Entities", mobEntityMap.values.toSet(), mobEntityMap.values.toSet(), "Mob entities to omit from rendering") { enableMobEntities }
 	override val enablePassiveEntities by c.boolSetting("Enable Passive Entities", false)
-	override val passiveEntities by c.collectionSetting("Passive Entities", emptySet(), passiveEntityMap.values.toSet(), "Passive entities to omit from rendering") { enablePassiveEntities }
+	override val passiveEntities by c.setSetting("Passive Entities", emptySet(), passiveEntityMap.values.toSet(), "Passive entities to omit from rendering") { enablePassiveEntities }
 	override val onlyAngryNeutrals by c.boolSetting("Only Angry Neutrals", false, "Only select neutral mobs like endermen, zombified piglins and iron golems once they are after you")
 	override val enableVehicleEntities by c.boolSetting("Enable Vehicle Entities", false)
-	override val vehicleEntities by c.collectionSetting("Vehicle Entities", emptySet(), vehicleEntityMap.values.toSet(), "Vehicle entities to omit from rendering") { enableVehicleEntities }
+	override val vehicleEntities by c.setSetting("Vehicle Entities", emptySet(), vehicleEntityMap.values.toSet(), "Vehicle entities to omit from rendering") { enableVehicleEntities }
 	override val enableProjectileEntities by c.boolSetting("Enable Projectile Entities", false)
-	override val projectileEntities by c.collectionSetting("Projectile Entities", emptySet(), projectileEntityMap.values.toSet(), "Projectile entities to omit from rendering") { enableProjectileEntities }
+	override val projectileEntities by c.setSetting("Projectile Entities", emptySet(), projectileEntityMap.values.toSet(), "Projectile entities to omit from rendering") { enableProjectileEntities }
 	override val enableBossEntities by c.boolSetting("Enable Boss Entities", true)
-	override val bossEntities by c.collectionSetting("Boss Entities", bossEntityMap.values.toSet(), bossEntityMap.values.toSet(), "Boss entities to omit from rendering") { enableBossEntities }
+	override val bossEntities by c.setSetting("Boss Entities", bossEntityMap.values.toSet(), bossEntityMap.values.toSet(), "Boss entities to omit from rendering") { enableBossEntities }
 	override val enableDecorationEntities by c.boolSetting("Enable Decoration Entities", false)
-	override val decorationEntities by c.collectionSetting("Decoration Entities", emptySet(), decorationEntityMap.values.toSet(), "Decoration entities to omit from rendering") { enableDecorationEntities }
+	override val decorationEntities by c.setSetting("Decoration Entities", emptySet(), decorationEntityMap.values.toSet(), "Decoration entities to omit from rendering") { enableDecorationEntities }
 	override val enableBlockEntities by c.boolSetting("Enable Block Entities", false)
-	override val blockEntities by c.collectionSetting("Block Entities", emptySet(), blockEntityMap.values.toSet(), "Block entities to omit from rendering") { enableBlockEntities }
+	override val blockEntities by c.setSetting("Block Entities", emptySet(), blockEntityMap.values.toSet(), "Block entities to omit from rendering") { enableBlockEntities }
 	override val enableMiscEntities by c.boolSetting("Enable Misc Entities", false)
-	override val miscEntities by c.collectionSetting("Misc Entities", emptySet(), miscEntityMap.values.toSet(), "Miscellaneous entities to omit from rendering") { enableMiscEntities }
+	override val miscEntities by c.setSetting("Misc Entities", emptySet(), miscEntityMap.values.toSet(), "Miscellaneous entities to omit from rendering") { enableMiscEntities }
 
 	fun isSelected(entity: Entity): Boolean {
 		val name = entity::class.simpleName

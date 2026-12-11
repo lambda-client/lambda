@@ -30,8 +30,8 @@ import com.lambda.config.blocks.BreakConfig.WhitelistMode
 import com.lambda.config.blocks.BuildConfig.SwingType
 import com.lambda.config.entries.onValueChangeUnsafe
 import com.lambda.config.hide
-import com.lambda.config.settings.collections.blockCollectionSetting
-import com.lambda.config.settings.collections.collectionSetting
+import com.lambda.config.settings.collections.blockSetSetting
+import com.lambda.config.settings.collections.setSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.complex.colorSetting
@@ -62,7 +62,7 @@ class BreakSettings(override val c: Config) : BreakConfig, ConfigBlock {
 //	@Group(GeneralGroup) override val desyncFix by c.setting("Desync Fix", false, "Predicts if the players breaking will be slowed next tick as block break packets are processed using the players next position") { page == Page.General }
 	override val breakDelay by c.intSetting("Break Delay", 0, 0..6, 1, "The delay between breaking blocks", " tick(s)")
 	// Timing
-	override val tickStageMask by c.collectionSetting("Break Stage Mask", setOf(TickEvent.Input.Post), ALL_STAGES.toSet(), "The sub-tick timing at which break actions can be performed", displayClassName = true)
+	override val tickStageMask by c.setSetting("Break Stage Mask", setOf(TickEvent.Input.Post), ALL_STAGES.toSet(), "The sub-tick timing at which break actions can be performed", displayClassName = true)
 	override val swapMode by c.enumSetting("Break Swap Mode", SwapMode.End, "Decides when to swap to the best suited tool when breaking a block")
 	override val swing by c.enumSetting("Swing Mode", SwingMode.Constant, "The times at which to swing the players hand")
 	override val swingType by c.enumSetting("Break Swing Type", SwingType.Vanilla, "The style of swing") { swing != SwingMode.None }
@@ -72,8 +72,8 @@ class BreakSettings(override val c: Config) : BreakConfig, ConfigBlock {
 	override val breakConfirmation by c.enumSetting("Break Confirmation", BreakConfirmationMode.BreakThenAwait, "The style of confirmation used when breaking")
 	override val breaksPerTick by c.intSetting("Breaks Per Tick", 59, 1..60, 1, "Maximum instant block breaks per tick")
 	override val whitelistMode by c.enumSetting("Whitelist Mode", WhitelistMode.None, "The type of block selection used")
-	override val whitelist by c.blockCollectionSetting("Whitelist", mutableSetOf(), Registries.BLOCK.toSet(), "Only these selected blocks are allowed to be broken") { whitelistMode == WhitelistMode.Whitelist }
-	override val blacklist by c.blockCollectionSetting("Blacklist", mutableSetOf(), Registries.BLOCK.toSet(), "These selected blocks are not allowed to be broken") { whitelistMode == WhitelistMode.Blacklist }
+	override val whitelist by c.blockSetSetting("Whitelist", mutableSetOf(), Registries.BLOCK.toSet(), "Only these selected blocks are allowed to be broken") { whitelistMode == WhitelistMode.Whitelist }
+	override val blacklist by c.blockSetSetting("Blacklist", mutableSetOf(), Registries.BLOCK.toSet(), "These selected blocks are not allowed to be broken") { whitelistMode == WhitelistMode.Blacklist }
 	override val avoidFluids by c.boolSetting("Avoid Fluids", true, "Avoids breaking blocks that would cause fluids to spill")
 	override val avoidSupporting by c.boolSetting("Avoid Supporting", true, "Avoids breaking the block supporting the player")
 	override val fillFluids by c.boolSetting("Fill Fluids", true, "Fills fluids in order to break blocks that would initially spill them") { avoidFluids }

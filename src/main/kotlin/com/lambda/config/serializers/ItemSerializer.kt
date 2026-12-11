@@ -40,6 +40,8 @@ object ItemSerializer : Serializer<Item>(Item::class.java), Stringifiable<Item> 
 
 object ItemDeserializer : Deserializer<Item>(Item::class.java) {
 	override fun deserialize(p: JsonParser, ctxt: DeserializationContext): Item {
-		return Registries.ITEM.get(Identifier.of(p.valueAsString))
+		val id = Identifier.of(p.valueAsString)
+		if (!Registries.ITEM.containsId(id)) throw IllegalArgumentException("Unknown item $id")
+		return Registries.ITEM.get(id)
 	}
 }

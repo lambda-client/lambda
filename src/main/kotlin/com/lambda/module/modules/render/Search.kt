@@ -27,10 +27,10 @@ import com.lambda.config.editTypedSettings
 import com.lambda.config.entries.onValueChange
 import com.lambda.config.forEachSetting
 import com.lambda.config.hide
-import com.lambda.config.settings.collections.blockCollectionSetting
-import com.lambda.config.settings.collections.collectionSetting
+import com.lambda.config.settings.collections.blockSetSetting
 import com.lambda.config.settings.collections.onDeselect
 import com.lambda.config.settings.collections.onSelect
+import com.lambda.config.settings.collections.setSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.complex.colorSetting
@@ -84,9 +84,9 @@ object Search : Module(
     private const val OUTLINE_GROUP = "Outline"
     private const val TRACERS_GROUP = "Tracers"
 
-    private val blocks by blockCollectionSetting("Blocks", setOf(Blocks.CHEST, Blocks.ENDER_CHEST, Blocks.NETHER_PORTAL, Blocks.END_PORTAL, Blocks.END_PORTAL_FRAME, Blocks.END_GATEWAY), description = "Render blocks")
+    private val blocks by blockSetSetting("Blocks", setOf(Blocks.CHEST, Blocks.ENDER_CHEST, Blocks.NETHER_PORTAL, Blocks.END_PORTAL, Blocks.END_PORTAL_FRAME, Blocks.END_GATEWAY), description = "Render blocks")
         .onSelect { rebuildMesh(this) }.onDeselect { rebuildMesh(this) }
-    private val entities by collectionSetting("Entities", decorationEntityMap.values)
+    private val entities by setSetting("Entities", decorationEntityMap.values.toSet())
         .onSelect { rebuildMesh(this) }.onDeselect { rebuildMesh(this) }
 
     private val mesh by boolSetting("Mesh", true, "Connect similar adjacent blocks").onValueChange(::rebuildMesh)

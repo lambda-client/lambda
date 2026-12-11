@@ -115,7 +115,7 @@ object ElytraFly : Module(
     init {
         setDefaultAutomationConfig()
             .withEdits {
-                hotbarConfig::tickStageMask.editSetting { defaultValue(TickEvent.ALL_STAGES.toMutableList()) }
+                hotbarConfig::tickStageMask.editSetting { defaultValue(TickEvent.ALL_STAGES.toMutableSet()) }
 	            hideAllExcept(::inventoryConfig, ::rotationConfig)
             }
 

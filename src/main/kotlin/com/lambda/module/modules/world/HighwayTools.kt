@@ -22,7 +22,7 @@ import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.blocks.HotbarConfig
 import com.lambda.config.blocks.checkEat
 import com.lambda.config.editSetting
-import com.lambda.config.settings.collections.blockCollectionSetting
+import com.lambda.config.settings.collections.blockSetSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.complex.blockSetting
@@ -117,7 +117,7 @@ object HighwayTools : Module(
 	@Group(ECHEST_GROUP) private val silentSwap by boolSetting("Silent Swap", true, "Silently swaps when farming Ender Chests for maximum speed") { farmEnderChests }
 
 	private val cornerBlock by enumSetting("Corner", Corner.None, "Include corner blocks in the highway") { pavement != Material.None }
-	private val replaceableSolids by blockCollectionSetting("Replaceable Solids", setOf(Blocks.MAGMA_BLOCK, Blocks.SOUL_SAND))
+	private val replaceableSolids by blockSetSetting("Replaceable Solids", setOf(Blocks.MAGMA_BLOCK, Blocks.SOUL_SAND))
 	private val distance by intSetting("Distance", -1, -1..1000000, 1, "Distance to build the highway/tunnel (negative for infinite)")
 	private val sliceSize by intSetting("Slice Size", 3, 1..5, 1, "Number of slices to build at once")
 
