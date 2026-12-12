@@ -17,6 +17,7 @@
 
 package com.lambda.mixin.entity;
 
+import com.lambda.Lambda;
 import com.lambda.module.modules.movement.elytrafly.ElytraFly;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -30,7 +31,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public class FireworkRocketEntityMixin {
     @WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/LivingEntity;setVelocity(Lnet/minecraft/util/math/Vec3d;)V"))
     private void wrapSetVelocity(LivingEntity shooter, Vec3d vec3d, Operation<Void> original) {
-        if (ElytraFly.INSTANCE.isDisabled()) {
+        if (ElytraFly.INSTANCE.isDisabled() || shooter != Lambda.getMc().player) {
             original.call(shooter, vec3d);
             return;
         }

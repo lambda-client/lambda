@@ -223,11 +223,12 @@ object ElytraFly : Module(
 	        val d = 1.5 * rocketSpeed
 	        val e = 0.1 * rocketSpeed
 
-	        player.velocity = velocity.add(
-	    	    vec.x * e + (vec.x * d - velocity.x) * 0.5,
-	    	    vec.y * e + (vec.y * d - velocity.y) * 0.5,
-	    	    vec.z * e + (vec.z * d - velocity.z) * 0.5
-	        )
+	        player.velocity =
+		        velocity.add(
+	    	        vec.x * e + (vec.x * d - velocity.x) * 0.5,
+	    	        vec.y * e + (vec.y * d - velocity.y) * 0.5,
+	    	        vec.z * e + (vec.z * d - velocity.z) * 0.5
+	            )
         }
 
     fun withinFireworkTimeframe() = !fireworkTimer.timePassed((lastFireworkDuration - safetyMargin).seconds)
