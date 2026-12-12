@@ -57,6 +57,7 @@ data class MovementSimulationState(
 	val swimming: Boolean = false,
 	val air: Int = Vanilla.MAX_AIR,
 	val turn: Rotation = Rotation.ZERO,
+	val fallDistance: Double = 0.0,
 ) {
 	companion object {
 		fun from(player: ClientPlayerEntity, isJumping: Boolean = false) = MovementSimulationState(
@@ -83,6 +84,7 @@ data class MovementSimulationState(
 			swimming = player.isSwimming,
 			air = player.air,
 			turn = with(RotationManager) { Rotation(Rotation.wrap(serverRotation.yaw - prevServerRotation.yaw), serverRotation.pitch - prevServerRotation.pitch) },
+			fallDistance = player.fallDistance,
 		)
 
 		fun synthetic(

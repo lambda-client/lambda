@@ -34,6 +34,7 @@ internal class Replay(val path: PublishedPath, val cursor: TrajectoryExecutionCu
 	var verifiedRevision = Long.MIN_VALUE
 	var usedFrame = -1
 	var teleportsSeen = ServerCorrections.teleports
+	var damagesSeen = ServerCorrections.damages
 
 	val observedHistory = ArrayDeque<Pair<Int, MovementSimulationState>>(OBSERVED_HISTORY_FRAMES)
 

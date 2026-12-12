@@ -73,6 +73,17 @@ class DeepFallTest {
 	}
 
 	@Test
+	fun `servers that round fall damage up allow no fall past the safe distance`() {
+		val legacy = FallLimits(roundsUp = true)
+		assertTrue(legacy.maxFallOnto(FallRule.NORMAL) in 2.99..3.0, "3.05 blocks onto stone already cost half a heart: ${legacy.maxFallOnto(FallRule.NORMAL)}")
+		assertTrue(legacy.maxFallOnto(FallRule.HAY) in 2.99..3.0, "hay only shrinks the damage, it still rounds up to half a heart: ${legacy.maxFallOnto(FallRule.HAY)}")
+		assertTrue(legacy.maxFallOnto(FallRule.BED) in 5.99..6.0, "a bed halves the distance: ${legacy.maxFallOnto(FallRule.BED)}")
+		val halfHeart = FallLimits(acceptedDamage = 1, roundsUp = true)
+		assertTrue(halfHeart.maxFallOnto(FallRule.NORMAL) in 3.99..4.0, "half a heart is a four block fall onto stone: ${halfHeart.maxFallOnto(FallRule.NORMAL)}")
+		assertTrue(halfHeart.maxFallOnto(FallRule.HAY) in 7.99..8.0, "and an eight block fall onto hay: ${halfHeart.maxFallOnto(FallRule.HAY)}")
+	}
+
+	@Test
 	fun `an upward dripstone tip hurts from a one block fall`() {
 		MinecraftBootstrap.ensure()
 		val tip = Blocks.POINTED_DRIPSTONE.defaultState

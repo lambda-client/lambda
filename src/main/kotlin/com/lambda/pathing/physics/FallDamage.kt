@@ -24,12 +24,13 @@ import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.MathHelper
 import kotlin.math.floor
 
-fun ClientPlayerEntity.fallLimits(acceptedDamage: Int): FallLimits {
+fun ClientPlayerEntity.fallLimits(acceptedDamage: Int, roundsUp: Boolean = false): FallLimits {
 	if (abilities.allowFlying || hasStatusEffect(StatusEffects.SLOW_FALLING)) return FallLimits.IMMUNE
 	return FallLimits(
 		acceptedDamage = acceptedDamage,
 		safeFallDistance = getAttributeValue(EntityAttributes.SAFE_FALL_DISTANCE),
 		fallDamageMultiplier = getAttributeValue(EntityAttributes.FALL_DAMAGE_MULTIPLIER),
+		roundsUp = roundsUp,
 	)
 }
 
@@ -76,6 +77,7 @@ data class FallLimits(
 	val acceptedDamage: Int = 0,
 	val safeFallDistance: Double = DEFAULT_SAFE_FALL_DISTANCE,
 	val fallDamageMultiplier: Double = 1.0,
+	val roundsUp: Boolean = false,
 ) {
 	init {
 		require(acceptedDamage >= 0 && safeFallDistance >= 0.0 && fallDamageMultiplier >= 0.0)
@@ -84,6 +86,7 @@ data class FallLimits(
 	fun maxFallOnto(rule: FallRule): Double {
 		val perDistance = rule.damagePerDistance * fallDamageMultiplier
 		if (perDistance <= 0.0) return Double.POSITIVE_INFINITY
+		if (roundsUp) return (safeFallDistance + acceptedDamage / perDistance - rule.addedDistance) / rule.distanceScale - FALL_DISTANCE_TOLERANCE
 		return (safeFallDistance + (acceptedDamage + 1) / perDistance - Vanilla.UNSAFE_FALL_EPSILON - rule.addedDistance) / rule.distanceScale - FALL_DISTANCE_TOLERANCE
 	}
 

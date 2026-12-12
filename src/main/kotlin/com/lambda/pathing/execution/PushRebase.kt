@@ -25,12 +25,14 @@ import com.lambda.pathing.physics.MovementSimulationInput
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.physics.PlayerPhysicsProfile
 import com.lambda.pathing.planning.planned
+import com.lambda.pathing.rollout.FrameEdit
 import com.lambda.pathing.rollout.SimulatedTrajectoryFrame
 import com.lambda.pathing.rollout.TrajectoryRolloutEngine
 import com.lambda.pathing.search.plan.PlanSegment
 import com.lambda.pathing.search.plan.PublishedPath
 import com.lambda.pathing.search.plan.TrajectoryPlan
 import com.lambda.pathing.world.snapshot.SnapshotSimulationEnvironment
+import net.minecraft.util.math.Vec3d
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -47,64 +49,152 @@ internal fun rebased(
 	revision: Long,
 	profile: PlayerPhysicsProfile = path.plan.physicsProfile,
 ): PublishedPath? {
-	val plan = path.plan
-	if (from >= plan.tape.frameCount) return null
+	if (from >= path.plan.tape.frameCount) return null
+	return bridgeOf(path, from, track(path.plan, from, observed.copy(isJumping = false), terrain, profile, catchUp = 0), terrain, revision, profile)
+}
+
+internal fun rewound(
+	path: PublishedPath,
+	from: Int,
+	observed: MovementSimulationState,
+	terrain: SnapshotSimulationEnvironment,
+	revision: Long,
+	profile: PlayerPhysicsProfile = path.plan.physicsProfile,
+): PublishedPath? {
+	if (from >= path.plan.tape.frameCount) return null
 	val start = observed.copy(isJumping = false)
-	val inputs = plan.tape.asList().subList(from, plan.tape.frameCount)
+	var best: Tracked? = null
+	for (catchUp in 0..MAX_CATCH_UP_FRAMES) {
+		val tracked = track(path.plan, from, start, terrain, profile, catchUp, MAX_SETBACK_LAG_BLOCKS)
+		if (best == null || tracked.progress > best.progress) best = tracked
+		if (tracked.kept == tracked.total) break
+	}
+	return bridgeOf(path, from, checkNotNull(best), terrain, revision, profile)
+}
+
+private class Tracked(
+	val start: MovementSimulationState,
+	val frames: List<SimulatedTrajectoryFrame>,
+	val reads: List<Set<VoxelPos>>,
+	val edits: List<FrameEdit>,
+	val kept: Int,
+	val total: Int,
+	val catchUp: Int,
+) {
+	val progress: Int get() = kept - catchUp
+}
+
+private fun track(
+	plan: TrajectoryPlan,
+	from: Int,
+	start: MovementSimulationState,
+	terrain: SnapshotSimulationEnvironment,
+	profile: PlayerPhysicsProfile,
+	catchUp: Int,
+	lag: Double = 0.0,
+): Tracked {
+	val tail = plan.tape.asList().subList(from, plan.tape.frameCount)
+	val filler = tail.first().copy(jump = false)
+	val inputs = if (catchUp == 0) tail else List(catchUp) { filler } + tail
 	val tracked = terrain.trackingView()
 	val dependencies = ArrayList<Set<VoxelPos>>(inputs.size)
+	var kept = inputs.size
+	var index = 0
 	val rollout = TrajectoryRolloutEngine.rollout(
 		initialState = start,
 		profile = profile,
 		environment = tracked,
 		program = InputTape(inputs),
 		frameCount = inputs.size,
-		observer = { _ ->
+		observer = { frame ->
 			dependencies += tracked.takeFrameDependencies()
-			false
+			val planned = plan.frames[from + maxOf(0, index - catchUp)].state
+			val drifted = abs(frame.state.position.y - planned.position.y) > MAX_PUSH_RISE_BLOCKS ||
+					index >= catchUp && !tracks(frame.state.position, planned, lag)
+			if (drifted) kept = index
+			index++
+			drifted
 		},
 	)
-	var kept = rollout.frames.size
-	for (index in rollout.frames.indices) {
-		val actual = rollout.frames[index].state.position
-		val planned = plan.frames[from + index].state.position
-		if (hypot(actual.x - planned.x, actual.z - planned.z) > MAX_PUSH_DRIFT_BLOCKS || abs(actual.y - planned.y) > MAX_PUSH_RISE_BLOCKS) {
-			kept = index
-			break
-		}
-	}
-	var frames: List<SimulatedTrajectoryFrame> = rollout.frames.subList(0, kept)
-	var reads: List<Set<VoxelPos>> = dependencies.subList(0, kept)
-	if (kept < inputs.size) {
+	return Tracked(start, rollout.frames, dependencies, rollout.edits, minOf(kept, rollout.frames.size), inputs.size, catchUp)
+}
+
+private fun tracks(actual: Vec3d, planned: MovementSimulationState, lag: Double): Boolean {
+	val dx = actual.x - planned.position.x
+	val dz = actual.z - planned.position.z
+	val speed = hypot(planned.velocity.x, planned.velocity.z)
+	if (lag <= 0.0 || speed < MIN_TRACK_SPEED) return hypot(dx, dz) <= MAX_PUSH_DRIFT_BLOCKS
+	val along = (dx * planned.velocity.x + dz * planned.velocity.z) / speed
+	val across = (dz * planned.velocity.x - dx * planned.velocity.z) / speed
+	return abs(across) <= MAX_PUSH_DRIFT_BLOCKS && along <= MAX_PUSH_DRIFT_BLOCKS && along >= -lag
+}
+
+private fun bridgeOf(
+	path: PublishedPath,
+	from: Int,
+	tracked: Tracked,
+	terrain: SnapshotSimulationEnvironment,
+	revision: Long,
+	profile: PlayerPhysicsProfile,
+): PublishedPath? {
+	var kept = tracked.kept
+	var frames: List<SimulatedTrajectoryFrame> = tracked.frames.subList(0, kept)
+	var reads: List<Set<VoxelPos>> = tracked.reads.subList(0, kept)
+	if (kept < tracked.total) {
 		var stop: Pair<List<SimulatedTrajectoryFrame>, List<Set<VoxelPos>>>? = null
 		while (kept > 0) {
-			stop = coastToRest(rollout.frames[kept - 1].state, profile, terrain)
+			stop = coastToRest(tracked.frames[kept - 1].state, profile, terrain)
 			if (stop != null) break
 			kept--
 		}
 		val (coast, coastReads) = stop ?: return null
 		val base = kept
-		frames = rollout.frames.subList(0, kept) + coast.map { it.copy(index = base + it.index) }
-		reads = dependencies.subList(0, kept) + coastReads
+		frames = tracked.frames.subList(0, kept) + coast.map { it.copy(index = base + it.index) }
+		reads = tracked.reads.subList(0, kept) + coastReads
 	}
+	val shift = tracked.catchUp - from
 	val bridge = runCatching {
 		TrajectoryPlan(
 			snapshotRevision = revision,
 			physicsProfile = profile,
-			initialState = start,
+			initialState = tracked.start,
 			frameDependencies = reads,
 			tape = InputTape(frames.map { it.input }),
 			frames = frames,
-			segments = listOf(PlanSegment.Terminal(start, frames.last().state, frames.map { it.input }, startFrame = 0)),
-			edits = rollout.edits.filter { it.frame < kept },
+			segments = listOf(PlanSegment.Terminal(tracked.start, frames.last().state, frames.map { it.input }, startFrame = 0)),
+			edits = tracked.edits.filter { it.frame < kept },
 		)
 	}.getOrNull() ?: return null
 	return path.copy(
 		plan = bridge,
 		partial = true,
-		safeAnchorFrame = maxOf(0, path.safeAnchorFrame - from),
-		legTouches = path.legTouches.mapNotNull { touch -> touch.copy(frame = touch.frame - from).takeIf { it.frame >= 0 } },
+		safeAnchorFrame = maxOf(0, path.safeAnchorFrame + shift),
+		legTouches = path.legTouches.mapNotNull { touch -> touch.copy(frame = touch.frame + shift).takeIf { it.frame >= 0 } },
 	)
+}
+
+internal fun setbackStart(
+	plan: TrajectoryPlan,
+	frame: Int,
+	position: Vec3d,
+	history: Iterable<Pair<Int, MovementSimulationState>> = emptyList(),
+): Int? {
+	var best: Int? = null
+	var nearest = Double.POSITIVE_INFINITY
+	fun consider(start: Int, state: MovementSimulationState) {
+		if (start !in 0..minOf(frame, plan.tape.frameCount - 1)) return
+		val distance = state.position.distanceTo(position)
+		val reach = if (frame - start <= LOOSE_SETBACK_FRAMES) LOOSE_SETBACK_BLOCKS else SETBACK_MATCH_BLOCKS
+		if (distance > reach) return
+		if (distance < nearest - TIE_BLOCKS || distance <= nearest + TIE_BLOCKS && start > (best ?: -1)) {
+			nearest = minOf(nearest, distance)
+			best = start
+		}
+	}
+	consider(0, plan.initialState)
+	for (start in 1..minOf(frame, plan.frames.size)) consider(start, plan.frames[start - 1].state)
+	for ((observedFrame, state) in history) if (observedFrame < frame) consider(observedFrame + 1, state)
+	return best
 }
 
 private fun coastToRest(
@@ -135,6 +225,20 @@ private fun coastToRest(
 }
 
 private const val MAX_COAST_FRAMES = 30
+
+private const val MAX_CATCH_UP_FRAMES = 6
+
+private const val MAX_SETBACK_LAG_BLOCKS = 1.0
+
+private const val MIN_TRACK_SPEED = 0.05
+
+private const val SETBACK_MATCH_BLOCKS = 0.03
+
+private const val LOOSE_SETBACK_BLOCKS = 0.5
+
+private const val LOOSE_SETBACK_FRAMES = 20
+
+private const val TIE_BLOCKS = 1.0E-6
 
 private const val STILL_FRAMES = 3
 

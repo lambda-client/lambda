@@ -40,6 +40,7 @@ interface PathingConfig {
     val avoidLavaEdges: Boolean
     val ignoreFallDamage: Boolean
     val fallDamageLimit: Double
+    val roundFallDamageUp: Boolean
 
     val goalRadius: Double
     val touchArrival: Boolean

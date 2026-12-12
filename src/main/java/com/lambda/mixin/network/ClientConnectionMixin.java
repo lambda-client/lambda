@@ -17,10 +17,13 @@
 
 package com.lambda.mixin.network;
 
+import com.lambda.Lambda;
 import com.lambda.event.EventFlow;
 import com.lambda.event.events.ConnectionEvent;
 import com.lambda.event.events.PacketEvent;
 import io.netty.channel.ChannelHandlerContext;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.listener.ClientPacketListener;
@@ -105,6 +108,11 @@ public class ClientConnectionMixin {
 
     @Inject(method = "disconnect(Lnet/minecraft/text/Text;)V", at = @At("HEAD"))
     private void onDisconnect(Text reason, CallbackInfo ci) {
+        ClientPlayNetworkHandler game = MinecraftClient.getInstance().getNetworkHandler();
+        if (game != null && game.getConnection() != (Object) this) {
+            Lambda.INSTANCE.getLOG().debug("Ignored the disconnect of a side connection: {}", reason.getString());
+            return;
+        }
         EventFlow.post(new ConnectionEvent.Disconnect(reason));
     }
 }

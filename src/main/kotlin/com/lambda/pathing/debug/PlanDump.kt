@@ -320,7 +320,7 @@ internal object PlanDump {
 		allowDeepDropJumps, allowSwimming, true,
 		fallLimits.acceptedDamage, fallLimits.safeFallDistance, fallLimits.fallDamageMultiplier,
 		hazards == HazardRules.IGNORE_ALL, allowDiving, false, allowNeoJumps,
-		hazards.avoidFire, hazards.avoidCacti, hazards.sneakOnMagma, airReserve, hazards.openDoors, allowSprint,
+		hazards.avoidFire, hazards.avoidCacti, hazards.sneakOnMagma, airReserve, hazards.openDoors, allowSprint, fallLimits.roundsUp,
 	).joinToString(" ")
 
 	private fun readOptions(parts: List<String>) = SimpleMoveOptions(
@@ -339,7 +339,7 @@ internal object PlanDump {
 		allowSwimming = parts.getOrNull(13)?.toBoolean() ?: true,
 		fallLimits = parts.getOrNull(15)?.let { accepted ->
 			val damage = accepted.toIntOrNull() ?: FallLimits.acceptingFallsOf(accepted.toDouble()).acceptedDamage
-			FallLimits(damage, parts[16].toDouble(), parts[17].toDouble())
+			FallLimits(damage, parts[16].toDouble(), parts[17].toDouble(), parts.getOrNull(OPTIONS_HAZARDS + 6)?.toBoolean() ?: false)
 		} ?: FallLimits(),
 		hazards = if (parts.size > OPTIONS_HAZARDS + 2) {
 			HazardRules(parts[OPTIONS_HAZARDS].toBoolean(), parts[OPTIONS_HAZARDS + 1].toBoolean(), parts[OPTIONS_HAZARDS + 2].toBoolean(), parts.getOrNull(OPTIONS_HAZARDS + 4)?.toBoolean() ?: false)
@@ -359,7 +359,7 @@ internal object PlanDump {
 		sprintModes.joinToString(",").ifEmpty { "-" },
 		touchArrival, touchRestRadius, maxSafeFallDistance,
 		fallLimits.acceptedDamage, fallLimits.safeFallDistance, fallLimits.fallDamageMultiplier, avoidLavaEdges, airReserve,
-		look?.factor ?: "-", hand?.speed ?: "-", hand?.acceleration ?: "-", hand?.noise ?: "-", openDoors, closeDoors,
+		look?.factor ?: "-", hand?.speed ?: "-", hand?.acceleration ?: "-", hand?.noise ?: "-", openDoors, closeDoors, fallLimits.roundsUp,
 	).joinToString(" ")
 
 	private fun readSearchConfig(parts: List<String>) = MotionConstraints(
@@ -370,7 +370,7 @@ internal object PlanDump {
 		touchArrival = parts.getOrNull(5)?.toBoolean() ?: false,
 		touchRestRadius = parts.getOrNull(6)?.toDouble() ?: MotionConstraints.DEFAULT_TOUCH_REST_RADIUS,
 		fallLimits = if (parts.size > SEARCH_FALL_LIMITS + 2) {
-			FallLimits(parts[SEARCH_FALL_LIMITS].toInt(), parts[SEARCH_FALL_LIMITS + 1].toDouble(), parts[SEARCH_FALL_LIMITS + 2].toDouble())
+			FallLimits(parts[SEARCH_FALL_LIMITS].toInt(), parts[SEARCH_FALL_LIMITS + 1].toDouble(), parts[SEARCH_FALL_LIMITS + 2].toDouble(), parts.getOrNull(SEARCH_FALL_LIMITS + 11)?.toBoolean() ?: false)
 		} else {
 			FallLimits.acceptingFallsOf(parts.getOrNull(7)?.toDouble() ?: FallLimits.DEFAULT_SAFE_FALL_DISTANCE)
 		},
@@ -390,7 +390,7 @@ internal object PlanDump {
 		jumpingCooldown, horizontalCollision, collidedSoftly, verticalCollision,
 		velocityAffectingPos.x, velocityAffectingPos.y, velocityAffectingPos.z,
 		supportingBlockPos?.let { "${it.x} ${it.y} ${it.z}" } ?: "none",
-		touchingWater, waterHeight, eyeInWater, submergedInWater, swimming, air, turn.yaw, turn.pitch,
+		touchingWater, waterHeight, eyeInWater, submergedInWater, swimming, air, turn.yaw, turn.pitch, fallDistance,
 	).joinToString(" ")
 
 	private fun readState(parts: List<String>, profile: PlayerPhysicsProfile): MovementSimulationState {
@@ -421,6 +421,7 @@ internal object PlanDump {
 			swimming = water.getOrNull(4)?.toBoolean() ?: false,
 			air = water.getOrNull(5)?.toInt() ?: Vanilla.MAX_AIR,
 			turn = Rotation(water.getOrNull(6)?.toDouble() ?: 0.0, water.getOrNull(7)?.toDouble() ?: 0.0),
+			fallDistance = water.getOrNull(8)?.toDouble() ?: 0.0,
 		)
 	}
 

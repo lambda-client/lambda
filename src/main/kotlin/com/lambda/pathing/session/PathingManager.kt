@@ -18,6 +18,7 @@
 package com.lambda.pathing.session
 
 import com.lambda.Lambda
+import com.lambda.Lambda.LOG
 import com.lambda.config.automation.AutomationConfig
 import com.lambda.config.blocks.PathingRenderConfig
 import com.lambda.context.Automated
@@ -34,6 +35,8 @@ import com.lambda.interaction.manager.Manager
 import com.lambda.interaction.manager.managers.interacting.InteractManager
 import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.pathing.coarse.Heading
+import com.lambda.pathing.find.BlockFinder
+import com.lambda.pathing.goal.GoalWalker
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.goal.Goal
 import com.lambda.pathing.debug.PlanningDiagnostics
@@ -45,6 +48,8 @@ import com.lambda.pathing.world.store.TerrainStores
 import com.lambda.pathing.world.streaming.PathingWorld
 import com.lambda.util.player.MovementUtils.update
 import com.lambda.util.world.ChunkPacketLoadContext
+import net.minecraft.network.packet.s2c.play.DeathMessageS2CPacket
+import net.minecraft.util.Formatting
 import net.minecraft.client.network.ClientPlayerEntity
 
 object PathingManager : Manager<PathingRequest>(0) {
@@ -75,6 +80,33 @@ object PathingManager : Manager<PathingRequest>(0) {
 
 	private val waypointRoute = WaypointRoute(spares)
 
+
+	private var dead = false
+
+	@Volatile
+	private var deathMessage: String? = null
+
+	private fun SafeContext.handleDeath(): Boolean {
+		val message = deathMessage
+		if (message == null && !player.isDead && player.health > 0f) {
+			dead = false
+			return false
+		}
+		deathMessage = null
+		if (dead) return true
+		dead = true
+		val cause = listOfNotNull(message, player.damageTracker.deathMessage.string, player.recentDamageSource?.name?.let { "last damage: $it" })
+			.mapNotNull { Formatting.strip(it)?.trim()?.ifBlank { null } }.distinct().joinToString("; ").ifBlank { "unknown cause" }
+		val walk = session?.takeIf { it.active }
+		if (walk != null) with(walk) { died(cause) }
+		else LOG.info("The player died at {} with no walk running: {}", player.blockPos, cause)
+		GoalWalker.cancel()
+		BlockFinder.cancel()
+		waypointRoute.drop()
+		spares.dropWarm()
+		spares.dropParked()
+		return true
+	}
 
 	private fun SafeContext.followBody() {
 		val previous = body
@@ -131,6 +163,10 @@ object PathingManager : Manager<PathingRequest>(0) {
 
 	override fun AutomatedSafeContext.handleRequest(request: PathingRequest) {
 		if (!request.fresh) return
+		if (dead || player.isDead) {
+			LOG.warn("Ignored a pathing request toward {}: the player is dead", request.goal)
+			return
+		}
 
 		if (request.goal != waypointRoute.expectedLeg) waypointRoute.drop()
 
@@ -162,7 +198,8 @@ object PathingManager : Manager<PathingRequest>(0) {
 	}
 
 	init {
-		listenUnsafe<ConnectionEvent.Disconnect> {
+		listenUnsafe<ConnectionEvent.Disconnect> { event ->
+			session?.takeIf { it.active }?.let { LOG.warn("Pathing stopped toward {}: the connection closed ({})", it.goal, event.reason.string) }
 			clear()
 			body = null
 			PathingWorlds.clear()
@@ -177,6 +214,8 @@ object PathingManager : Manager<PathingRequest>(0) {
 		}
 		listenUnsafe<PacketEvent.Receive.Pre> { event ->
 			ServerCorrections.record(event.packet, Lambda.mc.player?.id)
+			val packet = event.packet
+			if (packet is DeathMessageS2CPacket && packet.playerId() == Lambda.mc.player?.id) deathMessage = packet.message().string
 		}
 		listenUnsafe<WorldEvent.ChunkEvent.Load> { event ->
 			val pos = event.chunk.pos
@@ -189,6 +228,7 @@ object PathingManager : Manager<PathingRequest>(0) {
 		}
 		listen<TickEvent.Pre> {
 			PathingWorlds.expire()
+			if (handleDeath()) return@listen
 			followBody()
 			spares.expire()
 			val walk = session

@@ -18,6 +18,7 @@
 package com.lambda.pathing.debug
 
 import net.minecraft.network.packet.Packet
+import net.minecraft.network.packet.s2c.play.EntityDamageS2CPacket
 import net.minecraft.network.packet.s2c.play.EntityVelocityUpdateS2CPacket
 import net.minecraft.network.packet.s2c.play.ExplosionS2CPacket
 import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket
@@ -35,6 +36,14 @@ internal object ServerCorrections {
 
 	val teleports: Int get() = positionPackets.get()
 
+	private val damagePackets = AtomicInteger()
+
+	@Volatile
+	var lastDamage: String = ""
+		private set
+
+	val damages: Int get() = damagePackets.get()
+
 	fun record(packet: Packet<*>, playerId: Int?) {
 		if (packet is PlayerPositionLookS2CPacket) positionPackets.incrementAndGet()
 		val text = when (packet) {
@@ -47,6 +56,10 @@ internal object ServerCorrections {
 				packet.yaw(), if (packet.relativeYaw()) " relative" else "", packet.pitch(), if (packet.relativePitch()) " relative" else "",
 			)
 			is ExplosionS2CPacket -> packet.playerKnockback().map { "explosion knockback ${it.short()}" }.orElse(null)
+			is EntityDamageS2CPacket -> if (packet.entityId != playerId) null else "damage ${packet.sourceType.idAsString}".also {
+				lastDamage = packet.sourceType.idAsString
+				damagePackets.incrementAndGet()
+			}
 			else -> null
 		} ?: return
 		val now = System.currentTimeMillis()

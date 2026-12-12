@@ -29,6 +29,8 @@ import com.lambda.pathing.execution.ExecutionObservationResult
 import com.lambda.pathing.execution.TrajectoryExecutionCursor
 import com.lambda.pathing.execution.pushedByEntity
 import com.lambda.pathing.execution.rebased
+import com.lambda.pathing.execution.rewound
+import com.lambda.pathing.execution.setbackStart
 import com.lambda.pathing.physics.BlockUse
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.planning.resolveGoalStance
@@ -119,6 +121,7 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 		val frame = replay.cursor.nextFrame
 		val observed = observe(path.plan, frame + 1)
 		replay.recordObserved(frame, observed)
+		if (replay.damagesSeen != ServerCorrections.damages) reportDamage(replay, frame, observed)
 		with(walk.admission) {
 			executionEnvironmentDeviation(path, nextFrame = frame, untilFrame = repairUntil(replay))
 		}?.let { deviation ->
@@ -289,10 +292,13 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 		if (replay.bridged && !afterInput && frame == 0) return Continued.NO
 		val world = walk.journey?.world ?: return Continued.NO
 		val pushed = pushedByEntity()
+		val setback = if (ServerCorrections.teleports != replay.teleportsSeen) setbackStart(path.plan, frame, observed.position, replay.observedHistory) else null
 		val explained = pushed || deviation is ExecutionDeviation.WorldChanged || deviation is ExecutionDeviation.PhysicsProfile
-		if (!explained && !walk.mayAbsorbUnexplained(player.age)) return Continued.NO
+		if (setback != null && !explained && !with(walk) { maySetBack() }) return Continued.NO
+		if (setback == null && !explained && !walk.mayAbsorbUnexplained(player.age)) return Continued.NO
 		val profile = with(walk) { liveProfile() }
-		val bridge = rebased(path, if (afterInput) frame + 1 else frame, observed, world.snapshot, world.revision, profile) ?: return Continued.NO
+		val bridge = (if (setback != null) rewound(path, setback, observed, world.snapshot, world.revision, profile)
+		else rebased(path, if (afterInput) frame + 1 else frame, observed, world.snapshot, world.revision, profile)) ?: return Continued.NO
 		walk.launcher.cancel()
 		walk.replay = Replay(bridge, TrajectoryExecutionCursor(bridge.plan), bridged = true)
 		walk.telemetry.published = bridge
@@ -300,16 +306,29 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 		walk.telemetry.record(
 			when {
 				pushed -> "push"
+				setback != null -> "setback"
 				deviation is ExecutionDeviation.WorldChanged -> "world"
 				deviation is ExecutionDeviation.PhysicsProfile -> "effect"
 				else -> "mismatch"
 			},
-			"kept the tape at frame $frame (${deviation::class.simpleName})",
+			if (setback != null) "rewound the tape from frame $frame to $setback after a server teleport" else "kept the tape at frame $frame (${deviation::class.simpleName})",
 			player.pos,
 		)
-		if (!explained) walk.absorbedUnexplained(player.age)
+		if (setback != null) with(walk) { setBack() } else if (!explained) walk.absorbedUnexplained(player.age)
 		LOG.debug("Left the tape at frame {} ({}); replaying the remaining {} frames from the observed state", frame, deviation, bridge.plan.tape.frameCount)
 		return if (explained) Continued.EXPLAINED else Continued.UNEXPLAINED
+	}
+
+	private fun SafeContext.reportDamage(replay: Replay, frame: Int, observed: MovementSimulationState) {
+		replay.damagesSeen = ServerCorrections.damages
+		val path = replay.path
+		val history = replay.observedHistory.toList()
+		val fell = history.maxOfOrNull { it.second.fallDistance } ?: 0.0
+		val report = "took ${ServerCorrections.lastDamage} damage at frame $frame of ${path.plan.tape.frameCount}, health %.1f; ".format(player.health) +
+				"the client's fall distance peaked at %.3f over the last ${history.size} frames".format(fell) + ServerCorrections.recent()
+		walk.telemetry.record("damage", report, player.pos)
+		walk.dumpEvent("damage", report, PlanDump.ExecutionTrace.of(path.plan, frame, afterInput = true, observed, history))
+		LOG.warn("Pathing took damage: {}", report)
 	}
 
 	private fun arrivedBeforeTeleport(replay: Replay, frame: Int): Boolean {

@@ -151,6 +151,14 @@ class PathingSettings(override val c: Config) : PathingConfig, ConfigBlock {
         unit = " hearts",
     ) { !ignoreFallDamage }
 
+    @Group(HAZARDS_GROUP)
+    override val roundFallDamageUp by c.boolSetting(
+        "Round Fall Damage Up", false,
+        "Servers older than 1.21.5 round fall damage up, so every fall past the safe distance costs at least half a heart. " +
+            "Turn on for such servers, including ones that let newer clients join through a version translator, so the " +
+            "Fall Damage Limit holds there.",
+    ) { !ignoreFallDamage }
+
     @Group(ARRIVAL_GROUP)
     override val goalRadius by c.doubleSetting(
         "Goal Radius", 0.20, 0.05..1.0, 0.01,

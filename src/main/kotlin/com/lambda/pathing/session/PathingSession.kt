@@ -344,9 +344,9 @@ class PathingSession internal constructor(
 		journey?.world?.advance()
 	}
 
-	internal fun dumpEvent(kind: String, note: String, execution: PlanDump.ExecutionTrace? = replayTrace()) {
+	internal fun dumpEvent(kind: String, note: String, execution: PlanDump.ExecutionTrace? = replayTrace(), force: Boolean = false) {
 		val now = System.currentTimeMillis()
-		if (now - lastEventDump < EVENT_DUMP_INTERVAL_MILLIS) return
+		if (!force && now - lastEventDump < EVENT_DUMP_INTERVAL_MILLIS) return
 		val job = launcher.current?.job ?: launcher.lastJob ?: return
 		lastEventDump = now
 		job.dumpEvent(kind, note, execution)
@@ -359,6 +359,16 @@ class PathingSession internal constructor(
 	}
 
 	private var lastEventDump = 0L
+
+	internal fun SafeContext.died(cause: String) {
+		val position = player.blockPos.let { "(${it.x}, ${it.y}, ${it.z})" }
+		val progress = replay?.let { " at frame ${it.cursor.nextFrame} of ${it.path.plan.frames.size}" } ?: ""
+		val report = "death: the player died at $position$progress while ${state::class.simpleName}: $cause"
+		LOG.warn("Pathing stopped by death toward {}: {}", goal, report)
+		if (active && launcher.current?.job == null && launcher.lastJob == null) LOG.warn("No planning job to dump the death from")
+		dumpEvent("death", report, force = true)
+		fail("the player died: $cause")
+	}
 
 	internal fun SafeContext.fail(reason: String) {
 		if (active) dumpEvent("stopped", reason)
@@ -393,6 +403,19 @@ class PathingSession internal constructor(
 	internal fun absorbedUnexplained(tick: Int) {
 		unexplained++
 		unexplainedAt = tick
+	}
+
+	private var setbacks = 0
+	private var setbackAt: Vec3d? = null
+
+	internal fun SafeContext.maySetBack(): Boolean {
+		if (setbackAt?.let { player.pos.distanceTo(it) <= SETBACK_PROGRESS_BLOCKS } != true) setbacks = 0
+		return setbacks < MAX_SETBACKS_IN_PLACE
+	}
+
+	internal fun SafeContext.setBack() {
+		setbacks++
+		setbackAt = player.pos
 	}
 
 	internal fun SafeContext.recover(reason: String, resumeRoute: Boolean = false) {
@@ -460,6 +483,8 @@ class PathingSession internal constructor(
 	internal companion object {
 		const val MAX_RECOVERY_STREAK = 8
 		const val MAX_UNEXPLAINED_STREAK = 3
+		const val MAX_SETBACKS_IN_PLACE = 4
+		const val SETBACK_PROGRESS_BLOCKS = 1.0
 		const val UNEXPLAINED_CLEAR_TICKS = 40
 
 		const val EVENT_DUMP_INTERVAL_MILLIS = 2_000L

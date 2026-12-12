@@ -64,6 +64,7 @@ class MovementSimulator(
 	private var submergedInWater = initialState.submergedInWater
 	private var swimming = initialState.swimming
 	private var air = initialState.air
+	private var fallDistance = initialState.fallDistance
 	private val cell = BlockPos.Mutable()
 	private var tickStartBox = initialState.boundingBox
 	private var sweepFrom: Vec3d? = null
@@ -96,6 +97,7 @@ class MovementSimulator(
 			swimming = swimming,
 			air = air,
 			turn = turn,
+			fallDistance = fallDistance,
 		)
 
 	val burningFeet: Boolean
@@ -132,6 +134,7 @@ class MovementSimulator(
 		pushedByEntities(first = true)
 		submergedInWater = eyeInWater
 		updateWaterState()
+		if (touchingWater) fallDistance = 0.0
 		eyeInWater = isEyeInWater()
 		air = if (eyeInWater && profile.canDrown && !eyeInBubbles()) air - 1 else minOf(air + Vanilla.AIR_REFILL_PER_TICK, Vanilla.MAX_AIR)
 		updateSwimming()
@@ -373,7 +376,10 @@ class MovementSimulator(
 		val friction = ((if (onGround) slipperiness else 1.0F) * Vanilla.HORIZONTAL_DRAG).toDouble()
 
 		applyMovementInput(travelVec, slipperiness)
-		if (isClimbing()) velocity = applyClimbingSpeed(velocity)
+		if (isClimbing()) {
+			fallDistance = 0.0
+			velocity = applyClimbingSpeed(velocity)
+		}
 
 		move(travelVec)
 
@@ -429,6 +435,8 @@ class MovementSimulator(
 		collidedSoftly = horizontalCollision && hasCollidedSoftly(movementInput, movement)
 		verticalCollision = yCollide
 		onGround = yCollide && requested.y < 0.0
+		if (!touchingWater && movement.y < 0.0) fallDistance -= movement.y.toFloat()
+		if (onGround) fallDistance = 0.0
 
 		boundingBox = boxAt(position)
 		updateSupportingBlockPos(movement)
@@ -538,6 +546,7 @@ class MovementSimulator(
 
 	private fun slideOnHoney(x: Int, y: Int, z: Int) {
 		if (!environment.honey(cell.set(x, y, z)) || !slidesOn(x, y, z)) return
+		fallDistance = 0.0
 		val fall = preGravityFall(velocity.y)
 		velocity = if (fall < Vanilla.HONEY_SLIDE_BRAKE) {
 			val brake = Vanilla.HONEY_SLIDE_VELOCITY / fall

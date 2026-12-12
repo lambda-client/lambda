@@ -53,7 +53,7 @@ internal class RolloutEvaluator(
 	private val airFloor = if (initialState.air >= config.airReserve) config.airReserve else 0
 
 	private var previous = initialState
-	private var apex = initialState.position.y
+	private var apex = initialState.position.y + initialState.fallDistance
 	private var stable = 0
 
 	var pendingBlocker: TrajectoryDiagnostic? = null

@@ -120,7 +120,7 @@ internal fun preparePlanning(
 	val goal = resolveGoalStance(player, goal)
 	val resolvedWaypoints = waypoints.map { resolveGoalStance(player, it) }
 	val acceptedFallDamage = if (config.ignoreFallDamage) UNLIMITED_FALL_DAMAGE else (config.fallDamageLimit * Vanilla.HEALTH_PER_HEART).toInt()
-	val fallLimits = player.fallLimits(acceptedDamage = acceptedFallDamage)
+	val fallLimits = player.fallLimits(acceptedDamage = acceptedFallDamage, roundsUp = config.roundFallDamageUp)
 	val airReserve = (Vanilla.MAX_AIR - (config.diveSeconds * Vanilla.TICKS_PER_SECOND).roundToInt()).coerceIn(0, Vanilla.MAX_AIR - 1)
 	val profile = PlayerPhysicsProfile.capture(player).planned(config)
 	val sprints = config.allowSprint && !config.saveFood && profile.canSprint

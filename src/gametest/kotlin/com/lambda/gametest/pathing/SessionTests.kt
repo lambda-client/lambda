@@ -106,6 +106,21 @@ internal val SessionTests = suite("session") {
 		walk.finish(within = 300, recoveries = ANY_RECOVERIES)
 	}
 
+	scenario("stops-everything-when-the-player-dies") {
+		standOnDeck()
+		val walk = startWalk(Stance(0, 100, 7))
+		walk.await(200, "execution starting") { state is State.Executing }
+		command("/gamerule immediate_respawn true")
+		command("/kill @a")
+		walk.await(40, "the death stopping the walk") { state is State.Failed }
+		val reason = (walk.state as State.Failed).reason
+		expect(reason.startsWith("the player died")) { "stopped for $reason" }
+		tick(40)
+		command("/gamerule immediate_respawn false")
+		expect(walk.state is State.Failed) { "pathing resumed after the death: ${walk.state}" }
+		expect(player { it.isAlive }) { "the player did not respawn" }
+	}
+
 	scenario("rehearses-then-walks-the-plan") {
 		arena.fill(-2, 99, 9, 2, 99, 14, "stone")
 		arena.clear(-8, 99, 3, 8, 99, 4)

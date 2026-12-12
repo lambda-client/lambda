@@ -114,4 +114,39 @@ class PushRebaseTest {
         val reached = path.plan.frames[19].state
         assertNull(rebased(path, 20, reached.copy(velocity = reached.velocity.add(0.0, 0.0, 0.6)), environment, 0L))
     }
+
+    @Test
+    fun `a server setback rewinds the tape to the frame it was sent back to`() {
+        val path = walk()
+        val frames = path.plan.frames
+        val back = (10..30).filter { !frames[it].state.onGround && frames[it + 1].state.onGround }.minBy { abs(it - 24) }
+        val start = back + 1
+        val frame = start + 5
+        val sentBack = frames[back].state
+        assertEquals(start, setbackStart(path.plan, frame, sentBack.position))
+        assertEquals(start, setbackStart(path.plan, frame, sentBack.position.add(0.0, 0.0, 0.2)), "a server's own position a little off the tape still matches the recent frame")
+        assertNull(setbackStart(path.plan, frame, sentBack.position.add(0.0, 0.0, 0.6)), "a teleport well off the tape matches no frame")
+        assertNull(setbackStart(path.plan, start + 35, sentBack.position.add(0.0, 0.0, 0.2)), "an older frame only matches exactly")
+        assertEquals(start, setbackStart(path.plan, start + 35, sentBack.position), "an exact match counts however far back")
+        assertNull(setbackStart(path.plan, start - 5, sentBack.position), "a setback never lands ahead of the body")
+
+        val stopped = sentBack.copy(velocity = Vec3d(0.0, sentBack.velocity.y, 0.0))
+        val plain = assertNotNull(rebased(path, start, stopped, environment, 0L))
+        val bridge = assertNotNull(rewound(path, start, stopped, environment, 0L), "the rewound tape is replayed from the setback")
+        assertTrue(plain.plan.tape.frameCount < 10, "replayed on schedule, the stopped body falls behind at once")
+        assertTrue(bridge.plan.tape.frameCount >= path.plan.tape.frameCount - start, "a few catch-up frames re-sync the run and keep the tape")
+        assertTrue(bridge.plan.frames.last().state.position.distanceTo(path.plan.frames.last().state.position) <= 1.0, "the caught-up run ends near the plan's end")
+    }
+
+    @Test
+    fun `a setback one frame back in the air lands on the server's own position and keeps the run`() {
+        val path = walk()
+        val frames = path.plan.frames
+        val frame = (10 until frames.size - 20).first { !frames[it - 2].state.onGround && frames[it - 2].state.velocity.y > 0.0 }
+        val accepted = frames[frame - 2].state
+        val server = accepted.copy(position = accepted.position.add(0.03, -0.02, 0.02))
+        assertEquals(frame - 1, setbackStart(path.plan, frame, server.position))
+        val bridge = assertNotNull(rewound(path, frame - 1, server, environment, 0L), "a one-frame setback keeps the tape")
+        assertTrue(bridge.plan.tape.frameCount >= frames.size - frame, "the rewound run keeps the rest of the tape: ${bridge.plan.tape.frameCount} of ${frames.size - frame + 1}")
+    }
 }
