@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lambda.Lambda.mc
+import com.lambda.gui.core.LocalRedraw
 import com.lambda.gui.render.GameCanvases
 import com.lambda.gui.render.GameCanvases.drawCanvas
 import com.lambda.gui.render.ItemAtlas
@@ -64,6 +65,7 @@ fun rememberTexture(path: String): ImageBitmap =
 @Composable
 fun ItemIcon(stack: ItemStack, size: Dp, modifier: Modifier = Modifier, snapped: Boolean = true, damageBar: Boolean = true) {
 	val slot = remember { ItemAtlas.Slot() }
+	val redraw = LocalRedraw.current
 	val density = LocalDensity.current
 	val pixels =
 		with(density) {
@@ -74,6 +76,7 @@ fun ItemIcon(stack: ItemStack, size: Dp, modifier: Modifier = Modifier, snapped:
 		slot.stack = stack
 		slot.size = pixels
 		slot.damageBar = damageBar
+		slot.onImport = redraw
 	}
 	DisposableEffect(slot) {
 		ItemAtlas.add(slot)
@@ -93,6 +96,7 @@ fun GameCanvas(
 	draw: DrawContext.(width: Int, height: Int) -> Unit
 ) {
 	val canvas = remember { GameCanvases.Canvas() }
+	val redraw = LocalRedraw.current
 	val unitsWide = (width + (bleed * 2)).value.roundToInt().coerceAtLeast(1)
 	val unitsHigh = (height + (bleed * 2)).value.roundToInt().coerceAtLeast(1)
 	val bleedPixels = with(LocalDensity.current) { bleed.toPx() }
@@ -100,6 +104,7 @@ fun GameCanvas(
 		canvas.width = unitsWide
 		canvas.height = unitsHigh
 		canvas.animated = animated
+		canvas.onImport = redraw
 		canvas.draw = { draw(unitsWide, unitsHigh) }
 	}
 	DisposableEffect(canvas) {

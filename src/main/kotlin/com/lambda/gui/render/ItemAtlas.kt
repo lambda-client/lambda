@@ -42,6 +42,7 @@ object ItemAtlas {
 		var stack: ItemStack = ItemStack.EMPTY
 		var size = 0
 		var damageBar = true
+		var onImport = {}
 
 		internal var rendered: ItemStack = ItemStack.EMPTY
 		internal var renderedDamageBar = true
@@ -181,6 +182,7 @@ object ItemAtlas {
 		val previous = image
 		image = strip?.snapshot(skia)
 		previous?.close()
+		slots.forEach { it.onImport() }
 	}
 
 	private const val ANIMATION_INTERVAL = 1_000_000_000L / 75
