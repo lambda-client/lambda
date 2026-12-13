@@ -37,7 +37,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.node.Ref
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -56,7 +58,7 @@ import com.lambda.core.Loadable
 import com.lambda.gui.GuiConfig
 import com.lambda.gui.GuiScreen
 import com.lambda.gui.component.Text
-import com.lambda.gui.component.rainbow
+import com.lambda.gui.component.rainbowText
 import com.lambda.gui.component.shadowed
 import com.lambda.gui.core.observe
 import com.lambda.gui.theme.LambdaTheme
@@ -191,5 +193,7 @@ fun HudText(text: String, modifier: Modifier = Modifier, color: ColorPlus? = nul
 		else paint.color.toCompose().run { copy(alpha = this.alpha * alpha) }
 	val style = LocalHudTextStyle.current
 	val shadow = style.shadow?.let { it.copy(color = it.color.copy(alpha = it.color.alpha * tint.alpha)) }
-	BasicText(text, modifier.rainbow(paint), style.copy(color = tint, shadow = shadow))
+	val shown = style.copy(color = tint, shadow = shadow)
+	val layout = remember { Ref<TextLayoutResult>() }
+	BasicText(text, modifier.rainbowText(paint, shown) { layout.value }, shown, onTextLayout = { layout.value = it })
 }

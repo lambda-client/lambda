@@ -25,16 +25,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import com.lambda.config.settings.complex.ColorPlus
 import com.lambda.gui.core.observe
 import kotlin.math.cos
@@ -42,9 +42,13 @@ import kotlin.math.sin
 
 private const val NANOS_PER_SECOND = 1e9
 private const val HUE_STOPS = 6
-private val OVERDRAW = 3.dp
+private val NO_SHADOW = Shadow(Color.Transparent)
 
-fun Modifier.rainbow(color: ColorPlus): Modifier =
+fun Modifier.rainbowText(
+	color: ColorPlus,
+	style: TextStyle,
+	layout: () -> TextLayoutResult?
+): Modifier =
 	composed {
 		val screen = LocalWindowInfo.current.containerSize
 		val phase by observe { color.phase() }
@@ -56,7 +60,8 @@ fun Modifier.rainbow(color: ColorPlus): Modifier =
 
 		onGloballyPositioned { origin = it.positionInRoot() }
 			.drawWithContent {
-				if (!color.rainbow) {
+				val measured = layout()
+				if (!color.rainbow || measured == null) {
 					drawContent()
 					return@drawWithContent
 				}
@@ -64,18 +69,13 @@ fun Modifier.rainbow(color: ColorPlus): Modifier =
 				val radians = Math.toRadians(color.angle.toDouble())
 				val cycle = Offset(cos(radians).toFloat(), sin(radians).toFloat()) * length
 				val start = (cycle * phase) - origin
-				val overdraw = OVERDRAW.toPx()
-				val bounds = Rect(-overdraw, -overdraw, size.width + overdraw, size.height + overdraw)
 
-				drawContext.canvas.saveLayer(bounds, Paint())
-				drawContent()
-				drawRect(
+				drawText(
+					measured,
 					Brush.linearGradient(hues, start, start + cycle, TileMode.Repeated),
-					bounds.topLeft,
-					bounds.size,
-					blendMode = BlendMode.Modulate
+					alpha = style.color.alpha,
+					shadow = style.shadow ?: NO_SHADOW
 				)
-				drawContext.canvas.restore()
 			}
 	}
 
