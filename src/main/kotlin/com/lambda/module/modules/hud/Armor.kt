@@ -61,15 +61,12 @@ object Armor : HudModule(
 
 	@Composable
 	override fun Content() {
-		val worn by observeSafe { slots.map(player::getEquippedStack).filterNot { it.isEmpty } }
+		val worn by observeSafe { slots.map(player::getEquippedStack) }
 		val layout by observe { layout }
 		val snapped by observe { pixelPerfect }
 
 		val pieces = worn.orEmpty()
-		if (pieces.isEmpty()) {
-			HudText("No armor")
-			return
-		}
+		if (pieces.all { it.isEmpty }) return
 		val spacing = Arrangement.spacedBy(ICON_GAP)
 		when (layout) {
 			Layout.Horizontal ->
