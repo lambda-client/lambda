@@ -242,8 +242,10 @@ private fun ScreenMenu(position: Offset, editor: HudEditorState) {
 		MenuLabel("Add HUD Element")
 		hidden.forEach { hud ->
 			MenuItem(hud.name) {
-				hud.anchorX = (position.x / screen.width).coerceIn(0f, 1f)
-				hud.anchorY = (position.y / screen.height).coerceIn(0f, 1f)
+				hud.pinAt(
+					(position.x / screen.width).coerceIn(0f, 1f),
+					(position.y / screen.height).coerceIn(0f, 1f)
+				)
 				hud.enable()
 			}
 		}
@@ -345,6 +347,7 @@ internal fun Modifier.hudEditable(hud: HudModule, editor: HudEditorState): Modif
 					try {
 						drag(down.id) { change ->
 							editor.draggedTo += change.positionChange()
+							hud.follow((editor.drop?.position ?: editor.draggedTo).round())
 							change.consume()
 						}
 					} finally {
