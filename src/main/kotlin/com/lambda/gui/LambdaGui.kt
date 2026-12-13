@@ -69,7 +69,9 @@ import com.lambda.module.modules.client.AutoUpdater
 import com.lambda.sound.LambdaSound
 import com.lambda.sound.SoundHandler.play
 import com.lambda.util.CommunicationUtils.warn
+import com.mojang.blaze3d.textures.GpuTextureView
 import kotlinx.coroutines.Job
+import net.minecraft.client.gui.DrawContext
 import net.minecraft.client.gui.cursor.Cursor
 import org.jetbrains.skia.FontMgr
 import org.jetbrains.skia.impl.Library
@@ -102,6 +104,7 @@ object LambdaGui : Loadable {
 
 	private var settled = true
 	private var hudSettled = true
+	private var hudPrepared = false
 	private var warmingUp by mutableStateOf(false)
 	private var warmedUp = false
 
@@ -217,63 +220,46 @@ object LambdaGui : Loadable {
 
 	internal fun screenFraction(width: Dp) = width.value / REFERENCE_HEIGHT * GuiConfig.scale
 
+	fun renderHud(context: DrawContext) {
+		if (mc.world == null) return
+		val texture = prepareHud() ?: return
+		context.createNewRootLayer()
+		GuiCompositor.submit(context, texture)
+	}
+
 	fun render() {
+		val overlaidHud =
+			if (hudPrepared) null
+			else prepareHud()
+		hudPrepared = false
 		if (broken) return
 		val size = IntSize(mc.window.framebufferWidth, mc.window.framebufferHeight)
 		if (size.width <= 0 || size.height <= 0) return
 		val density = density(size)
 
-		if (!warmedUp) {
-			warmedUp = true
-			warmUp(size, density)
-		}
 		val showsGui = screen != null || leaving
-		beneathHud.collect()
-		aboveHud.collect()
 		beneathGui.collect(showsGui)
 		aboveGui.collect(showsGui)
-		val showsHud = !beneathHud.isEmpty || !aboveHud.isEmpty || (showsHudLayer && Hud.shown.isNotEmpty())
-		val updatesGui = showsGui || !settled
-		val updatesHud = showsHud || !hudSettled
-		if (!updatesGui && !updatesHud) {
-			try {
-				GameTarget.render()
-			} catch (e: Throwable) {
-				if (e is OutOfMemoryError) throw e
-				fail(e)
-			}
-			return
-		}
-
 		try {
-			val gui =
-				if (updatesGui) host ?: createHost()
-				else null
-			val hud =
-				if (updatesHud) hudHost ?: createHudHost()
-				else null
+			overlaidHud?.let(GuiCompositor::blit)
+			if (!showsGui && settled) {
+				GameTarget.render()
+				return
+			}
+			val gui = host ?: createHost()
 			settled = true
-			hudSettled = !showsHud
 
 			Look.refresh()
-			if (gui != null) {
-				observations.refresh()
-				if (screen == Screen.ClickGui) clickGuiObservations.refresh()
-				gui.advance(size, density)
-			}
-			if (hud != null) {
-				hudObservations.refresh()
-				hud.advance(size, density)
-			}
+			observations.refresh()
+			if (screen == Screen.ClickGui) clickGuiObservations.refresh()
+			gui.advance(size, density)
 			GameTarget.render()
-			if (hud != null && hud.needsDraw) hud.draw()
-			val guiRedrawn = gui != null && gui.needsDraw
+			val guiRedrawn = gui.needsDraw
 			if (guiRedrawn) gui.draw()
 
-			if (showsHud) hud?.texture?.let(GuiCompositor::blit)
 			if (showsGui) {
 				GuiCompositor.composite(
-					gui?.texture ?: return,
+					gui.texture ?: return,
 					size.width,
 					size.height,
 					guiRedrawn,
@@ -283,6 +269,39 @@ object LambdaGui : Loadable {
 		} catch (e: Throwable) {
 			if (e is OutOfMemoryError) throw e
 			fail(e)
+		}
+	}
+
+	private fun prepareHud(): GpuTextureView? {
+		if (broken) return null
+		val size = IntSize(mc.window.framebufferWidth, mc.window.framebufferHeight)
+		if (size.width <= 0 || size.height <= 0) return null
+		val density = density(size)
+
+		if (!warmedUp) {
+			warmedUp = true
+			warmUp(size, density)
+		}
+		hudPrepared = true
+		beneathHud.collect()
+		aboveHud.collect()
+		val showsHud = !beneathHud.isEmpty || !aboveHud.isEmpty || (showsHudLayer && Hud.shown.isNotEmpty())
+		if (!showsHud && hudSettled) return null
+
+		try {
+			val hud = hudHost ?: createHudHost()
+			hudSettled = !showsHud
+
+			Look.refresh()
+			hudObservations.refresh()
+			hud.advance(size, density)
+			GameTarget.render()
+			if (hud.needsDraw) hud.draw()
+			return hud.texture.takeIf { showsHud }
+		} catch (e: Throwable) {
+			if (e is OutOfMemoryError) throw e
+			fail(e)
+			return null
 		}
 	}
 
