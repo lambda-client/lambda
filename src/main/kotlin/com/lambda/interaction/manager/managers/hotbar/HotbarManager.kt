@@ -46,6 +46,9 @@ object HotbarManager : Manager<HotbarRequest>(1) {
 	val serverSlot get() = runSafe {
 		interaction.lastSelectedSlot
 	} ?: -1
+
+	val isTemporarySwap get() = activeSlot != -1 && activeRequest?.hotbarConfig?.swapMode == SwapMode.Temporary
+
 	//ToDo: something to manage stacks so the hotbar manager is strictly index based
 	private var previousStack: ItemStack? = null
 	private var swappedTicks = 0

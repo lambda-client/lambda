@@ -29,7 +29,6 @@ import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.Rebr
 import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.RedundantSecondary
 import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.Secondary
 import com.lambda.interaction.manager.managers.breaking.BreakManager.calcBreakDelta
-import com.lambda.interaction.manager.managers.breaking.BreakManager.visibleFace
 import com.lambda.threading.withSafeAutomated
 import com.lambda.util.BlockDropPredictor
 import com.lambda.util.Describable
@@ -70,7 +69,10 @@ class BreakInfo(
 	var breakingTicks = 0
 	var soundsCooldown = 0f
 	var vanillaInstantBreakable = false
-	val rebreakable get() = !vanillaInstantBreakable && type == Primary
+	// NewGrim without a decoy must finish normally, without early STOPs or rebreaks.
+	var vanillaFallback = false
+	val effectiveFudgeFactor get() = if (vanillaFallback) breakConfig.fudgeFactor.coerceAtLeast(1) else breakConfig.fudgeFactor
+	val rebreakable get() = !vanillaInstantBreakable && !vanillaFallback && type == Primary
 	var bypassedDelay = breakConfig.breakMode != BreakMode.OldGrim
 
 	enum class BreakType(
@@ -146,12 +148,12 @@ class BreakInfo(
 			if (breakConfig.swapMode.isEnabled() && breakConfig.swapMode != BreakConfig.SwapMode.Start) swapStack
 			else player.mainHandStack
 		val breakDelta = request.withSafeAutomated { calcBreakDelta(item) }
-		val progress = (breakDelta * breakingTicks) / (getBreakThreshold() + (breakDelta * breakConfig.fudgeFactor))
+		val progress = (breakDelta * breakingTicks) / (getBreakThreshold() + (breakDelta * effectiveFudgeFactor))
 		return if (progress > 0.0f) (progress * 10.0f).toInt().coerceAtMost(9) else -1
 	}
 
 	fun getBreakThreshold() =
-		when (type) {
+		if (vanillaFallback) 1.0f else when (type) {
 			Primary,
 			Rebreak -> breakConfig.breakThreshold
 			else -> 1.0f
@@ -174,7 +176,7 @@ class BreakInfo(
 				PlayerActionC2SPacket(
 					action,
 					pos,
-					visibleFace(pos, context.hitResult.side),
+					context.hitResult.side,
 					sequence
 				)
 			}
