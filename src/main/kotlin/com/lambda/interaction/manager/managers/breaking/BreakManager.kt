@@ -89,10 +89,13 @@ import net.minecraft.client.sound.PositionedSoundInstance
 import net.minecraft.client.sound.SoundInstance
 import net.minecraft.entity.ItemEntity
 import net.minecraft.item.ItemStack
+import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket
 import net.minecraft.sound.SoundCategory
 import net.minecraft.util.Hand
 import net.minecraft.util.math.BlockPos
+import net.minecraft.util.math.Direction
 import net.minecraft.util.math.Box
+import net.minecraft.util.math.Vec3d
 import kotlin.math.max
 
 /**
@@ -506,19 +509,23 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 
 			if (!primary.breaking) return null
 
-			if (primaryConfig.breakMode == BreakMode.OldGrim) {
+			if (primaryConfig.breakMode == BreakMode.OldGrim || primaryConfig.breakMode == BreakMode.NewGrim) {
 				val breakDelta = primary.calcBreakDelta()
 				if (!primary.progressedThisTick) return null
 				if (primary.breakingTicks * breakDelta >= primaryConfig.breakThreshold) return null
 			}
 
+			val decoyPos = if (primaryConfig.breakMode == BreakMode.NewGrim) findDecoyStart() else null
+			if (decoyPos != null && !PacketLimitHandler.canSendPackets(2, PacketType.PlayerAction)) return null
+
 			secondaryBreak =
 				primary.apply {
 					type = Secondary
+					if (decoyPos != null) sendDecoyStart(decoyPos)
 					stopBreakPacket()
 					if (breakConfig.breakMode == BreakMode.OldGrim) oldGrimBreakDelay = 6
 				}
-			PacketLimitHandler.sentPackets(1, PacketType.PlayerAction)
+			PacketLimitHandler.sentPackets(if (decoyPos != null) 2 else 1, PacketType.PlayerAction)
 			return@let
 		}
 
@@ -756,16 +763,17 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 			if (progress >= info.getBreakThreshold()) {
 				if (info.swapInfo.swap && !swapped) return
 
-				if (info.type == Primary) {
-					if (breakConfig.breakMode == BreakMode.OldGrim && oldGrimBreakDelay > 0) return
-					if (!PacketLimitHandler.canSendPackets(1, PacketType.PlayerAction)) return
-				}
+				if (info.type == Primary && breakConfig.breakMode == BreakMode.OldGrim && oldGrimBreakDelay > 0) return
+
+				val decoyPos = if (info.type == Primary && breakConfig.breakMode == BreakMode.NewGrim) findDecoyStart() else null
+				if (info.type == Primary && !PacketLimitHandler.canSendPackets(if (decoyPos != null) 2 else 1, PacketType.PlayerAction)) return
 
 				val sendStopBreak = info.type == Primary
+				if (decoyPos != null) sendDecoyStart(decoyPos)
 				onBlockBreak(info)
 				if (sendStopBreak) {
 					info.stopBreakPacket()
-					PacketLimitHandler.sentPackets(1, PacketType.PlayerAction)
+					PacketLimitHandler.sentPackets(if (decoyPos != null) 2 else 1, PacketType.PlayerAction)
 				}
 				if (swing.isEnabled() && swing != BreakConfig.SwingMode.Start) swingHand(breakConfig.swingType, Hand.MAIN_HAND)
 			} else {
@@ -833,10 +841,13 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 		if (breakMode == BreakMode.OldGrim && info.vanillaInstantBreakable && oldGrimBreakDelay > 0) return false
 		val isGrim = breakMode == BreakMode.Grim
 		val oldGrim = breakMode == BreakMode.OldGrim && !info.vanillaInstantBreakable
+		val newGrim = breakMode == BreakMode.NewGrim && !info.vanillaInstantBreakable
+		val decoyPos = if (newGrim) findDecoyStart() else null
 		val requiresSecondStop = instantBreakable && !info.vanillaInstantBreakable
 
 		if (isGrim) packetCount++
 		else if (oldGrim) packetCount++
+		if (decoyPos != null) packetCount++
 		if (requiresSecondStop) packetCount++
 
 		if (!PacketLimitHandler.canSendPackets(packetCount, PacketType.PlayerAction)) return false
@@ -862,6 +873,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 		if (isGrim) info.stopBreakPacket()
 		info.startBreakPacket()
 		if (oldGrim) info.startBreakPacket(OLD_GRIM_Y_OFFSET)
+		if (decoyPos != null) sendDecoyStart(decoyPos)
 		if (requiresSecondStop) info.stopBreakPacket()
 
 		PacketLimitHandler.sentPackets(packetCount, PacketType.PlayerAction)
@@ -872,6 +884,63 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 
 		return true
 	}
+
+	private fun SafeContext.findDecoyStart(): BlockPos? {
+		val origin = player.blockPos
+
+		for (x in -12..12) {
+			for (y in -6..6) {
+				for (z in -12..12) {
+					val pos = origin.add(x, y, z)
+					if (origin.getSquaredDistance(pos) < 64) continue
+
+					val state = world.getBlockState(pos)
+					if (state.isAir) continue
+					if (state.calcItemBlockBreakingDelta(pos, player.mainHandStack) >= 1) continue
+					if ((0..8).none { state.calcItemBlockBreakingDelta(pos, player.inventory.getStack(it)) >= 1 }) continue
+
+					return pos
+				}
+			}
+		}
+
+		return null
+	}
+
+	private fun SafeContext.sendDecoyStart(pos: BlockPos) {
+		interaction.sendSequencedPacket(world) { sequence: Int ->
+			PlayerActionC2SPacket(
+				PlayerActionC2SPacket.Action.START_DESTROY_BLOCK,
+				pos,
+				Direction.DOWN,
+				sequence
+			)
+		}
+	}
+
+	/**
+	 * A face of [pos] the eyes are actually outside of, preferring [preferred]. Digging
+	 * a face the eyes sit behind is impossible with a real raytrace, so it flags Grim
+	 * PositionBreakA. The stored face can drift into that state as the player moves mid-break.
+	 */
+	context(safeContext: SafeContext)
+	fun visibleFace(pos: BlockPos, preferred: Direction): Direction = with(safeContext) {
+		val eye = player.eyePos
+		if (Box(pos).contains(eye)) return@with preferred
+		if (faceVisible(pos, preferred, eye)) return@with preferred
+
+		return@with Direction.entries.firstOrNull { faceVisible(pos, it, eye) } ?: preferred
+	}
+
+	private fun faceVisible(pos: BlockPos, dir: Direction, eye: Vec3d) =
+		when (dir) {
+			Direction.DOWN -> eye.y <= pos.y
+			Direction.UP -> eye.y >= pos.y + 1
+			Direction.NORTH -> eye.z <= pos.z
+			Direction.SOUTH -> eye.z >= pos.z + 1
+			Direction.WEST -> eye.x <= pos.x
+			Direction.EAST -> eye.x >= pos.x + 1
+		}
 
 	/**
 	 * Wrapper method for calculating block-breaking delta.

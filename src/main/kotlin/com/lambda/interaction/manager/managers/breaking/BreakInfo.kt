@@ -29,6 +29,7 @@ import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.Rebr
 import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.RedundantSecondary
 import com.lambda.interaction.manager.managers.breaking.BreakInfo.BreakType.Secondary
 import com.lambda.interaction.manager.managers.breaking.BreakManager.calcBreakDelta
+import com.lambda.interaction.manager.managers.breaking.BreakManager.visibleFace
 import com.lambda.threading.withSafeAutomated
 import com.lambda.util.BlockDropPredictor
 import com.lambda.util.Describable
@@ -169,10 +170,11 @@ class BreakInfo(
 	private fun breakPacket(action: Action, yAddition: Int) =
 		with(safeContext) {
 			interaction.sendSequencedPacket(world) { sequence: Int ->
+				val pos = with(context.blockPos) { BlockPos(x, y + yAddition, z) }
 				PlayerActionC2SPacket(
 					action,
-					with(context.blockPos) { BlockPos(x, y + yAddition, z) },
-					context.hitResult.side,
+					pos,
+					visibleFace(pos, context.hitResult.side),
 					sequence
 				)
 			}
