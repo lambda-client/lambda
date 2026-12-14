@@ -912,7 +912,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 			PlayerActionC2SPacket(
 				PlayerActionC2SPacket.Action.START_DESTROY_BLOCK,
 				pos,
-				Direction.DOWN,
+				visibleFace(pos, Direction.DOWN),
 				sequence
 			)
 		}
