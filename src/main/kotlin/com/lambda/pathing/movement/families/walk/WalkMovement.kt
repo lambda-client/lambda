@@ -207,8 +207,10 @@ object WalkMovement : Movement {
 		val fanned = hazardous || turning
 
 		val atRest = body.state.onGround && body.state.velocity.horizontalLength() <= MotionConstraints.STOPPED_SPEED
+		val hops = context.constraints.foodTicks <= 0.0 || leading.movement != MovementId.WALK || leading.to.y != body.stance.y
 
 		fun heading(sprint: Boolean, yaw: Double, delay: Int?, keys: MovementKeys = MovementKeys.FORWARD, air: MovementKeys = keys) {
+			if (delay != null && !hops) return
 			val doubtful = delay == null && reach.along(yaw, keys, sprint, HEADING_COMMIT_FRAMES).hitsWall(HEADING_COMMIT_FRAMES)
 			proposals += TrajectoryDecision.Heading(sprint, target, yaw, delay, keys, air, doubtful = doubtful)
 		}
@@ -223,6 +225,7 @@ object WalkMovement : Movement {
 		}
 
 		fun pivot(sprint: Boolean, yaw: Double, delay: Int?) {
+			if (delay != null && !hops) return
 			if (atRest && abs(Rotation.wrap(yaw - body.state.rotation.yaw)) > context.constraints.maxYawDegreesPerFrame) {
 				proposals += TrajectoryDecision.Heading(sprint, target, yaw, delay, pivot = true)
 			}

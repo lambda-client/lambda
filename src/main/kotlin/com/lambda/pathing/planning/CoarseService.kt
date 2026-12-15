@@ -433,6 +433,11 @@ internal class CoarseService(
 				return
 			}
 			val why = planner.unreachableReport ?: planner.routeFailureReport()
+			if (state.sprintFallback(start, speeds[leg])) {
+				LOG.debug("No coarse route from {} to {} without sprinting; planning leg {} with sprints priced by food", start, state.goal, leg)
+				dirty[leg] = true
+				return
+			}
 			if (grow(leg)) return
 			return fail(leg, start, "no coarse route to the goal: $why")
 		}

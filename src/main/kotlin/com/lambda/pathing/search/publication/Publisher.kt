@@ -319,6 +319,7 @@ internal class Publisher(
 				trace = probe.traceOf(tail),
 				jumps = parent.jumps,
 				edits = if (edits.isEmpty()) link.edits else link.edits + edits.map { it.cell },
+				foodCost = link.foodAfter(tail),
 			)
 		}
 		if (!frames.last().state.onGround) {

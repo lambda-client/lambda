@@ -104,6 +104,7 @@ internal class GraftContexts(
 			parent = anchor,
 			inputs = inputs,
 			edits = rollout.editsBefore(inputs.size).takeIf { it.isNotEmpty() }?.let { anchor.edits + it } ?: anchor.edits,
+			foodCost = anchor.foodAfter(rollout.frames),
 		)
 	}
 }

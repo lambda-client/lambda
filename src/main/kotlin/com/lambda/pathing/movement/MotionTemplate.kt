@@ -55,6 +55,8 @@ class MotionTemplate internal constructor(
 	private val strideCost: Double?,
 	private val via: Via?,
 	private val maxRise: Double = Double.POSITIVE_INFINITY,
+	baseTicks: Double? = null,
+	private val jumpFoodTicks: Double = 0.0,
 ) {
 	data class ArcSpec(
 		val modes: List<LaunchMode> = LaunchMode.entries,
@@ -65,6 +67,8 @@ class MotionTemplate internal constructor(
 		val runUpNeeded: ((Double) -> Boolean)? = null,
 		val exactOnly: Boolean = false,
 		val fallLimits: FallLimits? = null,
+		val reserve: List<LaunchMode> = emptyList(),
+		val reserveTicks: Double = 0.0,
 	)
 
 	init {
@@ -77,6 +81,8 @@ class MotionTemplate internal constructor(
 	private fun target(origin: Stance): Stance = origin.offset(dx, dy, dz)
 
 	internal val minimumTicks: Double = minOf(lowerBoundTicks, strideCost ?: lowerBoundTicks)
+
+	internal val heuristicTicks: Double = baseTicks ?: minimumTicks
 
 	internal val bounceDrop: Int? get() = arc?.bounceDrop
 
@@ -113,14 +119,16 @@ class MotionTemplate internal constructor(
 		val riseHeight = realRise(view, origin)
 		spec.riseAdmission?.let { admits -> if (!admits(riseHeight)) return if (ledges) ledgeEdge(view, origin) else null }
 		val momentum = spec.runUpNeeded?.invoke(riseHeight) == true
+		var reserved = false
 		val probed = JumpArcProbe.probe(view, origin, dx, dz, riseHeight, spec.modes, launchHeight = origin.y + launchOffset, everyLaunch = !momentum)
+			?: spec.reserve.takeIf { it.isNotEmpty() }?.let { JumpArcProbe.probe(view, origin, dx, dz, riseHeight, it, launchHeight = origin.y + launchOffset, everyLaunch = !momentum) }?.also { reserved = true }
 			?: return if (ledges) ledgeEdge(view, origin) else null
 		if (harms(view, origin, probed.solution, riseHeight)) return null
 		if (probed.solution.mode.jumps && Footing.partialUnderfoot(view, origin.x, origin.y, origin.z) && !launchesFromFooting(view, origin, probed.solution)) return if (ledges) ledgeEdge(view, origin) else null
 		val detour = probed.solution.via?.detour(dx, dz, probed.solution.lateralOffset) ?: 0.0
 		val runUp = if (momentum) standingRunUpTicks(view, origin, probed.solution) ?: return null else null
 		return edgeOf(
-			origin, lowerBoundTicks + detour / CoarseMoveRates.jumpBlocksPerTick(spec.modes.any { it.sprint }) + (runUp ?: 0), probed.reads,
+			origin, lowerBoundTicks + detour / CoarseMoveRates.jumpBlocksPerTick(spec.modes.any { it.sprint }) + (runUp ?: 0) + if (reserved) spec.reserveTicks else 0.0, probed.reads,
 			launch = probed.solution,
 			standingStart = runUp != null || standingStartViable(view, origin, spec.modes, probed.solution, riseHeight),
 		)
@@ -205,8 +213,14 @@ class MotionTemplate internal constructor(
 		)
 	}
 
-	private fun ticks(view: CoarseVoxelView, origin: Stance): Double =
-		if (strideCost != null && realRise(view, origin) <= CoarseMoveRates.FREE_STEP_RISE) strideCost else lowerBoundTicks
+	private fun ticks(view: CoarseVoxelView, origin: Stance): Double {
+		if (strideCost != null && realRise(view, origin) <= CoarseMoveRates.FREE_STEP_RISE) return strideCost
+		if (jumpFoodTicks > 0.0 && steppedWithoutJump(view, origin)) return lowerBoundTicks - jumpFoodTicks
+		return lowerBoundTicks
+	}
+
+	private fun steppedWithoutJump(view: CoarseVoxelView, origin: Stance): Boolean =
+		view.medium(origin.x, origin.y, origin.z) == Medium.CLIMBABLE || Footing.walkable(view, origin, target(origin), Footing.WALK_RISE)
 
 	private fun edgeOf(
 		origin: Stance,

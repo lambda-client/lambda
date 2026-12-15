@@ -54,8 +54,9 @@ object JumpMovement : Movement {
 
 	override fun decisions(context: DecisionContext): List<TrajectoryDecision> {
 		if (context.edge.movement == MovementId.DROP && DropMovement.walkOff(context) != null) return emptyList()
+		if (context.constraints.foodTicks > 0.0 && context.edge.movement == MovementId.WALK && context.edge.to.y <= context.edge.from.y) return emptyList()
 		val solutions = JumpDecisions.solutionsFor(context)
-			.filter { context.constraints.sprintModes.contains(it.sprint) }
+			.filter { context.constraints.sprints(it.sprint, context.edge) }
 			.distinctBy { Triple(it.mode, it.launchOffset to it.lateralOffset, it.via) }
 			.sortedByDescending { it.margin }
 

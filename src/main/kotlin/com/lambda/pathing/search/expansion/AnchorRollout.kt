@@ -30,6 +30,7 @@ import com.lambda.pathing.movement.ProgramContext
 import com.lambda.pathing.movement.SteeringField
 import com.lambda.pathing.movement.TrajectoryDecision
 import com.lambda.pathing.physics.FallRule
+import com.lambda.pathing.physics.MovementSimulationInput
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.physics.PlayerPhysicsProfile
 import com.lambda.pathing.physics.besideHoney
@@ -134,7 +135,7 @@ internal class AnchorRollout(
 			action = action,
 			chain = chain,
 			movement = movement,
-			program = doors.along(program, anchor, field.chain(anchor.stance, action.step, DOOR_LOOKAHEAD), anchor.worldOver(environment)),
+			program = doors.along(shedSprint(program, anchor), anchor, field.chain(anchor.stance, action.step, DOOR_LOOKAHEAD), anchor.worldOver(environment)),
 			evaluator = RolloutEvaluator(
 				anchor.state, points, route.goalPoint, config,
 				allowHorizontalContact = wallContact() || movement.inMedium || movement.allowsWallContact || Footing.involvesPartial(field.view, action.step.x, action.step.y, action.step.z) ||
@@ -299,8 +300,22 @@ internal class AnchorRollout(
 				jumps = anchor.jumps + groundJumps(anchor.state, frames),
 				chain = prepared.chain,
 				edits = prepared.raw?.editsBefore(frames.size)?.takeIf { it.isNotEmpty() }?.let { anchor.edits + it } ?: anchor.edits,
+				foodCost = anchor.foodAfter(frames),
 			),
 		)
+	}
+
+	private fun shedSprint(program: ControlProgram, anchor: ValueAnchor): ControlProgram {
+		val state = anchor.state
+		if (config.foodTicks <= 0.0 || !state.isSprinting || !state.onGround || state.touchingWater) return program
+		return object : ControlProgram {
+			override fun input(frame: Int, observed: MovementSimulationState): MovementSimulationInput {
+				val input = program.input(frame, observed)
+				return if (frame == 0 && !input.sprint && !input.jump) input.copy(forward = 0.0, strafe = 0.0) else input
+			}
+
+			override fun defersStop(frame: Int): Boolean = program.defersStop(frame)
+		}
 	}
 
 	private companion object {

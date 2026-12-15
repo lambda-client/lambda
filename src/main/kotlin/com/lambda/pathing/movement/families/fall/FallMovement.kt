@@ -61,7 +61,7 @@ object FallMovement : Movement {
 		if (view.medium(from.x, from.y, from.z) == Medium.WATER) {
 			if (to.x != from.x || to.z != from.z) {
 				val movement = if (view.medium(to.x, to.y, to.z) == Medium.WATER) MovementId.ENTER_WATER else MovementId.EXIT_WATER
-				return context.constraints.sprintModes.map { SwimDecision(to, it, movement) }
+				return context.constraints.waterSprintModes.map { SwimDecision(to, it, movement) }
 			}
 			return listOf(DiveDecision(to, surface = !WaterCells.submerged(view, to.x, to.y, to.z), aim = to, reach = from.y - to.y))
 		}
@@ -94,7 +94,7 @@ object FallMovement : Movement {
 			FallDecision(to, solution, water, plunge?.depth ?: 0.0, plunge?.ticks ?: 0, swimOn = swimOn, contact = contact)
 		}
 		if (!water || falls.isNotEmpty()) return falls
-		return context.constraints.sprintModes.map { SwimDecision(to, it, MovementId.ENTER_WATER) }
+		return context.constraints.waterSprintModes.map { SwimDecision(to, it, MovementId.ENTER_WATER) }
 	}
 
 	private fun centreWindow(from: Stance, to: Stance): ClosedFloatingPointRange<Double>? {

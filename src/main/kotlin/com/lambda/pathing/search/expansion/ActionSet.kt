@@ -133,7 +133,7 @@ internal class ActionSet(
 		val follow = ArrayList<TrajectoryDecision>()
 		var offset = -FOLLOW_SPREAD_DEGREES
 		while (offset <= FOLLOW_SPREAD_DEGREES) {
-			for (delay in 0..FOLLOW_MAX_DELAY) for (sprint in config.sprintModes) {
+			for (delay in if (config.foodTicks > 0.0) listOf(null) else (0..FOLLOW_MAX_DELAY).toList()) for (sprint in config.sprintModes) {
 				follow += TrajectoryDecision.Heading(sprint, step, heading + offset, delay, descent = config.maxSafeFallDistance)
 			}
 			offset += FOLLOW_YAW_STEP_DEGREES

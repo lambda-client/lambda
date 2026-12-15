@@ -320,7 +320,7 @@ internal object PlanDump {
 		allowDeepDropJumps, allowSwimming, true,
 		fallLimits.acceptedDamage, fallLimits.safeFallDistance, fallLimits.fallDamageMultiplier,
 		hazards == HazardRules.IGNORE_ALL, allowDiving, false, allowNeoJumps,
-		hazards.avoidFire, hazards.avoidCacti, hazards.sneakOnMagma, airReserve, hazards.openDoors, allowSprint, fallLimits.roundsUp,
+		hazards.avoidFire, hazards.avoidCacti, hazards.sneakOnMagma, airReserve, hazards.openDoors, allowSprint, fallLimits.roundsUp, foodTicks, sprintIfNeeded, swimPose,
 	).joinToString(" ")
 
 	private fun readOptions(parts: List<String>) = SimpleMoveOptions(
@@ -352,6 +352,9 @@ internal object PlanDump {
 		allowNeoJumps = parts.getOrNull(21)?.toBoolean() ?: false,
 		airReserve = parts.getOrNull(OPTIONS_HAZARDS + 3)?.toInt() ?: SimpleMoveOptions.DEFAULT_AIR_RESERVE,
 		allowSprint = parts.getOrNull(OPTIONS_HAZARDS + 5)?.toBoolean() ?: true,
+		foodTicks = parts.getOrNull(OPTIONS_HAZARDS + 7)?.toDouble() ?: 0.0,
+		sprintIfNeeded = parts.getOrNull(OPTIONS_HAZARDS + 8)?.toBoolean() ?: false,
+		swimPose = parts.getOrNull(OPTIONS_HAZARDS + 9)?.toBoolean() ?: true,
 	)
 
 	private fun MotionConstraints.dump(): String = listOf(
@@ -359,7 +362,7 @@ internal object PlanDump {
 		sprintModes.joinToString(",").ifEmpty { "-" },
 		touchArrival, touchRestRadius, maxSafeFallDistance,
 		fallLimits.acceptedDamage, fallLimits.safeFallDistance, fallLimits.fallDamageMultiplier, avoidLavaEdges, airReserve,
-		look?.factor ?: "-", hand?.speed ?: "-", hand?.acceleration ?: "-", hand?.noise ?: "-", openDoors, closeDoors, fallLimits.roundsUp,
+		look?.factor ?: "-", hand?.speed ?: "-", hand?.acceleration ?: "-", hand?.noise ?: "-", openDoors, closeDoors, fallLimits.roundsUp, foodTicks, sprintIfNeeded,
 	).joinToString(" ")
 
 	private fun readSearchConfig(parts: List<String>) = MotionConstraints(
@@ -382,6 +385,8 @@ internal object PlanDump {
 		},
 		openDoors = parts.getOrNull(SEARCH_FALL_LIMITS + 9)?.toBoolean() ?: false,
 		closeDoors = parts.getOrNull(SEARCH_FALL_LIMITS + 10)?.toBoolean() ?: false,
+		foodTicks = parts.getOrNull(SEARCH_FALL_LIMITS + 12)?.toDouble() ?: 0.0,
+		sprintIfNeeded = parts.getOrNull(SEARCH_FALL_LIMITS + 13)?.toBoolean() ?: false,
 	)
 
 	private fun MovementSimulationState.dump(keyword: String = "state"): String = listOf(

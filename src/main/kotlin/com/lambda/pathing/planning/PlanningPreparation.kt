@@ -28,6 +28,7 @@ import com.lambda.pathing.movement.CoarseMoveRates
 import com.lambda.pathing.movement.MotionConstraints
 import com.lambda.pathing.movement.SimpleMoveOptions
 import com.lambda.pathing.movement.families.neo.NeoMovement
+import com.lambda.pathing.physics.Exhaustion
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.physics.PlayerPhysicsProfile
 import com.lambda.pathing.physics.Vanilla
@@ -46,6 +47,7 @@ import net.minecraft.state.property.Properties
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Direction
 import net.minecraft.util.math.Vec3d
+import net.minecraft.world.Difficulty
 import java.nio.file.Path
 import kotlin.math.ceil
 import kotlin.math.hypot
@@ -96,10 +98,11 @@ internal fun resolveGoalStance(player: ClientPlayerEntity, goal: Stance): Stance
 
 private const val UNLIMITED_FALL_DAMAGE = 100_000
 
-internal fun PlayerPhysicsProfile.planned(config: PathingConfig): PlayerPhysicsProfile =
+internal fun PlayerPhysicsProfile.planned(config: PathingConfig, player: ClientPlayerEntity): PlayerPhysicsProfile =
 	copy(
 		canDrown = canDrown && !config.unlimitedAir,
 		look = MouseLook(MouseLook.factor(MinecraftClient.getInstance().options.mouseSensitivity.value)),
+		foodPrice = if (player.abilities.invulnerable || player.entityWorld.difficulty == Difficulty.PEACEFUL) 0.0 else foodTicksPerExhaustion(config, player.hungerManager.foodLevel),
 	)
 
 internal fun preparePlanning(
@@ -122,8 +125,10 @@ internal fun preparePlanning(
 	val acceptedFallDamage = if (config.ignoreFallDamage) UNLIMITED_FALL_DAMAGE else (config.fallDamageLimit * Vanilla.HEALTH_PER_HEART).toInt()
 	val fallLimits = player.fallLimits(acceptedDamage = acceptedFallDamage, roundsUp = config.roundFallDamageUp)
 	val airReserve = (Vanilla.MAX_AIR - (config.diveSeconds * Vanilla.TICKS_PER_SECOND).roundToInt()).coerceIn(0, Vanilla.MAX_AIR - 1)
-	val profile = PlayerPhysicsProfile.capture(player).planned(config)
-	val sprints = config.allowSprint && !config.saveFood && profile.canSprint
+	val profile = PlayerPhysicsProfile.capture(player).planned(config, player)
+	val foodTicks = profile.foodPrice
+	val sprintable = config.allowSprint && profile.canSprint
+	val sprints = sprintable && foodTicks <= 0.0
 	val moveOptions = SimpleMoveOptions(
 		allowClimbing = config.allowClimbing,
 		allowSwimming = config.allowSwimming,
@@ -132,12 +137,14 @@ internal fun preparePlanning(
 		allowSlimeBounces = config.allowSlimeBounces,
 		maxBounceDrop = config.maxBounceDrop,
 		allowSprint = sprints,
+		sprintIfNeeded = sprintable && !sprints,
+		swimPose = sprintable,
 		allowNeoJumps = config.allowNeoJumps && sprints && turnSpeed >= NeoMovement.MIN_TURN_DEGREES_PER_FRAME &&
 				(hand == null || hand.acceleration >= NeoMovement.MIN_TURN_DEGREES_PER_FRAME),
 		fallLimits = fallLimits,
 		hazards = config.hazards,
 		airReserve = airReserve,
-		jumpPenaltyTicks = if (config.saveFood) SAVE_FOOD_JUMP_TICKS else 0.0,
+		foodTicks = foodTicks,
 		frontierTicksPerBlock = config.frontierTicksPerBlock,
 	)
 	val seedConfig = MotionConstraints(
@@ -148,7 +155,8 @@ internal fun preparePlanning(
 		touchRestRadius = config.touchRestRadius,
 		fallLimits = fallLimits,
 		sprintModes = if (sprints) listOf(true, false) else listOf(false),
-		jumpPenaltyTicks = if (config.saveFood) SAVE_FOOD_JUMP_TICKS else 0.0,
+		sprintIfNeeded = sprintable && !sprints,
+		foodTicks = foodTicks,
 		avoidLavaEdges = config.avoidLavaEdges,
 		airReserve = airReserve,
 		look = profile.look,
@@ -232,7 +240,10 @@ private const val MAX_ENTRY_HORIZONTAL_SPEED = 0.6
 
 private const val MAX_ENTRY_ASCENT_SPEED = 0.5
 
-private const val SAVE_FOOD_JUMP_TICKS = 20.0
+internal fun foodTicksPerExhaustion(config: PathingConfig, foodLevel: Int): Double {
+	if (!config.saveFood && foodLevel > config.saveFoodAt) return 0.0
+	return config.foodPrice * Vanilla.TICKS_PER_SECOND / Exhaustion.PER_FOOD_POINT
+}
 
 private fun footing(player: ClientPlayerEntity, initial: MovementSimulationState): Stance? {
 	if (!initial.onGround || standsOn(player, stanceOf(initial))) return null

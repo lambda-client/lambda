@@ -177,7 +177,7 @@ internal class SearchLoop(
 				(outcome as? Outcome.Anchored)?.let { landed += it.anchor }
 			}
 			val ahead = landed.filter { (graft.lead(it) ?: Int.MIN_VALUE) > 0 }.sortedByDescending { graft.lead(it) }
-			val rest = landed.filter { (graft.lead(it) ?: Int.MIN_VALUE) <= 0 }.sortedBy { it.elapsed + field.guide(it.stance) }
+			val rest = landed.filter { (graft.lead(it) ?: Int.MIN_VALUE) <= 0 }.sortedBy { it.cost + field.guide(it.stance) }
 			layer = ahead.distinctPerStance(LINE_BEAM_PER_STANCE).take(LINE_BEAM) + rest.distinctPerStance(LINE_BEAM_PER_STANCE).take(LINE_BEAM_OFF_SPINE)
 		}
 	}
@@ -209,6 +209,7 @@ internal class SearchLoop(
 			parent = null,
 			inputs = emptyList(),
 			edits = rootEdits,
+			foodRate = config.foodTicks,
 		)
 		searchConfig.exploration?.taboo?.let(root::attempt)
 		frontier.admit(root, incumbentScore = null)

@@ -29,6 +29,9 @@ import com.lambda.pathing.movement.families.neo.NeoMovement
 import com.lambda.pathing.movement.families.walk.WalkMovement
 import com.lambda.pathing.movement.families.water.DiveMovement
 import com.lambda.pathing.movement.families.water.SwimMovement
+import com.lambda.pathing.physics.Exhaustion
+import kotlin.math.hypot
+import kotlin.math.sqrt
 
 class MovementCatalog private constructor(
 	val movements: List<Movement>,
@@ -73,15 +76,37 @@ class MovementCatalog private constructor(
 				specs += contributed
 				true
 			}
-			val templates = specs.mapNotNull { it.walking(options.allowSprint) }.mapIndexed { index, spec -> spec.toTemplate(MotionTemplateId(index)) }
+			val templates = specs.mapNotNull { it.walking(options.allowSprint, options.sprintIfNeeded)?.priced(options) }.mapIndexed { index, spec -> spec.toTemplate(MotionTemplateId(index)) }
 			return MovementCatalog(active, templates, owners, options)
 		}
 	}
 }
 
-private fun TemplateSpec.walking(sprints: Boolean): TemplateSpec? {
+private fun TemplateSpec.walking(sprints: Boolean, ifNeeded: Boolean): TemplateSpec? {
 	val arc = arc ?: return this
 	if (sprints) return this
 	val modes = arc.modes.filterNot { it.sprint }
-	return if (modes.isEmpty()) null else copy(arc = arc.copy(modes = modes))
+	val reserve = if (ifNeeded && movement in JUMPING && arc.bounceDrop == null) arc.modes.filter { it.sprint } else emptyList()
+	return if (modes.isNotEmpty()) copy(arc = arc.copy(modes = modes, reserve = reserve)) else if (reserve.isNotEmpty()) this else null
+}
+
+private val JUMPING = setOf(MovementId.JUMP, MovementId.STEP_UP, MovementId.LADDER_CATCH, MovementId.NEO)
+
+private val GROUND = setOf(MovementId.WALK, MovementId.STEP_UP, MovementId.WALK_OFF, MovementId.DROP)
+
+private fun TemplateSpec.priced(options: SimpleMoveOptions): TemplateSpec {
+	if (options.foodTicks <= 0.0) return this
+	val sprinting = arc?.modes?.let { modes -> modes.isNotEmpty() && modes.all { it.sprint } } ?: options.allowSprint
+	val ground = if (options.allowSprint && movement in GROUND || sprinting && !options.allowSprint) Exhaustion.SPRINT_PER_BLOCK * hypot(dx.toDouble(), dz.toDouble()) else 0.0
+	val jumps = when {
+		arc?.bounceDrop != null -> arc.bounces + if (arc.modes.all { it.jumps }) 1 else 0
+		movement in JUMPING -> 1
+		else -> 0
+	}
+	val water = if (movement in MovementId.AQUATIC) Exhaustion.WATER_PER_BLOCK * sqrt((dx * dx + dy * dy + dz * dz).toDouble()) else 0.0
+	val spent = ground + jumps * Exhaustion.jump(sprinting) + water
+	val reserveTicks = if (arc?.reserve?.isNotEmpty() == true) options.foodTicks * (Exhaustion.SPRINT_JUMP - Exhaustion.WALK_JUMP + Exhaustion.SPRINT_PER_BLOCK * hypot(dx.toDouble(), dz.toDouble())) else 0.0
+	if (spent <= 0.0) return this
+	val jumpFood = if (arc == null && movement == MovementId.STEP_UP) options.foodTicks * jumps * Exhaustion.jump(sprinting) else 0.0
+	return copy(arc = arc?.copy(reserveTicks = reserveTicks), jumpFoodTicks = jumpFood, cost = cost + options.foodTicks * spent, strideCost = strideCost?.plus(options.foodTicks * (ground + water)), heuristicTicks = heuristicTicks ?: minOf(cost, strideCost ?: cost))
 }

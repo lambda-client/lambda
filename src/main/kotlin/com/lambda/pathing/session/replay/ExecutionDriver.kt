@@ -306,6 +306,7 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 		afterInput: Boolean,
 	): Continued {
 		if (deviation is ExecutionDeviation.Protocol) return Continued.NO
+		if (deviation is ExecutionDeviation.PhysicsProfile && (deviation.expected.canSprint != deviation.actual.canSprint || !deviation.expected.pricesFoodLike(deviation.actual))) return Continued.NO
 		val replay = walk.replay?.takeIf { it.path === path && it.repairDeadline == null && !it.holding } ?: return Continued.NO
 		if (replay.bridged && !afterInput && frame == 0) return Continued.NO
 		val world = walk.journey?.world ?: return Continued.NO

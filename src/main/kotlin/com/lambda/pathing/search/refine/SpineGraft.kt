@@ -58,6 +58,7 @@ internal class PlantMemo {
 			jumps = anchor.jumps + landed.jumps - from.jumps,
 			chain = landed.chain,
 			edits = if (landed.edits === from.edits) anchor.edits else landed.edits,
+			foodCost = anchor.foodCost + landed.foodCost - from.foodCost,
 		)
 	}
 

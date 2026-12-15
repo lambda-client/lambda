@@ -230,6 +230,7 @@ object PathingManager : Manager<PathingRequest>(0) {
 			PathingWorlds.expire()
 			if (handleDeath()) return@listen
 			followBody()
+			session?.let { with(it) { stopIfHungry() } }
 			spares.expire()
 			val walk = session
 			updateLeases(walk)

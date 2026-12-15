@@ -273,8 +273,8 @@ internal class Frontier(
 		if (bucket.any { it.preferredForBeamOver(anchor) }) return
 		bucket.removeAll { anchor.preferredForBeamOver(it) }
 		if (bucket.size >= perKey) {
-			val worst = bucket.maxBy { it.elapsed }
-			if (worst.elapsed <= anchor.elapsed) return
+			val worst = bucket.maxBy { it.cost }
+			if (worst.cost <= anchor.cost) return
 			bucket.remove(worst)
 		}
 		bucket += anchor
@@ -289,8 +289,8 @@ internal class Frontier(
 	private fun progressOf(stance: Stance): Int = routeIndex[stance] ?: deepestProgress
 
 	private fun entryFor(anchor: ValueAnchor, guide: Double, sequence: Long = insertionSequence++) = OpenEntry(
-		order = anchor.elapsed + momentumAdjusted(anchor, guide) + anchor.pendingSurcharge + config.jumpPenaltyTicks * anchor.jumps,
-		bound = anchor.elapsed +
+		order = anchor.cost + momentumAdjusted(anchor, guide) + anchor.pendingSurcharge,
+		bound = anchor.cost +
 				(field.lowerBound(anchor.stance) - MOMENTUM_CREDIT_MAX_TICKS).coerceAtLeast(0.0),
 		anchor = anchor,
 		sequence = sequence,
@@ -298,6 +298,7 @@ internal class Frontier(
 
 	private fun ValueAnchor.preferredForBeamOver(other: ValueAnchor): Boolean =
 		elapsed <= other.elapsed &&
+				foodCost <= other.foodCost &&
 				speed >= other.speed - SPEED_DOMINANCE_SLACK &&
 				collisionEvents <= other.collisionEvents &&
 				inputSwitches <= other.inputSwitches

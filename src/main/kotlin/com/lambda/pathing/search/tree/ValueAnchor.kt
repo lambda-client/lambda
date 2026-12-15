@@ -28,6 +28,7 @@ import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.rollout.SimulatedTrajectoryFrame
 import com.lambda.pathing.search.SearchProbe
 import com.lambda.pathing.search.expansion.collisionEvents
+import com.lambda.pathing.search.expansion.exhaustion
 import com.lambda.pathing.search.expansion.inputSwitches
 import com.lambda.pathing.world.snapshot.CellEdit
 import com.lambda.pathing.world.snapshot.SnapshotSimulationEnvironment
@@ -46,7 +47,11 @@ internal class ValueAnchor(
 	val jumps: Int = 0,
 	val chain: List<Stance> = emptyList(),
 	val edits: List<CellEdit> = parent?.edits ?: emptyList(),
+	val foodRate: Double = parent?.foodRate ?: 0.0,
+	val foodCost: Double = parent?.foodCost ?: 0.0,
 ) : BodyState {
+	val cost: Double get() = elapsed + foodCost
+
 	@Volatile
 	private var world: SnapshotSimulationEnvironment? = null
 
@@ -100,9 +105,12 @@ internal class ValueAnchor(
 	var momentumCredit: Double = Double.NaN
 	var momentumTurnCost: Double = 0.0
 
-	fun continuation() = ValueAnchor(state, stance, elapsed, collisionEvents, inputSwitches, parent, inputs, decision, trace, jumps, edits = edits)
+	fun continuation() = ValueAnchor(state, stance, elapsed, collisionEvents, inputSwitches, parent, inputs, decision, trace, jumps, edits = edits, foodRate = foodRate, foodCost = foodCost)
 
 	fun restingChild() = ValueAnchor(state, stance, elapsed, collisionEvents, inputSwitches, this, emptyList(), jumps = jumps, edits = edits)
+
+	fun foodAfter(frames: List<SimulatedTrajectoryFrame>, from: MovementSimulationState = state): Double =
+		if (foodRate <= 0.0) foodCost else foodCost + foodRate * exhaustion(from, frames)
 
 	fun lineFrom(root: ValueAnchor?): List<ValueAnchor> =
 		generateSequence(this) { it.parent }
@@ -130,7 +138,7 @@ internal class ValueAnchor(
 }
 
 internal fun ValueAnchor.arrivalEstimate(guide: Double, allowance: Double = 0.0): Double =
-	elapsed + guide + allowance
+	cost + guide + allowance
 
 internal fun ValueField.guideFor(anchor: ValueAnchor): Double = guide(anchor.stance, SpeedClass.of(anchor.speed))
 

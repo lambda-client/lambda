@@ -91,7 +91,7 @@ object LadderCatchMovement : Movement {
 
 		val solutions = (listOfNotNull(catches.firstOrNull(), edge.launch) + catches.drop(1))
 			.distinctBy { it.mode to it.launchOffset }
-			.filter { context.constraints.sprintModes.contains(it.sprint) }
+			.filter { context.constraints.sprints(it.sprint, edge) }
 
 		return solutions.flatMap { solution ->
 			delays(context, solution).map { delay ->

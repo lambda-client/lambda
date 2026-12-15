@@ -34,7 +34,7 @@ internal class DiveProgram(decision: DiveDecision, context: ProgramContext) : Co
 	private val surface = decision.surface
 	private var breathing = decision.breathe && !decision.detour
 	private val turning = context.constraints.turning
-	private val sprint = context.constraints.sprintModes.first()
+	private val sprint = context.constraints.waterSprintModes.first()
 	private val targetX = decision.aim.x + 0.5
 	private val targetY = decision.aim.y + BODY_CENTER
 	private val targetZ = decision.aim.z + 0.5
@@ -66,7 +66,7 @@ internal class DiveProgram(decision: DiveDecision, context: ProgramContext) : Co
 			forward = 1.0,
 			sprint = sprint,
 			jump = if (observed.swimming) (!surface || shaft) && dy > (if (falling) 0.0 else maxOf(SWIM_MARGIN, coast)) else dy > (if (falling) 0.0 else RISE_WITH_JUMP),
-			sneak = (if (observed.swimming) dy < minOf(-SWIM_MARGIN, coast) else sprint && dy <= 0.0 && !observed.onGround) && !clippedOverDrop(observed),
+			sneak = (if (observed.swimming) dy < minOf(-SWIM_MARGIN, coast) else if (sprint) dy <= 0.0 && !observed.onGround else dy < -SWIM_MARGIN && !observed.onGround) && !clippedOverDrop(observed),
 			rotation = turning.turn(observed, Rotation(yaw, pitch)),
 		)
 	}

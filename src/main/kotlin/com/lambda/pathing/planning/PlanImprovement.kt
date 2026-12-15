@@ -48,7 +48,7 @@ internal class PlanImprovement(
 
 	private fun run(refiner: PlanRefiner, spine: PublishedPath, began: Long, live: Boolean, published: Boolean): PathPlanResult {
 		val label = if (live) "Live improver" else "Rehearsal improver"
-		var plan = PlanRefiner.Plan(spine.plan.segments, spine.legTouches)
+		var plan = PlanRefiner.of(spine.plan, spine.legTouches)
 		var best = spine
 		val versions = HashMap<Int, Pair<PlanRefiner.Plan, PublishedPath>>()
 		versions[spine.publicationSequence] = plan to spine

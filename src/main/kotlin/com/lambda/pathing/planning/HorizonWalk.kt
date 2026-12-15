@@ -69,8 +69,10 @@ internal fun walkHorizon(
 		return seed.published(started, goal, partial || seed.sourceRoute.goal != goal, sequence)
 	}
 
+	val catalog = planner.moves.catalog
+	val constraints = if (seedConfig.sprintIfNeeded && catalog.options.allowSprint) seedConfig.copy(sprintModes = listOf(true, false), sprintIfNeeded = false) else seedConfig
 	val result = SearchLoop(
-		route, planner.moves.catalog, field, initial, profile, snapshot, seedConfig, searchConfig,
+		route, catalog, field, initial, profile, snapshot, constraints, searchConfig,
 		onPublish = { step, arrives ->
 			if (!cancelled()) {
 				publish(stamp(step, partial = !arrives, sequence = published + 1), published > 0)

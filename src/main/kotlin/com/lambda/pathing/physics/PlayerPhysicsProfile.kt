@@ -53,6 +53,7 @@ data class PlayerPhysicsProfile(
 	val useItemSpeed: Float = Vanilla.USING_ITEM_SPEED_FACTOR,
 	val look: MouseLook? = null,
 	val blockReach: Double = Vanilla.BLOCK_REACH,
+	val foodPrice: Double = 0.0,
 ) {
 	val swimHeight: Double get() = if (standingEyeHeight < Vanilla.SWIM_HEIGHT) 0.0 else Vanilla.SWIM_HEIGHT
 
@@ -82,7 +83,10 @@ data class PlayerPhysicsProfile(
 				canDrown == other.canDrown &&
 				useItemSpeed == other.useItemSpeed &&
 				look == other.look &&
-				blockReach.closeTo(other.blockReach)
+				blockReach.closeTo(other.blockReach) &&
+				pricesFoodLike(other)
+
+	fun pricesFoodLike(other: PlayerPhysicsProfile): Boolean = (foodPrice > 0.0) == (other.foodPrice > 0.0)
 
 	private fun Double.closeTo(other: Double): Boolean =
 		abs(this - other) <= PROFILE_EPSILON * max(1.0, max(abs(this), abs(other)))

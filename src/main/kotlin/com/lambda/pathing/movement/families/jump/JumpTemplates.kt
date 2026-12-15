@@ -52,7 +52,7 @@ internal object JumpTemplates {
 					val stretched = !offered && stretching && maxOf(abs(dx), abs(dz)) <= options.maxJumpSpan && stretched(dx, dz, rise, options)
 					if (!offered && !stretched) continue
 					val wide = stretched || maxOf(abs(dx), abs(dz)) > tuned
-					val cost = (context.costs.jumpCandidateCost(hypot(dx, dz), rise) ?: continue) + (if (wide) WIDE_DROP_RISK_TICKS else 0.0) + options.jumpPenaltyTicks
+					val cost = (context.costs.jumpCandidateCost(hypot(dx, dz), rise) ?: continue) + (if (wide) WIDE_DROP_RISK_TICKS else 0.0)
 					add(if (stretched) stretchedSpec(dx, dz, rise, cost, options.fallLimits) else spec(dx, dz, rise, cost, momentumOnly = wide, options.fallLimits))
 				}
 			}

@@ -360,6 +360,13 @@ class PathingSession internal constructor(
 
 	private var lastEventDump = 0L
 
+	internal fun SafeContext.stopIfHungry() {
+		val config = request.pathingConfig
+		val food = player.hungerManager.foodLevel
+		if (!active || !config.stopWhenHungry || food > config.stopFoodLevel || player.abilities.invulnerable) return
+		fail("hungry: the food level dropped to $food (Stop When Hungry at ${config.stopFoodLevel})")
+	}
+
 	internal fun SafeContext.died(cause: String) {
 		val position = player.blockPos.let { "(${it.x}, ${it.y}, ${it.z})" }
 		val progress = replay?.let { " at frame ${it.cursor.nextFrame} of ${it.path.plan.frames.size}" } ?: ""
@@ -451,7 +458,7 @@ class PathingSession internal constructor(
 	internal fun SafeContext.liveProfile(): PlayerPhysicsProfile {
 		val cached = liveProfileCache
 		if (cached != null && liveProfileAge == player.age) return cached
-		return PlayerPhysicsProfile.capture(player).planned(request.pathingConfig).also {
+		return PlayerPhysicsProfile.capture(player).planned(request.pathingConfig, player).also {
 			liveProfileCache = it
 			liveProfileAge = player.age
 		}

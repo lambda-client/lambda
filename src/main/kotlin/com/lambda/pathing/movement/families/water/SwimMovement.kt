@@ -100,7 +100,7 @@ object SwimMovement : Movement {
 		view.medium(stance.x, stance.y, stance.z) == Medium.WATER && view.voxel(stance.x, stance.y + 1, stance.z).centerPassable
 
 	override fun decisions(context: DecisionContext): List<TrajectoryDecision> =
-		context.constraints.sprintModes.map { SwimDecision(context.edge.to, it, context.edge.movement) }
+		context.constraints.waterSprintModes.map { SwimDecision(context.edge.to, it, context.edge.movement) }
 
 	override fun proposals(context: ProposalContext): List<TrajectoryDecision> {
 		val leading = context.steps.firstOrNull() ?: return emptyList()
@@ -111,7 +111,7 @@ object SwimMovement : Movement {
 		val target = (chain.lastIndex downTo MIN_BEARING_NODES).firstOrNull { openWaterLine(context.view, position.x, position.z, chain[it]) }
 			?.let { chain[it] } ?: chain[MIN_BEARING_NODES]
 		val bearing = yawTowards(target.center(), context.body.state)
-		val sprint = context.constraints.sprintModes.first()
+		val sprint = context.constraints.waterSprintModes.first()
 		val headings = HEADING_FAN_DEGREES.map { offset -> SwimDecision(leading.to, sprint, id, yaw = Rotation.wrap(bearing + offset)) }
 		if (!sprint) return headings
 		return listOf(SwimDecision(leading.to, true, id, yaw = Rotation.wrap(bearing), stroke = true)) + headings

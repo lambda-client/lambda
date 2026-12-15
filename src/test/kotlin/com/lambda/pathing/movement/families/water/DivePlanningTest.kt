@@ -77,6 +77,31 @@ class DivePlanningTest {
 	}
 
 	@Test
+	fun `a body that cannot sprint has no swimming pose for a one-high flooded passage`() {
+		val environment = channel(length = 30) { x, y -> x in 12..15 && y >= 62 }
+		val planner = CoarsePlanner(environment, moveLibrary(SimpleMoveOptions(allowSprint = false, swimPose = false)), Stance(-2, 64, 0), Stance(32, 64, 0))
+		planner.repair()
+		assertNull(planner.routePlan(0L), "a standing body does not fit a one-high passage")
+	}
+
+	@Test
+	fun `a body that cannot sprint dives a two-high flooded passage standing`() {
+		val environment = channel(length = 30) { x, y -> x in 12..15 && y >= 63 }
+		val planner = CoarsePlanner(environment, moveLibrary(SimpleMoveOptions(allowSprint = false, swimPose = false)), Stance(-2, 64, 0), Stance(32, 64, 0))
+		assertTrue(planner.repair().converged)
+		planner.expandSearchField()
+		val route = assertNotNull(planner.routePlan(0L))
+		assertTrue(route.edges.any { it.movement == MovementId.DIVE }, "the route must dive: ${route.edges.map { it.movement }}")
+		val outcome = walkHorizon(
+			route, planner, resting(Vec3d(-1.5, 64.0, 0.5), -90.0), ProbeScenarios.PROFILE.copy(canSprint = false), environment, MotionConstraints(sprintModes = listOf(false)),
+			publish = { _, _ -> }, started = System.currentTimeMillis(),
+		)
+		val frames = assertNotNull((outcome as? PathPlanResult.Planned)?.path?.takeUnless { it.partial }, "the dive must be certified, got $outcome").plan.frames
+		assertTrue(frames.none { it.state.swimming })
+		assertEquals(Stance(32, 64, 0), Stance.of(frames.last().state.position, onGround = true))
+	}
+
+	@Test
 	fun `a tunnel longer than a breath is refused`() {
 		val environment = channel(length = 70) { x, y -> x in 5..64 && y >= 62 }
 		val planner = CoarsePlanner(environment, moveLibrary(SimpleMoveOptions()), Stance(-2, 64, 0), Stance(72, 64, 0))

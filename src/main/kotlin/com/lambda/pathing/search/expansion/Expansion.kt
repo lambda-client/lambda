@@ -36,6 +36,7 @@ import com.lambda.pathing.search.tree.Incumbent
 import com.lambda.pathing.search.tree.SearchTree
 import com.lambda.pathing.search.tree.Solution
 import com.lambda.pathing.search.tree.ValueAnchor
+import kotlin.math.ceil
 
 internal class Expansion(
 	private val frontier: Frontier,
@@ -114,7 +115,7 @@ internal class Expansion(
 			frontier.park(entry)
 			return Verdict.SKIP
 		}
-		tree.legArrival?.let { arrival -> if (entry.bound >= arrival.elapsed) return Verdict.SKIP }
+		tree.legArrival?.let { arrival -> if (entry.bound >= arrival.cost) return Verdict.SKIP }
 		val best = incumbent.best ?: return Verdict.EXPAND
 		if (!tree.routeReachesFinalGoal() && !refining) return Verdict.EXPAND
 		val finishable = !live && incumbent.ready(best) && incumbent.nearEnd(best)
@@ -125,7 +126,7 @@ internal class Expansion(
 	private fun sweepFinish(anchor: ValueAnchor) {
 		val remaining = field.guide(anchor.stance)
 		if (remaining <= FINISH_VALUE_TICKS && frontier.canReach(anchor) &&
-			incumbent.best.let { it == null || anchor.elapsed + remaining < it.frames }
+			incumbent.best.let { it == null || anchor.cost + remaining < it.cost }
 		) sweep(anchor)
 	}
 
@@ -178,7 +179,7 @@ internal class Expansion(
 				val next = if (atGoal) legs?.handoff(route.goal) else null
 				if (next != null) tree.enterLeg(landed, next) else {
 					if (atGoal) offerGoalStop(landed)
-					frontier.admit(landed, incumbent.best?.score ?: tree.legArrival?.elapsed)
+					frontier.admit(landed, incumbent.best?.score ?: tree.legArrival?.cost?.let { ceil(it).toInt() })
 					graft?.graft(landed)?.let(incumbent::offer)
 				}
 				publisher.publishPrefix(landed)

@@ -35,6 +35,7 @@ import com.lambda.pathing.movement.launch.ArcSample
 import com.lambda.pathing.movement.launch.BallisticProfile
 import com.lambda.pathing.movement.launch.FallReach
 import com.lambda.pathing.movement.launch.LaunchMode
+import com.lambda.pathing.physics.Exhaustion
 import com.lambda.pathing.physics.FallRule
 import com.lambda.pathing.physics.Vanilla
 import com.lambda.pathing.world.CoarseVoxelView
@@ -76,8 +77,8 @@ internal class FallEdges(
 ) {
 	private val limits = moves.catalog.options.fallLimits
 	private val shallowWater = moves.catalog.options.allowSwimming
-	private val jumpPenalty = moves.catalog.options.jumpPenaltyTicks
 	private val sprint = moves.catalog.options.allowSprint
+	private val jumpPenalty = moves.catalog.options.foodTicks * Exhaustion.jump(sprint)
 	private val momentumSpeed = momentumSpeed(sprint)
 	private val standingSpeed = standingSpeed(sprint)
 	private val occupancy = ColumnOccupancy(view)

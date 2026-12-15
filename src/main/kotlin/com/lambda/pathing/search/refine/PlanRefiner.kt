@@ -31,6 +31,7 @@ import com.lambda.pathing.search.SearchProbe
 import com.lambda.pathing.search.expansion.RolloutCrew
 import com.lambda.pathing.search.expansion.RouteState
 import com.lambda.pathing.search.expansion.collisionEvents
+import com.lambda.pathing.search.expansion.exhaustion
 import com.lambda.pathing.search.expansion.heldStanceOf
 import com.lambda.pathing.search.expansion.inputSwitches
 import com.lambda.pathing.search.plan.FixedLegs
@@ -38,6 +39,7 @@ import com.lambda.pathing.search.plan.LegTouch
 import com.lambda.pathing.search.plan.PlanLeg
 import com.lambda.pathing.search.plan.PlanSegment
 import com.lambda.pathing.search.plan.Spine
+import com.lambda.pathing.search.plan.TrajectoryPlan
 import com.lambda.pathing.search.publication.Certifier
 import com.lambda.pathing.search.tree.Solution
 import com.lambda.pathing.search.tree.ValueAnchor
@@ -61,13 +63,23 @@ internal class PlanRefiner(
 		crew?.close()
 	}
 
-	class Plan(val segments: List<PlanSegment>, val touches: List<LegTouch>) {
+	class Plan(val segments: List<PlanSegment>, val touches: List<LegTouch>, val spent: DoubleArray = DoubleArray(segments.size)) {
 		val frames: Int get() = segments.lastOrNull()?.endFrame ?: 0
+
+		fun spentBefore(index: Int): Double {
+			var total = 0.0
+			for (i in 0 until index) total += spent[i]
+			return total
+		}
 	}
+
+	fun cost(plan: Plan): Double = if (config.foodTicks <= 0.0) plan.frames.toDouble() else plan.frames + config.foodTicks * plan.spentBefore(plan.segments.size)
 
 	class Level(val budget: Int, val stall: Int, val beam: Int, val lastResort: Boolean)
 
 	val sprintModes: List<Boolean> get() = config.sprintModes
+
+	val headingDelays: List<Int?> = if (config.foodTicks > 0.0) listOf(null) else (0..MAX_HEADING_DELAY).toList()
 
 	var expansions = 0L
 		private set
@@ -124,13 +136,16 @@ internal class PlanRefiner(
 		val raw = loop.run()
 		val result = raw as? MotionPlanResult.Success ?: return outcome("search ${raw::class.simpleName}${plantFailure?.let { ", plant $it" } ?: ""}")
 		val frames = offset + result.plan.frames.size
-		if (frames >= plan.frames + allowance) return outcome(if (frames == plan.frames) "same" else "worse")
-		if (frames == plan.frames && (result.plan.segments.firstOrNull() as? PlanSegment.Move)?.decision == junction.decision) return outcome("same")
+		val suffixSpent = spentBySegment(result.plan)
+		val food = if (config.foodTicks <= 0.0) 0.0 else config.foodTicks * (plan.spentBefore(index) + suffixSpent.sum() - plan.spentBefore(plan.segments.size))
+		val gained = frames + food
+		if (gained >= plan.frames + allowance) return outcome(if (gained == plan.frames.toDouble()) "same" else "worse")
+		if (gained == plan.frames.toDouble() && (result.plan.segments.firstOrNull() as? PlanSegment.Move)?.decision == junction.decision) return outcome("same")
 		val suffix = result.plan.segments.map { it.shifted(offset) }
 		val touches = plan.touches.filter { it.frame <= offset } + result.legTouches.map { LegTouch(it.frame + offset, it.waypoint) }
 		if (waypointTouches(touches).map { it.waypoint } != waypoints.map { it.waypoint }) return outcome("touches")
 		outcomes.merge("gain", 1, Int::plus)
-		return Plan(plan.segments.subList(0, index) + suffix, touches)
+		return Plan(plan.segments.subList(0, index) + suffix, touches, plan.spent.copyOfRange(0, index) + suffixSpent)
 	}
 
 	private fun waypointTouches(touches: List<LegTouch>): List<LegTouch> {
@@ -163,7 +178,16 @@ internal class PlanRefiner(
 	companion object {
 		private const val MEMO_PLANS = 2
 
-		fun of(result: MotionPlanResult.Success): Plan = Plan(result.plan.segments, result.legTouches)
+		private const val MAX_HEADING_DELAY = 10
+
+		fun of(result: MotionPlanResult.Success): Plan = of(result.plan, result.legTouches)
+
+		fun of(plan: TrajectoryPlan, touches: List<LegTouch>): Plan = Plan(plan.segments, touches, spentBySegment(plan))
+
+		private fun spentBySegment(plan: TrajectoryPlan): DoubleArray = DoubleArray(plan.segments.size) { index ->
+			val segment = plan.segments[index]
+			exhaustion(segment.entry, plan.frames.subList(segment.startFrame.coerceIn(0, plan.frames.size), segment.endFrame.coerceIn(0, plan.frames.size)))
+		}
 
 		val LEVELS = listOf(
 			Level(budget = 3_000, stall = 800, beam = 3, lastResort = false),

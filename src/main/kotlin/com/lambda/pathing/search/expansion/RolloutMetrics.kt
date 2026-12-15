@@ -17,6 +17,7 @@
 
 package com.lambda.pathing.search.expansion
 
+import com.lambda.pathing.physics.Exhaustion
 import com.lambda.pathing.physics.MovementSimulationInput
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.rollout.SimulatedTrajectoryFrame
@@ -67,4 +68,17 @@ internal fun launchSeedFrame(diagnostic: TrajectoryDiagnostic): Int? = when (dia
 	is TrajectoryDiagnostic.UnsupportedPhysics -> diagnostic.frame
 
 	else -> null
+}
+
+internal fun exhaustion(
+	entry: MovementSimulationState,
+	frames: List<SimulatedTrajectoryFrame>,
+): Double {
+	var previous = entry
+	var spent = 0.0
+	for (frame in frames) {
+		spent += Exhaustion.step(previous, frame.state)
+		previous = frame.state
+	}
+	return spent
 }

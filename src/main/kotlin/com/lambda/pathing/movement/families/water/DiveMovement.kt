@@ -60,11 +60,14 @@ object DiveMovement : Movement {
 			for (dx in -1..1) for (dy in -1..1) for (dz in -1..1) {
 				if (dx == 0 && dy == 0 && dz == 0) continue
 				val target = if (dy > 0) CellPredicate.WATER else SUBMERGED
+				val standing = !context.options.swimPose
 				val passage = buildList {
 					for (cx in minOf(0, dx)..maxOf(0, dx)) for (cy in minOf(0, dy)..maxOf(0, dy)) for (cz in minOf(0, dz)..maxOf(0, dz)) {
 						if ((cx == 0 && cy == 0 && cz == 0) || (cx == dx && cy == dy && cz == dz)) continue
 						add(CellCondition(cx, cy, cz, CellPredicate.SWIMMABLE))
+						if (standing) add(CellCondition(cx, cy + 1, cz, CellPredicate.SWIMMABLE))
 					}
+					if (standing) add(CellCondition(dx, dy + 1, dz, CellPredicate.SWIMMABLE))
 				}
 				val cost = sqrt((dx * dx + dy * dy + dz * dz).toDouble()) * context.costs.swim * 1.0
 				add(TemplateSpec(dx, dy, dz, id, cost, listOf(CellCondition(dx, dy, dz, target)) + passage, departure = CellPredicate.WATER))

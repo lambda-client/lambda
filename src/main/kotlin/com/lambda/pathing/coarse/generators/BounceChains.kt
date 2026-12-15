@@ -44,6 +44,7 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.minecraft.util.math.BlockPos
 import kotlin.math.PI
+import com.lambda.pathing.physics.Exhaustion
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.floor
@@ -71,6 +72,7 @@ internal class BounceChains(
 	private val maxDrop: Int,
 	private val bends: Boolean,
 	private val sprints: Boolean = true,
+	private val foodTicks: Double = 0.0,
 ) {
 	private val outgoing = Long2ObjectOpenHashMap<ArrayList<ChainEdge>>()
 	private val incoming = Long2ObjectOpenHashMap<ArrayList<ChainArrival>>()
@@ -107,6 +109,9 @@ internal class BounceChains(
 		if (scannedSections.isEmpty() && discovered.isEmpty()) return
 		if (minX > maxX || changed.any { it.overlaps(minX - CHAIN_REACH - 1, minY - maxDrop - 2, minZ - CHAIN_REACH - 1, maxX + CHAIN_REACH + 1, maxY + maxDrop + 2, maxZ + CHAIN_REACH + 1) }) clear()
 	}
+
+	private fun food(solution: BounceSolution, bounces: Int): Double =
+		if (foodTicks <= 0.0) 0.0 else foodTicks * (bounces + if (solution.jump) 1 else 0) * Exhaustion.jump(solution.sprint)
 
 	fun from(origin: Stance): List<ChainEdge> {
 		if (!view.mayBounceWithin(origin.x - FIRST_REACH, origin.y - maxDrop - 1, origin.z - FIRST_REACH, origin.x + FIRST_REACH, origin.y - SlimeBounceMovement.MIN_DROP - 1, origin.z + FIRST_REACH)) return NO_EDGES
@@ -178,7 +183,7 @@ internal class BounceChains(
 			}
 		}
 		for ((target, best) in bent) {
-			add(origin, ChainEdge(target.x - origin.x, target.y - origin.y, target.z - origin.z, best.solution.airTicks.toDouble(), best.solution, best.reads))
+			add(origin, ChainEdge(target.x - origin.x, target.y - origin.y, target.z - origin.z, best.solution.airTicks + food(best.solution, 1), best.solution, best.reads))
 		}
 	}
 
@@ -245,7 +250,7 @@ internal class BounceChains(
 			view, origin, dx, dz, drop, target.y - origin.y, launchHeight,
 			bounces = levels.size, reboundHeadroom = ceiling, levels = if (level) null else levels, sprints = sprints,
 		) ?: return
-		add(origin, ChainEdge(dx, target.y - origin.y, dz, probed.solution.airTicks.toDouble(), probed.solution, probed.reads))
+		add(origin, ChainEdge(dx, target.y - origin.y, dz, probed.solution.airTicks + food(probed.solution, levels.size), probed.solution, probed.reads))
 	}
 
 	private fun add(origin: Stance, edge: ChainEdge) {

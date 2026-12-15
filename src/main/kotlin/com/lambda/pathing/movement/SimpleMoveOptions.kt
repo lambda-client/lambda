@@ -38,10 +38,12 @@ data class SimpleMoveOptions(
 	val maxBounceDrop: Int = 8,
 	val allowNeoJumps: Boolean = false,
 	val allowSprint: Boolean = true,
+	val sprintIfNeeded: Boolean = false,
+	val swimPose: Boolean = true,
 	val fallLimits: FallLimits = FallLimits(),
 	val hazards: HazardRules = HazardRules.AVOID_ALL,
 	val airReserve: Int = DEFAULT_AIR_RESERVE,
-	val jumpPenaltyTicks: Double = 0.0,
+	val foodTicks: Double = 0.0,
 	val frontierTicksPerBlock: Double = DEFAULT_FRONTIER_TICKS_PER_BLOCK,
 ) {
 	init {

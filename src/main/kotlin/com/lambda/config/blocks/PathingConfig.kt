@@ -22,6 +22,10 @@ import com.lambda.pathing.world.block.HazardRules
 interface PathingConfig {
     val allowSprint: Boolean
     val saveFood: Boolean
+    val saveFoodAt: Int
+    val foodPrice: Double
+    val stopWhenHungry: Boolean
+    val stopFoodLevel: Int
     val allowClimbing: Boolean
     val allowSwimming: Boolean
     val allowDiving: Boolean

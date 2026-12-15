@@ -22,6 +22,7 @@ import com.lambda.pathing.rollout.SimulatedTrajectoryFrame
 import com.lambda.pathing.search.expansion.collisionEvents
 import com.lambda.pathing.search.plan.PlanSegment
 import net.minecraft.util.math.BlockPos
+import kotlin.math.roundToInt
 
 internal class Solution(
 	val anchor: ValueAnchor,
@@ -38,7 +39,11 @@ internal class Solution(
 
 	val inputs: List<MovementSimulationInput> by lazy { planSegments.flatMap { it.inputs } }
 
-	val score: Int get() = frames + unrestored * UNRESTORED_FRAMES
+	val foodCost: Double = anchor.foodAfter(tailFrames)
+
+	val cost: Double get() = frames + foodCost
+
+	val score: Int get() = frames + unrestored * UNRESTORED_FRAMES + foodCost.roundToInt()
 
 	fun beats(other: Solution): Boolean = score < other.score || score == other.score && collisionEvents < other.collisionEvents
 

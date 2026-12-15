@@ -44,9 +44,13 @@ internal class CoarsePlanningState(
 	private val heading: Heading? = null,
 	private val edgeWorkers: Int = 0,
 ) {
-	private val moves = libraryFor(moveOptions)
+	private var options = moveOptions
 
-	private fun sharing(goal: Stance): SharedEdges? = shared?.takeIf { view.medium(goal.x, goal.y, goal.z) != Medium.WATER }
+	private var moves = libraryFor(moveOptions)
+
+	private var sharable = true
+
+	private fun sharing(goal: Stance): SharedEdges? = shared?.takeIf { sharable && view.medium(goal.x, goal.y, goal.z) != Medium.WATER }
 
 	var goal: Stance = goal
 		private set
@@ -65,6 +69,15 @@ internal class CoarsePlanningState(
 	fun rebuild(from: Stance, speed: SpeedClass) {
 		planner.leaveShared()
 		planner = CoarsePlanner(view, moves, from, goal, alternatives, shared = sharing(goal), heading = heading, edgeWorkers = edgeWorkers).apply { updateStart(from, speed) }
+	}
+
+	fun sprintFallback(from: Stance, speed: SpeedClass): Boolean {
+		if (options.allowSprint || !options.sprintIfNeeded) return false
+		options = options.copy(allowSprint = true, sprintIfNeeded = false)
+		moves = libraryFor(options)
+		sharable = false
+		rebuild(from, speed)
+		return true
 	}
 
 	fun repairFrom(start: Stance) {

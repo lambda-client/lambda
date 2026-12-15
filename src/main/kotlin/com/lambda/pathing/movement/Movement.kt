@@ -36,9 +36,11 @@ data class TemplateSpec(
 	val via: Via? = null,
 	val departure: CellPredicate? = CellPredicate.DRY,
 	val maxRise: Double = Double.POSITIVE_INFINITY,
+	val heuristicTicks: Double? = null,
+	val jumpFoodTicks: Double = 0.0,
 ) {
 	internal fun toTemplate(id: MotionTemplateId) =
-		MotionTemplate(id, dx, dy, dz, movement, cost, listOfNotNull(departure?.let { CellCondition(0, 0, 0, it) }) + conditions, arc, strideCost, via, maxRise)
+		MotionTemplate(id, dx, dy, dz, movement, cost, listOfNotNull(departure?.let { CellCondition(0, 0, 0, it) }) + conditions, arc, strideCost, via, maxRise, heuristicTicks, jumpFoodTicks)
 }
 
 interface Movement {

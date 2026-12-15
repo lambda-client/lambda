@@ -30,8 +30,34 @@ class PathingSettings(override val c: Config) : PathingConfig, ConfigBlock {
     @Group(MOVES_GROUP)
     override val saveFood by c.boolSetting(
         "Save Food", false,
-        "Spend as little hunger as possible: never sprint, and only jump where a jump saves more than a second over walking.",
+        "Always walk in food saving mode: walk instead of sprinting wherever walking gets there, and jump only where the " +
+            "route needs it, keeping to one height where the detour is short.",
     )
+
+    @Group(MOVES_GROUP)
+    override val saveFoodAt by c.intSetting(
+        "Save Food At", 6, 0..20, 1,
+        "Switch to food saving mode once the food level (in half drumsticks) drops to this, and back to full speed above it.",
+    ) { !saveFood }
+
+    @Group(MOVES_GROUP)
+    override val foodPrice by c.doubleSetting(
+        "Food Price", 20.0, 1.0..120.0, 1.0,
+        "In food saving mode, the seconds of walking the walk would rather spend than burn one hunger point (half a drumstick).",
+        unit = " s",
+    )
+
+    @Group(MOVES_GROUP)
+    override val stopWhenHungry by c.boolSetting(
+        "Stop When Hungry", false,
+        "Stop walking once the food level drops to Stop Food Level, so a long walk cannot starve the player.",
+    )
+
+    @Group(MOVES_GROUP)
+    override val stopFoodLevel by c.intSetting(
+        "Stop Food Level", 6, 0..20, 1,
+        "Food level (in half drumsticks) at which Stop When Hungry stops the walk.",
+    ) { stopWhenHungry }
 
     @Group(MOVES_GROUP)
     override val allowClimbing by c.boolSetting("Ladders", true, "Climb ladders and vines, and catch them from jumps.")

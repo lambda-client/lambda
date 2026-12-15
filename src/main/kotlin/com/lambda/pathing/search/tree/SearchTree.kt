@@ -52,7 +52,7 @@ internal class SearchTree(
 
 	fun offerLegArrival(anchor: ValueAnchor) {
 		val held = legArrival
-		if (held != null && frontier.canReach(held) && held.elapsed <= anchor.elapsed) return
+		if (held != null && frontier.canReach(held) && held.cost <= anchor.cost) return
 		legArrival = anchor
 		publisher.leadAnchor = anchor
 	}

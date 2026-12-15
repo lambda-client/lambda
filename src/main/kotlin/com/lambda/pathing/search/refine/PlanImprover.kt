@@ -76,9 +76,9 @@ internal class PlanImprover(
 		temperature = (temperature * COOLING).coerceAtLeast(MIN_TEMPERATURE)
 		sinceBest++
 		if (candidate != null) {
-			val delta = candidate.frames - current.frames
+			val delta = refiner.cost(candidate) - refiner.cost(current)
 			if (delta < 0 || random.nextDouble() < exp(-delta / temperature)) current = candidate
-			if (candidate.frames < best.frames) {
+			if (refiner.cost(candidate) < refiner.cost(best)) {
 				best = candidate
 				current = candidate
 				sinceBest = 0
@@ -106,7 +106,7 @@ internal class PlanImprover(
 		val seeds = ArrayList<TrajectoryDecision>()
 		var offset = -HEADING_SPREAD_DEGREES + random.nextDouble() * HEADING_YAW_STEP_DEGREES
 		while (offset <= HEADING_SPREAD_DEGREES) {
-			for (delay in 0..MAX_HEADING_DELAY) for (sprint in refiner.sprintModes) for (air in AIRBORNE_KEYS) {
+			for (delay in refiner.headingDelays) for (sprint in refiner.sprintModes) for (air in AIRBORNE_KEYS) {
 				seeds += TrajectoryDecision.Heading(sprint, junction.decision.step, bearing + offset, delay, airborneKeys = air)
 			}
 			offset += HEADING_YAW_STEP_DEGREES
@@ -161,7 +161,6 @@ internal class PlanImprover(
 		const val MIN_HEADING_REACH = 1.0
 		const val HEADING_SPREAD_DEGREES = 20.0
 		const val HEADING_YAW_STEP_DEGREES = 1.0
-		const val MAX_HEADING_DELAY = 10
 		const val KEY_RESOLUTION = 10.0
 		val AIRBORNE_KEYS = listOf(MovementKeys.FORWARD, MovementKeys.NONE)
 	}

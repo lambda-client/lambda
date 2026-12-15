@@ -169,7 +169,7 @@ internal object JumpDecisions {
 
 	private val DecisionContext.headroom: Double get() = edge.launch?.headroom ?: Double.POSITIVE_INFINITY
 
-	private val DecisionContext.launchModes: List<LaunchMode> get() = JumpTemplates.MODES.filter { it.sprint in constraints.sprintModes }
+	private val DecisionContext.launchModes: List<LaunchMode> get() = JumpTemplates.MODES.filter { constraints.sprints(it.sprint, edge) }
 
 	fun launchDelays(context: DecisionContext, solution: LaunchSolution): List<Int> {
 		val edge = context.edge

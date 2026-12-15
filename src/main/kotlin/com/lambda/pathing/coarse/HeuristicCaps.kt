@@ -58,18 +58,18 @@ internal class HeuristicCaps private constructor(
 			var straight = Double.POSITIVE_INFINITY
 			for (template in templates) {
 				val reach = hypot(template.dx.toDouble(), template.dz.toDouble())
-				if (reach > 0.0) straight = minOf(straight, template.minimumTicks / reach)
+				if (reach > 0.0) straight = minOf(straight, template.heuristicTicks / reach)
 			}
 			for (template in templates) {
 				val dx = abs(template.dx)
 				val dz = abs(template.dz)
 				when {
-					dx > 0 && dz == 0 -> axis = minOf(axis, template.minimumTicks / dx)
-					dz > 0 && dx == 0 -> axis = minOf(axis, template.minimumTicks / dz)
-					dx == dz && dx > 0 -> diagonal = minOf(diagonal, template.minimumTicks / dx)
+					dx > 0 && dz == 0 -> axis = minOf(axis, template.heuristicTicks / dx)
+					dz > 0 && dx == 0 -> axis = minOf(axis, template.heuristicTicks / dz)
+					dx == dz && dx > 0 -> diagonal = minOf(diagonal, template.heuristicTicks / dx)
 				}
-				if (template.dy > 0) ascent = minOf(ascent, template.minimumTicks / template.dy)
-				if (template.dy < 0) descent = minOf(descent, template.minimumTicks / abs(template.dy))
+				if (template.dy > 0) ascent = minOf(ascent, template.heuristicTicks / template.dy)
+				if (template.dy < 0) descent = minOf(descent, template.heuristicTicks / abs(template.dy))
 			}
 
 			axis = minOf(axis, diagonal)
@@ -82,13 +82,13 @@ internal class HeuristicCaps private constructor(
 				val pairs = minOf(a, b)
 				val straights = abs(a - b)
 				val claimed = pairs * diagonal + straights * axis
-				if (!claimed.isFinite() || claimed <= template.minimumTicks) continue
+				if (!claimed.isFinite() || claimed <= template.heuristicTicks) continue
 
-				val roomForDiagonal = (template.minimumTicks - straights * axis) / pairs
+				val roomForDiagonal = (template.heuristicTicks - straights * axis) / pairs
 				if (roomForDiagonal >= axis) {
 					diagonal = roomForDiagonal
 				} else {
-					val even = template.minimumTicks / (pairs + straights)
+					val even = template.heuristicTicks / (pairs + straights)
 					axis = even
 					diagonal = even
 				}

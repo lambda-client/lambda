@@ -30,10 +30,11 @@ data class MotionConstraints(
 	val stableStopFrames: Int = 3,
 	val brakeDistances: List<Double> = listOf(0.25, 0.35, 0.45, 0.55, 0.70, 0.90, 1.15),
 	val sprintModes: List<Boolean> = listOf(true, false),
+	val sprintIfNeeded: Boolean = false,
 	val touchArrival: Boolean = false,
 	val touchRestRadius: Double = DEFAULT_TOUCH_REST_RADIUS,
 	val fallLimits: FallLimits = FallLimits(),
-	val jumpPenaltyTicks: Double = 0.0,
+	val foodTicks: Double = 0.0,
 	val avoidLavaEdges: Boolean = false,
 	val airReserve: Int = SimpleMoveOptions.DEFAULT_AIR_RESERVE,
 	val look: MouseLook? = null,
@@ -44,6 +45,10 @@ data class MotionConstraints(
 	val turning: Turning = Turning(maxYawDegreesPerFrame, look, hand)
 
 	val closesDoors: Boolean get() = openDoors && closeDoors
+
+	val waterSprintModes: List<Boolean> get() = if (sprintIfNeeded && true !in sprintModes) listOf(true) + sprintModes else sprintModes
+
+	fun sprints(sprint: Boolean, edge: CoarseEdge): Boolean = sprint in sprintModes || sprint && sprintIfNeeded && edge.launch != null
 
 	init {
 		require(maxFrames > 0)

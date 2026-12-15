@@ -50,7 +50,7 @@ object NeoMovement : Movement {
 					dy = landing.y,
 					dz = fz * landing.x + sz * landing.z,
 					movement = id,
-					cost = variant.ticks + options.jumpPenaltyTicks,
+					cost = variant.ticks,
 					conditions = variant.conditions(fx, fz, sx, sz),
 					departure = CLEAR,
 				)

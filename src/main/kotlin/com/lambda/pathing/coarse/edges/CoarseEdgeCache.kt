@@ -114,7 +114,7 @@ internal class CoarseEdgeCache(
 
 	private val padWatch = TerrainWatch(view)
 
-	private val chains = if (bounceTemplates.isEmpty()) null else BounceChains(view, standable, pads, moves.catalog.options.maxBounceDrop, bends = moves.catalog.options.allowOffAxisJumps, sprints = moves.catalog.options.allowSprint)
+	private val chains = if (bounceTemplates.isEmpty()) null else BounceChains(view, standable, pads, moves.catalog.options.maxBounceDrop, bends = moves.catalog.options.allowOffAxisJumps, sprints = moves.catalog.options.allowSprint, foodTicks = moves.catalog.options.foodTicks)
 
 	private val falls = if (moves.falls) FallEdges(view, moves, standable) else null
 
