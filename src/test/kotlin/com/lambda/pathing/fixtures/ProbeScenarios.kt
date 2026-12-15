@@ -170,7 +170,7 @@ internal object ProbeScenarios {
 
     /** The default-cost move library nearly every fixture builds; options vary per test. */
     fun moveLibrary(options: SimpleMoveOptions = SimpleMoveOptions()) = SimpleMoveLibrary.build(
-        costs = CoarseMoveCosts.measured(),
+        costs = CoarseMoveCosts.measured(options.allowSprint),
         options = options,
     )
 

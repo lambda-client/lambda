@@ -43,6 +43,11 @@ internal class RowEdges private constructor(
 	val bytes: Int = ROW_BYTES + templates.size * 2 + (byTemplate?.size ?: 0) * 2 + (groupStarts?.size ?: 0) * 2 +
 			masks.size * 8 + irregularKeys.size * IRREGULAR_BYTES
 
+	fun copy(): RowEdges = if (this === EMPTY) EMPTY else
+		RowEdges(templates, byTemplate, groupStarts, support, width, masks.clone(), irregularKeys, irregularTicks).also { copy ->
+			resolvedTicks?.let { copy.resolvedTicks = Int2DoubleOpenHashMap(it) }
+		}
+
 	fun template(index: Int): Int = templates[index].toInt() and 0xFFFF
 
 	fun byTemplate(position: Int): Int = byTemplate?.let { it[position].toInt() and 0xFFFF } ?: position

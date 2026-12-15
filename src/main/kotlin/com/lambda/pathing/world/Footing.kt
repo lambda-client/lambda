@@ -207,14 +207,14 @@ object Footing {
 		val walks = Long2LongOpenHashMap()
 		val climbs = Long2LongOpenHashMap()
 
-		fun reset(terrain: Any, revision: Any?, journal: TerrainJournal?) {
+		fun reset(terrain: Any, revision: Any?, journal: TerrainChanges?) {
 			clear()
 			this.terrain = WeakReference(terrain)
 			this.revision = WeakReference(revision)
 			version = journal?.version ?: 0L
 		}
 
-		fun follow(journal: TerrainJournal) {
+		fun follow(journal: TerrainChanges) {
 			val to = journal.version
 			if (to == version) return
 			val changed = journal.since(version, to)

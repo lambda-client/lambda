@@ -82,7 +82,7 @@ interface CoarseVoxelView {
 
 	val revision: Any? get() = null
 
-	val journal: TerrainJournal? get() = null
+	val journal: TerrainChanges? get() = null
 
 	fun mayBounceWithin(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean = true
 

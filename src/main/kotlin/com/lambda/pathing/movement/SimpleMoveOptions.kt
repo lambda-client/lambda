@@ -37,6 +37,7 @@ data class SimpleMoveOptions(
 	val allowSlimeBounces: Boolean = false,
 	val maxBounceDrop: Int = 8,
 	val allowNeoJumps: Boolean = false,
+	val allowSprint: Boolean = true,
 	val fallLimits: FallLimits = FallLimits(),
 	val hazards: HazardRules = HazardRules.AVOID_ALL,
 	val airReserve: Int = DEFAULT_AIR_RESERVE,

@@ -289,6 +289,23 @@ class MovementCatalogTest {
         )
     }
 
+    @Test
+    fun `without sprint the graph offers no jump only a sprint clears`() {
+        val world = LadderWorld()
+        for (x in -6..0) world.solid(x, 0, 0)
+        for (x in 2..7) world.solid(x, 0, 0)
+        world.solid(5, 0, 2)
+        for (x in -6..-1) world.solid(x, 0, 2)
+        world.solid(0, 0, 2)
+
+        fun jumps(sprint: Boolean, from: Stance) = SimpleMoveLibrary.build(CoarseMoveCosts.measured(), SimpleMoveOptions(allowSprint = sprint))
+            .edgesFrom(world, from).filter { it.movement == MovementId.JUMP }.map { it.to }
+
+        assertTrue(Stance(5, 1, 2) in jumps(sprint = true, Stance(0, 1, 2)), "a sprint with a run-up clears four air cells")
+        assertTrue(Stance(5, 1, 2) !in jumps(sprint = false, Stance(0, 1, 2)), "walking cannot clear four air cells")
+        assertTrue(Stance(2, 1, 0) in jumps(sprint = false, Stance(0, 1, 0)), "a walking jump still clears one air cell")
+    }
+
     /**
      * A movement invented entirely inside this test file.
      *

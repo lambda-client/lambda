@@ -70,6 +70,9 @@ class SimpleMoveLibrary private constructor(val catalog: MovementCatalog) {
 	internal fun bouncesAt(view: CoarseVoxelView, x: Int, y: Int, z: Int): Boolean =
 		bounceDepth > 0 && view.mayBounceWithin(x - bounceReach, y - bounceDepth, z - bounceReach, x + bounceReach, y, z + bounceReach)
 
+	internal fun bouncesWithin(view: CoarseVoxelView, minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): Boolean =
+		bounceDepth > 0 && view.mayBounceWithin(minX - bounceReach, minY - bounceDepth, minZ - bounceReach, maxX + bounceReach, maxY, maxZ + bounceReach)
+
 
 	fun heuristic(from: Stance, to: Stance): Double = heuristic(from.x, from.y, from.z, to.x, to.y, to.z)
 

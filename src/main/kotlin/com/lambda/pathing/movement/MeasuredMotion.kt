@@ -29,51 +29,79 @@ internal object MeasuredMotion {
 
 	private val east = Rotation(EAST_YAW, 0.0)
 
-	private val sprint = MovementSimulationInput(forward = 1.0, sprint = true, rotation = east)
-
 	private val lane by lazy {
 		world(LANE_LENGTH + 8) { put ->
 			for (x in -4..LANE_LENGTH) for (z in -LANE_HALF_WIDTH..LANE_HALF_WIDTH) put(BlockPos(x, FLOOR_Y, z), SnapshotBlockPhysics.FULL_CUBE)
 		}
 	}
 
-	private val sprinting by lazy { run(lane, rest(0.5), SPRINT_TICKS) { _, _ -> sprint } }
+	private class Gait(private val sprint: Boolean) {
+		private val input = MovementSimulationInput(forward = 1.0, sprint = sprint, rotation = east)
 
-	val cruiseVelocity: Double by lazy { sprinting[SPRINT_TICKS - 1].velocity.horizontalLength() }
+		private val running by lazy { run(lane, rest(0.5), SPRINT_TICKS) { _, _ -> input } }
 
-	val startupLossTicks: Double by lazy {
-		val cruise = sprinting[SPRINT_TICKS - 1].position.x - sprinting[SPRINT_TICKS - 2].position.x
-		val reached = sprinting.indexOfFirst { it.position.x >= 0.5 + STARTUP_DISTANCE } + 1
-		reached - STARTUP_DISTANCE / cruise
+		val cruiseVelocity: Double by lazy { running[SPRINT_TICKS - 1].velocity.horizontalLength() }
+
+		val startupLossTicks: Double by lazy {
+			val cruise = running[SPRINT_TICKS - 1].position.x - running[SPRINT_TICKS - 2].position.x
+			val reached = running.indexOfFirst { it.position.x >= 0.5 + STARTUP_DISTANCE } + 1
+			reached - STARTUP_DISTANCE / cruise
+		}
+
+		val stopTicks: Double by lazy {
+			val cruising = running[SPRINT_TICKS / 2]
+			val cruise = cruising.position.x - running[SPRINT_TICKS / 2 - 1].position.x
+			val stopping = run(lane, cruising, SPRINT_TICKS, until = { it.velocity.horizontalLength() == 0.0 }) { _, _ -> MovementSimulationInput(rotation = east) }
+			stopping.size - (stopping.last().position.x - cruising.position.x) / cruise
+		}
+
+		val jumpBlocksPerTick: Double by lazy {
+			val hopping = run(lane, rest(0.5), SPRINT_TICKS) { _, state -> input.copy(jump = state.onGround) }
+			(hopping[SPRINT_TICKS - 1].position.x - hopping[SPRINT_TICKS / 2 - 1].position.x) / (SPRINT_TICKS / 2)
+		}
+
+		val swimBlocksPerTick: Double by lazy {
+			val swimming = run(pool(LANE_LENGTH, rise = null), floating(0.5), SWIM_TICKS) { _, state -> paddle(state, sprint) }
+			(swimming[SWIM_TICKS - 1].position.x - swimming[SWIM_TICKS / 2 - 1].position.x) / (SWIM_TICKS / 2)
+		}
+
+		val waterExits by lazy { DoubleArray(MAX_EXIT_RISE + 1) { rise -> waterExit(rise, sprint) } }
 	}
 
-	val stopTicks: Double by lazy {
-		val cruising = sprinting[SPRINT_TICKS / 2]
-		val cruise = cruising.position.x - sprinting[SPRINT_TICKS / 2 - 1].position.x
-		val stopping = run(lane, cruising, SPRINT_TICKS, until = { it.velocity.horizontalLength() == 0.0 }) { _, _ -> MovementSimulationInput(rotation = east) }
-		stopping.size - (stopping.last().position.x - cruising.position.x) / cruise
-	}
+	private val sprinting = Gait(sprint = true)
 
-	val sprintJumpBlocksPerTick: Double by lazy {
-		val hopping = run(lane, rest(0.5), SPRINT_TICKS) { _, state -> sprint.copy(jump = state.onGround) }
-		(hopping[SPRINT_TICKS - 1].position.x - hopping[SPRINT_TICKS / 2 - 1].position.x) / (SPRINT_TICKS / 2)
-	}
+	private val walking = Gait(sprint = false)
 
-	val swimBlocksPerTick: Double by lazy {
-		val swimming = run(pool(LANE_LENGTH, rise = null), floating(0.5), SWIM_TICKS, input = ::paddle)
-		(swimming[SWIM_TICKS - 1].position.x - swimming[SWIM_TICKS / 2 - 1].position.x) / (SWIM_TICKS / 2)
-	}
+	private fun gait(sprint: Boolean): Gait = if (sprint) sprinting else walking
 
-	private val waterExits by lazy { DoubleArray(MAX_EXIT_RISE + 1) { rise -> waterExit(rise) } }
+	val cruiseVelocity: Double get() = sprinting.cruiseVelocity
 
-	fun waterExitTicks(rise: Int): Double = waterExits[rise]
+	val startupLossTicks: Double get() = sprinting.startupLossTicks
 
-	private fun waterExit(rise: Int): Double {
+	val stopTicks: Double get() = sprinting.stopTicks
+
+	val sprintJumpBlocksPerTick: Double get() = sprinting.jumpBlocksPerTick
+
+	val swimBlocksPerTick: Double get() = sprinting.swimBlocksPerTick
+
+	fun waterExitTicks(rise: Int): Double = sprinting.waterExits[rise]
+
+	fun startupLossTicks(sprint: Boolean): Double = gait(sprint).startupLossTicks
+
+	fun stopTicks(sprint: Boolean): Double = gait(sprint).stopTicks
+
+	fun jumpBlocksPerTick(sprint: Boolean): Double = gait(sprint).jumpBlocksPerTick
+
+	fun swimBlocksPerTick(sprint: Boolean): Double = gait(sprint).swimBlocksPerTick
+
+	fun waterExitTicks(rise: Int, sprint: Boolean): Double = gait(sprint).waterExits[rise]
+
+	private fun waterExit(rise: Int, sprint: Boolean): Double {
 		val bank = EXIT_POOL_LENGTH.toDouble()
 		val exits = (0 until EXIT_PHASES).map { phase ->
 			val start = floating(0.5 + EXIT_PHASE_BLOCKS * phase / EXIT_PHASES)
 			val out = { state: MovementSimulationState -> state.onGround && !state.touchingWater && state.position.x >= bank + 0.5 }
-			val states = run(pool(EXIT_POOL_LENGTH, rise), start, EXIT_TICKS, out, ::paddle)
+			val states = run(pool(EXIT_POOL_LENGTH, rise), start, EXIT_TICKS, out) { _, state -> paddle(state, sprint) }
 			val from = crossing(states, bank - 0.5)
 			val landed = states.indexOfFirst(out)
 			check(landed >= 0) { "the paddle never left the pool over a rise of $rise" }
@@ -90,8 +118,8 @@ internal object MeasuredMotion {
 		return index + (x - before) / (states[index].position.x - before)
 	}
 
-	private fun paddle(tick: Int, state: MovementSimulationState) =
-		MovementSimulationInput(forward = 1.0, jump = state.touchingWater, sprint = !state.eyeInWater, rotation = east)
+	private fun paddle(state: MovementSimulationState, sprint: Boolean) =
+		MovementSimulationInput(forward = 1.0, jump = state.touchingWater, sprint = sprint && !state.eyeInWater, rotation = east)
 
 	private fun pool(length: Int, rise: Int?) = world(length + EXIT_RUN_OUT) { put ->
 		for (x in -4..length + EXIT_RUN_OUT) for (z in -LANE_HALF_WIDTH..LANE_HALF_WIDTH) {

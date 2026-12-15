@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.world.snapshot
 
-import com.lambda.pathing.world.TerrainJournal
+import com.lambda.pathing.world.TerrainChanges
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongCollection
@@ -35,7 +35,7 @@ internal class SectionStore private constructor(
 
 	override val revision: Any get() = this
 
-	override val journal: TerrainJournal? get() = null
+	override val journal: TerrainChanges? get() = null
 
 	override val flags: Int = flagged.indices.fold(0) { flags, bit -> if (flagged[bit] > 0) flags or (1 shl bit) else flags }
 

@@ -18,7 +18,7 @@
 package com.lambda.pathing.world.snapshot
 
 import com.lambda.pathing.world.CoarseVoxelView
-import com.lambda.pathing.world.TerrainJournal
+import com.lambda.pathing.world.TerrainChanges
 
 internal class SectionCursor(private val owner: SectionVoxelView) : SectionVoxelView(owner.bounds, owner.storeRef, owner.defaultBlock) {
 	private var cached: Any? = null
@@ -29,7 +29,7 @@ internal class SectionCursor(private val owner: SectionVoxelView) : SectionVoxel
 
 	override val revision: Any? get() = owner.revision
 
-	override val journal: TerrainJournal? = owner.journal
+	override val journal: TerrainChanges? = owner.journal
 
 	override val terrain: Any get() = owner.terrain
 

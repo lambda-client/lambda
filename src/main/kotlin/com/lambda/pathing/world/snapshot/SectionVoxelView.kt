@@ -23,7 +23,7 @@ import com.lambda.pathing.world.CellClass
 import com.lambda.pathing.world.CoarseVoxel
 import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.CollisionClass
-import com.lambda.pathing.world.TerrainJournal
+import com.lambda.pathing.world.TerrainChanges
 import com.lambda.pathing.world.block.BlockPhysicsTable
 import com.lambda.pathing.world.block.DoorToggle
 import com.lambda.pathing.world.block.SnapshotBlockPhysics
@@ -51,7 +51,7 @@ abstract class SectionVoxelView internal constructor(
 
 	override val simulableStanceY: IntRange = bounds.simulableStanceY
 
-	override val journal: TerrainJournal? get() = store.journal
+	override val journal: TerrainChanges? get() = store.journal
 
 	override val mayBounce: Boolean get() = store.flags and BlockPhysicsTable.BOUNCY != 0
 

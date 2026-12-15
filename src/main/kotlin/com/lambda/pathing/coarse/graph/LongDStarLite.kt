@@ -35,7 +35,41 @@ class LongDStarLite(
 	private val goal: Long,
 	private val heuristic: LongHeuristic,
 	private val describe: (Long) -> String = { it.toString() },
+	private val prefetch: Prefetch? = null,
 ) {
+	interface Prefetch {
+		fun window(): Double
+
+		fun dispatch(node: Long)
+
+		fun dropped(node: Long)
+	}
+
+	private var dispatchedBelow = Double.NEGATIVE_INFINITY
+
+	private var sinceScan = 0
+
+	private val scanScratch = it.unimi.dsi.fastutil.ints.IntArrayList()
+
+	private var dispatched = java.util.BitSet()
+
+	private fun dispatch(prefetch: Prefetch, slot: Int) {
+		if (slot == goalSlot || dispatched.get(slot)) return
+		dispatched.set(slot)
+		prefetch.dispatch(nodes.key(slot))
+	}
+
+	private var expansions = 0
+
+	private fun prefetchAhead(prefetch: Prefetch) {
+		if (++expansions < PREFETCH_AFTER) return
+		if (++sinceScan < SCAN_EVERY && dispatchedBelow > heap.topFirst()) return
+		sinceScan = 0
+		val threshold = heap.topFirst() + prefetch.window()
+		heap.forEachBelow(threshold, scanScratch) { slot -> dispatch(prefetch, slot) }
+		dispatchedBelow = threshold
+	}
+
 	var start: Long = start
 		private set
 
@@ -192,7 +226,9 @@ class LongDStarLite(
 	}
 
 	private fun step() {
+		prefetch?.let(::prefetchAhead)
 		val node = heap.top()
+		if (prefetch != null) dispatched.clear(node)
 		val nodeG = nodes.g(node)
 		val nodeRhs = nodes.rhs(node)
 		val minCost = min(nodeG, nodeRhs)
@@ -238,6 +274,41 @@ class LongDStarLite(
 		km += checkedHeuristic(previousStart, newStart)
 
 		recompute(nodes.slot(newStart))
+	}
+
+	fun repairEdges(origins: LongArrayList, targets: LongArrayList) {
+		for (node in sortedUnique(origins)) {
+			val slot = nodes.find(node)
+			if (slot >= 0) recompute(slot)
+		}
+		for (node in sortedUnique(targets)) {
+			val slot = nodes.find(node)
+			if (slot < 0) continue
+			val value = nodes.g(slot)
+			if (value.isFinite() && value == nodes.rhs(slot)) relax(slot, value)
+		}
+	}
+
+	private fun sortedUnique(nodes: LongArrayList): LongArray {
+		val sorted = nodes.toLongArray()
+		sorted.sort()
+		var count = 0
+		for (i in sorted.indices) if (i == 0 || sorted[i] != sorted[i - 1]) sorted[count++] = sorted[i]
+		return sorted.copyOf(count)
+	}
+
+	private fun relax(node: Int, value: Double) {
+		through = value
+		val predecessors = graph.relevantPredecessorsInto(nodes.key(node), predecessorScratch, improvable)
+		for (i in 0 until predecessors.size) {
+			val predecessor = nodes.slot(predecessors.node(i))
+			if (predecessor != goalSlot) {
+				val cost = predecessors.cost(i) + value
+				if (cost < nodes.rhs(predecessor)) nodes.setBest(predecessor, node)
+				setRhs(predecessor, min(nodes.rhs(predecessor), cost))
+			}
+			updateVertex(predecessor)
+		}
 	}
 
 	private fun recompute(slot: Int) {
@@ -402,11 +473,17 @@ class LongDStarLite(
 		val nodeG = nodes.g(node)
 		val nodeRhs = nodes.rhs(node)
 		if (sameCost(nodeG, nodeRhs)) {
+			if (prefetch != null && node in heap) {
+				prefetch.dropped(nodes.key(node))
+				dispatched.clear(node)
+			}
 			heap.remove(node)
 			return
 		}
 		val minCost = min(nodeG, nodeRhs)
-		heap.insert(node, firstKey(node, minCost), minCost)
+		val first = firstKey(node, minCost)
+		if (prefetch != null && first < dispatchedBelow) dispatch(prefetch, node)
+		heap.insert(node, first, minCost)
 	}
 
 	private fun firstKey(node: Int, minCost: Double): Double = minCost + checkedHeuristic(start, nodes.key(node)) + km
@@ -490,6 +567,10 @@ class LongDStarLite(
 	)
 
 	companion object {
+		private const val SCAN_EVERY = 64
+
+		private const val PREFETCH_AFTER = 4_096
+
 		private const val INF = Double.POSITIVE_INFINITY
 		private const val EPSILON = 1e-9
 		private const val DEADLINE_CHECK_MASK = 0x0F

@@ -44,6 +44,7 @@ internal class FakeTerrainSource(
     val derived = AtomicLong()
     var duringDerive: (() -> Unit)? = null
     var searchDistance = Int.MAX_VALUE
+    var admissionRadius = Int.MAX_VALUE
     private val admitted: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
     fun load(chunkX: Int, chunkZ: Int) = loaded.add(PathingChunk.key(chunkX, chunkZ))
@@ -66,8 +67,20 @@ internal class FakeTerrainSource(
     override fun isReadable(chunkX: Int, chunkZ: Int): Boolean =
         PathingChunk.key(chunkX, chunkZ).let { it in loaded && (!limited || it in admitted) || it in detached }
 
+    override fun growAdmission(): Boolean {
+        if (admissionComplete) return false
+        admissionRadius = minOf(admissionRadius * 2, searchDistance)
+        return true
+    }
+
+    override fun restartAdmission(radius: Int) {
+        admissionRadius = radius
+    }
+
+    override val admissionComplete: Boolean get() = admissionRadius >= minOf(searchDistance, viewDistance)
+
     override fun mayLoad(chunkX: Int, chunkZ: Int): Boolean {
-        val radius = minOf(searchDistance, viewDistance).toLong()
+        val radius = minOf(admissionRadius, searchDistance, viewDistance).toLong()
         val dx = maxOf(0, abs(chunkX - playerChunkX) - Vanilla.CHUNK_FILTER_EDGE_MARGIN).toLong()
         val dz = maxOf(0, abs(chunkZ - playerChunkZ) - Vanilla.CHUNK_FILTER_EDGE_MARGIN).toLong()
         return dx * dx + dz * dz < radius * radius
@@ -140,6 +153,17 @@ internal class FakeTerrainSource(
             evicted += oldest
         }
         return evicted.toLongArray()
+    }
+
+    override fun forgetBeyondLive(): LongArray {
+        val forgotten = ArrayList<Long>(detached)
+        detached.clear()
+        detachOrder.clear()
+        if (limited) for (key in admitted.toList()) if (!mayLoad(key.toInt(), (key ushr 32).toInt())) {
+            admitted.remove(key)
+            forgotten += key
+        }
+        return forgotten.toLongArray()
     }
 
     override fun isOnClientThread(): Boolean = onClientThread

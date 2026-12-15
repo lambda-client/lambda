@@ -47,6 +47,8 @@ import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Direction
 import net.minecraft.util.math.Vec3d
 import java.nio.file.Path
+import kotlin.math.ceil
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 internal sealed interface PlanningPreparationResult {
@@ -71,6 +73,7 @@ internal data class PlanningPreparation(
 	val liveImprover: Boolean,
 	val useBaritoneCache: Boolean,
 	val searchDistance: Int,
+	val startDistance: Int = searchDistance,
 	val startedMillis: Long,
 	val alternatives: List<Stance> = emptyList(),
 	val routeOnly: Boolean = false,
@@ -128,6 +131,7 @@ internal fun preparePlanning(
 		maxJumpSpan = config.maxJumpSpan,
 		allowSlimeBounces = config.allowSlimeBounces,
 		maxBounceDrop = config.maxBounceDrop,
+		allowSprint = sprints,
 		allowNeoJumps = config.allowNeoJumps && sprints && turnSpeed >= NeoMovement.MIN_TURN_DEGREES_PER_FRAME &&
 				(hand == null || hand.acceleration >= NeoMovement.MIN_TURN_DEGREES_PER_FRAME),
 		fallLimits = fallLimits,
@@ -207,9 +211,18 @@ internal fun preparePlanning(
 			liveImprover = config.liveImprover,
 			useBaritoneCache = config.useBaritoneCache,
 			searchDistance = config.searchDistance,
+			startDistance = maxOf(config.startDistance, loadedGoalDistance(player, resolvedWaypoints + goal)).coerceIn(1, config.searchDistance),
 			startedMillis = started,
 		)
 	)
+}
+
+private fun loadedGoalDistance(player: ClientPlayerEntity, goals: List<Stance>): Int {
+	val world = player.entityWorld
+	val center = player.chunkPos
+	return goals.filter { world.isChunkLoaded(it.x shr 4, it.z shr 4) }.maxOfOrNull {
+		ceil(hypot(((it.x shr 4) - center.x).toDouble(), ((it.z shr 4) - center.z).toDouble())).toInt() + 1
+	} ?: 0
 }
 
 private fun plannableEntry(velocity: Vec3d): Boolean =

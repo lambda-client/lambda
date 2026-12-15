@@ -25,9 +25,11 @@ import com.lambda.pathing.world.block.BlockPhysicsTable
 import com.lambda.pathing.world.block.SnapshotBlockPhysics
 import com.lambda.pathing.world.snapshot.ImmutableSnapshotSection
 import com.lambda.pathing.world.snapshot.SectionDerivation
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongArrayList
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet
+import net.minecraft.block.Block
 import net.minecraft.block.BlockState
 import net.minecraft.block.Blocks
 import net.minecraft.block.entity.BlockEntity
@@ -48,16 +50,20 @@ internal class MinecraftTerrainSource(
 	private val player: ClientPlayerEntity,
 	private val detachedCapacity: Int = DETACHED_CHUNKS,
 	private val searchDistance: Int = Int.MAX_VALUE,
+	startDistance: Int = searchDistance,
 ) : TerrainSource {
+	@Volatile
+	private var radius = startDistance.coerceIn(1, searchDistance)
+
 	private val chunkManager = world.chunkManager
 	private val bottomSection = world.bottomSectionCoord
-	private val view = LiveBlockView()
 	private var bodies = EntityBodies.NONE
 
 	@Volatile
 	private var detached = Long2ObjectOpenHashMap<Array<ChunkSection>>()
 	private val detachOrder = LongLinkedOpenHashSet()
 	private val admitted: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+	private val fingerprints = Long2LongOpenHashMap()
 	private var admittedX = Int.MIN_VALUE
 	private var admittedZ = Int.MIN_VALUE
 	private var admittedRadius = Int.MIN_VALUE
@@ -74,8 +80,21 @@ internal class MinecraftTerrainSource(
 
 	override fun isReadable(chunkX: Int, chunkZ: Int): Boolean = sections(chunkX, chunkZ) != null
 
+	override fun growAdmission(): Boolean {
+		if (admissionComplete) return false
+		radius = minOf(radius * 2, searchDistance)
+		return true
+	}
+
+	override fun restartAdmission(radius: Int) {
+		this.radius = radius.coerceIn(1, searchDistance)
+		admittedRadius = Int.MIN_VALUE
+	}
+
+	override val admissionComplete: Boolean get() = radius >= minOf(searchDistance, viewDistance)
+
 	override fun mayLoad(chunkX: Int, chunkZ: Int): Boolean {
-		val radius = minOf(searchDistance, viewDistance)
+		val radius = minOf(radius, viewDistance)
 		val dx = maxOf(0, abs(chunkX - playerChunkX) - Vanilla.CHUNK_FILTER_EDGE_MARGIN).toLong()
 		val dz = maxOf(0, abs(chunkZ - playerChunkZ) - Vanilla.CHUNK_FILTER_EDGE_MARGIN).toLong()
 		return dx * dx + dz * dz < radius.toLong() * radius
@@ -83,8 +102,23 @@ internal class MinecraftTerrainSource(
 
 	override fun admits(chunkX: Int, chunkZ: Int): Boolean = PathingChunk.key(chunkX, chunkZ) in admitted || mayLoad(chunkX, chunkZ)
 
+	override fun forgetBeyondLive(): LongArray {
+		val forgotten = LongArrayList()
+		val keys = detached.keys.iterator()
+		while (keys.hasNext()) forgotten.add(keys.nextLong())
+		detached = Long2ObjectOpenHashMap()
+		detachOrder.clear()
+		for (key in admitted.toList()) if (!mayLoad(key.toInt(), (key ushr 32).toInt())) {
+			admitted.remove(key)
+			forgotten.add(key)
+		}
+		for (index in 0 until forgotten.size) fingerprints.remove(forgotten.getLong(index))
+		admittedRadius = Int.MIN_VALUE
+		return forgotten.toLongArray()
+	}
+
 	override fun admissions(admit: (chunkX: Int, chunkZ: Int) -> Unit) {
-		val radius = minOf(searchDistance, viewDistance)
+		val radius = minOf(radius, viewDistance)
 		val centerX = playerChunkX
 		val centerZ = playerChunkZ
 		if (centerX == admittedX && centerZ == admittedZ && radius == admittedRadius) return
@@ -104,13 +138,18 @@ internal class MinecraftTerrainSource(
 		val sections = sections(chunkX, chunkZ) ?: return null
 		val sectionY = ChunkSectionPos.unpackY(sectionKey)
 		val section = sections.getOrNull(sectionY - bottomSection) ?: return VOID
-		return SectionDerivation.derive(section.blockStateContainer, table, chunkX shl 4, sectionY shl 4, chunkZ shl 4, view)
+		return SectionDerivation.derive(section.blockStateContainer, table, chunkX shl 4, sectionY shl 4, chunkZ shl 4, LiveBlockView())
 	}
 
-	override fun physicsAt(x: Int, y: Int, z: Int, table: BlockPhysicsTable): SnapshotBlockPhysics? {
-		if (!isReadable(x shr 4, z shr 4)) return null
-		val pos = BlockPos(x, y, z)
-		return table.physics(view.getBlockState(pos), view, pos)
+	override fun physicsAt(x: Int, y: Int, z: Int, table: BlockPhysicsTable): SnapshotBlockPhysics? = physicsReader(table)(x, y, z)
+
+	override fun physicsReader(table: BlockPhysicsTable): (Int, Int, Int) -> SnapshotBlockPhysics? {
+		val view = LiveBlockView()
+		val pos = BlockPos.Mutable()
+		return { x, y, z ->
+			if (view.chunk(x shr 4, z shr 4) == null) null
+			else table.physics(view.getBlockState(pos.set(x, y, z)), view, pos.toImmutable())
+		}
 	}
 
 	override fun chunkFlags(chunkX: Int, chunkZ: Int, table: BlockPhysicsTable): Int {
@@ -142,6 +181,36 @@ internal class MinecraftTerrainSource(
 		for (index in 0 until live.length()) live.get(index)?.pos?.let { action(it.x, it.z) }
 	}
 
+	override fun reloadUnchanged(chunkX: Int, chunkZ: Int): Boolean {
+		val key = PathingChunk.key(chunkX, chunkZ)
+		val sections = chunkManager.getChunk(chunkX, chunkZ, ChunkStatus.FULL, false)?.sectionArray
+		if (sections == null) {
+			fingerprints.remove(key)
+			return false
+		}
+		val print = fingerprint(sections)
+		val known = fingerprints.containsKey(key)
+		return fingerprints.put(key, print) == print && known
+	}
+
+	override fun forgetFingerprint(chunkX: Int, chunkZ: Int) {
+		fingerprints.remove(PathingChunk.key(chunkX, chunkZ))
+	}
+
+	private fun fingerprint(sections: Array<ChunkSection>): Long {
+		var hash = FINGERPRINT_SEED
+		for (section in sections) {
+			val data = section.blockStateContainer.data
+			val palette = data.palette()
+			hash = mix(hash, palette.size.toLong())
+			if (palette.size <= PALETTE_SCAN_LIMIT) for (id in 0 until palette.size) hash = mix(hash, Block.getRawIdFromState(palette.get(id)).toLong())
+			for (word in data.storage().data) hash = mix(hash, word)
+		}
+		return hash
+	}
+
+	private fun mix(hash: Long, value: Long): Long = java.lang.Long.rotateLeft(hash xor value * FINGERPRINT_SPREAD, 31) * FINGERPRINT_MIX
+
 	override fun attach(chunkX: Int, chunkZ: Int): Boolean {
 		val key = PathingChunk.key(chunkX, chunkZ)
 		if (!admitted.add(key)) return true
@@ -153,7 +222,10 @@ internal class MinecraftTerrainSource(
 	override fun detach(chunkX: Int, chunkZ: Int, sections: Array<ChunkSection>?): LongArray {
 		val key = PathingChunk.key(chunkX, chunkZ)
 		if (!admitted.remove(key)) return LongArray(0)
-		if (sections == null) return longArrayOf(key)
+		if (sections == null) {
+			fingerprints.remove(key)
+			return longArrayOf(key)
+		}
 		val next = detached.clone()
 		next.put(key, sections)
 		detachOrder.addAndMoveToLast(key)
@@ -161,6 +233,7 @@ internal class MinecraftTerrainSource(
 		while (detachOrder.size > detachedCapacity) {
 			val oldest = detachOrder.removeFirstLong()
 			next.remove(oldest)
+			fingerprints.remove(oldest)
 			evicted.add(oldest)
 		}
 		detached = next
@@ -182,8 +255,41 @@ internal class MinecraftTerrainSource(
 	}
 
 	private inner class LiveBlockView : BlockView {
+		private var memoX = 0
+		private var memoZ = 0
+		private var memoValid = false
+		private var memo: Array<ChunkSection>? = null
+		private var priorX = 0
+		private var priorZ = 0
+		private var priorValid = false
+		private var prior: Array<ChunkSection>? = null
+
+		fun chunk(chunkX: Int, chunkZ: Int): Array<ChunkSection>? {
+			if (memoValid && chunkX == memoX && chunkZ == memoZ) return memo
+			if (priorValid && chunkX == priorX && chunkZ == priorZ) {
+				val hit = prior
+				prior = memo
+				priorX = memoX
+				priorZ = memoZ
+				priorValid = memoValid
+				memo = hit
+				memoX = chunkX
+				memoZ = chunkZ
+				return hit
+			}
+			prior = memo
+			priorX = memoX
+			priorZ = memoZ
+			priorValid = memoValid
+			memo = sections(chunkX, chunkZ)
+			memoX = chunkX
+			memoZ = chunkZ
+			memoValid = true
+			return memo
+		}
+
 		override fun getBlockState(pos: BlockPos): BlockState {
-			val sections = sections(pos.x shr 4, pos.z shr 4) ?: return Blocks.AIR.defaultState
+			val sections = chunk(pos.x shr 4, pos.z shr 4) ?: return Blocks.AIR.defaultState
 			val section = sections.getOrNull((pos.y shr 4) - bottomSection) ?: return Blocks.VOID_AIR.defaultState
 			return section.getBlockState(pos.x and 15, pos.y and 15, pos.z and 15)
 		}
@@ -204,6 +310,9 @@ internal class MinecraftTerrainSource(
 	companion object {
 		const val DETACHED_CHUNKS = 1024
 		private const val PALETTE_SCAN_LIMIT = 256
+		private const val FINGERPRINT_SEED = 0x2545F4914F6CDD1DL
+		private const val FINGERPRINT_SPREAD = -0x61c8864680b583ebL
+		private const val FINGERPRINT_MIX = -0x3d4d51c2d82b14b1L
 		private val VOID = ImmutableSnapshotSection.uniform(SnapshotBlockPhysics.AIR)
 	}
 }

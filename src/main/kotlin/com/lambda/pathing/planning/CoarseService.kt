@@ -33,6 +33,7 @@ import com.lambda.pathing.debug.PlanningDiagnostics
 import com.lambda.pathing.world.streaming.PathingWorld
 import net.minecraft.util.math.Vec3d
 import org.apache.logging.log4j.LogManager
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLongArray
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -48,6 +49,8 @@ internal class CoarseService(
 	val expansionBudget: Int,
 	private val expandsField: Boolean = true,
 	val finalHeading: Heading? = null,
+	private val subscribe: () -> PathingWorld.WorldEvents? = { world?.subscribe() },
+	private val stopped: (PathingWorld.WorldEvents?, Boolean) -> Unit = { events, _ -> events?.close() },
 ) : AutoCloseable {
 	constructor(
 		world: PathingWorld?,
@@ -81,17 +84,52 @@ internal class CoarseService(
 	private val failures = arrayOfNulls<Failure>(goals.size)
 	private var request: Request? = null
 
-	private val events = world?.subscribe()
+	@Volatile
+	private var events: PathingWorld.WorldEvents? = null
+
+	private val released = AtomicBoolean()
+
+	@Volatile
+	private var running = false
 	private val starts = starts.toTypedArray()
 	private val speeds = Array(goals.size) { SpeedClass.STOPPED }
 	private val dirty = BooleanArray(goals.size) { true }
+	private val unsettled = LongArray(goals.size)
+	private val awaitingGrowth = BooleanArray(goals.size)
+	private val grownAt = LongArray(goals.size)
+	private var seenGeneration = 0L
+
+	private fun grow(leg: Int): Boolean {
+		val world = world?.takeUnless { it.admissionComplete } ?: return false
+		awaitingGrowth[leg] = true
+		grownAt[leg] = world.admissionGeneration
+		world.requestGrowth()
+		return true
+	}
+
+	private fun stillGrowing(leg: Int): Boolean {
+		if (!awaitingGrowth[leg]) return false
+		val world = world ?: return false.also { awaitingGrowth[leg] = false }
+		if (world.admissionGeneration == grownAt[leg] && !world.admissionComplete) return true
+		awaitingGrowth[leg] = false
+		return false
+	}
 
 	@Volatile
 	private var built: List<CoarsePlanningState>? = null
 
 	private val legs: List<CoarsePlanningState> get() = built ?: build()
 
-	private fun build(): List<CoarsePlanningState> = synchronized(this) { built ?: buildLegs().also { built = it } }
+	private fun build(): List<CoarsePlanningState> = synchronized(this) {
+		built ?: run {
+			if (events == null) {
+				events = subscribe()
+				revision = world?.revision ?: 0L
+				world?.pinCoarse()
+			}
+			buildLegs()
+		}.also { built = it }
+	}
 	private var revision = 0L
 	private val settledRevisions = AtomicLongArray(goals.size)
 
@@ -136,13 +174,18 @@ internal class CoarseService(
 	fun planner(leg: Int): CoarsePlanner = legs[leg].planner
 
 	fun start() {
+		running = true
 		PlannerThreads.thread("NeoLambda-PathPlanner-coarse", ::run).start()
 	}
 
 	override fun close() {
 		closed = true
-		events?.close()
+		if (!running) release(intact = true)
 		lock.withLock { published.signalAll() }
+	}
+
+	private fun release(intact: Boolean) {
+		if (released.compareAndSet(false, true)) stopped(events, intact)
 	}
 
 	fun follow(leg: Int, stance: Stance, speed: SpeedClass) = lock.withLock {
@@ -161,6 +204,8 @@ internal class CoarseService(
 			append("settling leg ").append(settlingLeg).append(" for ").append(active.elapsedMillis).append(" ms")
 			active.current?.let { append(" (").append(it).append(')') }
 		}
+		unsettled[leg].takeIf { it > 0L }?.let { append(", ").append(it).append(" expansions without a route yet") }
+		built?.getOrNull(leg)?.planner?.let { if (it.editRepairs + it.editRestarts > 0L) append(", edits repaired ").append(it.editRepairs).append(" re-searched ").append(it.editRestarts) }
 		val (framed, failed) = lock.withLock { frames[leg] to failures[leg] }
 		if (framed == null) append(", no frame for leg ").append(leg) else {
 			append(", leg ").append(leg).append(" frame #").append(framed.sequence)
@@ -235,6 +280,7 @@ internal class CoarseService(
 	private fun hopeless(leg: Int, start: Stance): Boolean = lock.withLock { failures[leg]?.start == start }
 
 	private fun run() {
+		var intact = true
 		try {
 			val began = System.nanoTime()
 			build()
@@ -248,12 +294,15 @@ internal class CoarseService(
 				if (rest > 0L && !closed) Thread.sleep(rest / 1_000_000L)
 			}
 		} catch (failure: Throwable) {
+			intact = false
 			LOG.error("The coarse planner thread failed", failure)
 			closed = true
 			lock.withLock {
 				for (leg in goals.indices) failures[leg] = Failure(starts[leg], "the coarse planner crashed: ${failure.message}")
 				published.signalAll()
 			}
+		} finally {
+			release(intact)
 		}
 	}
 
@@ -275,7 +324,8 @@ internal class CoarseService(
 	}
 
 	private fun advance(): Boolean {
-		val batch = events?.drain()
+		val searching = legs.indices.any { unsettled[it] > 0L }
+		val batch = if (searching) null else events?.drain()?.also { world?.pinCoarse() }
 		val moved = lock.withLock { HashMap(retargets).also { retargets.clear() } }
 		for ((leg, goal) in moved) {
 			legs[leg].retarget(goal, starts[leg], speeds[leg])
@@ -283,11 +333,17 @@ internal class CoarseService(
 		}
 		if (batch != null && !batch.isEmpty) {
 			revision = batch.revision
+			world?.let { seenGeneration = it.admissionGeneration }
 			val applied = HashSet<SharedEdges>()
 			for (leg in legs.indices) {
 				legs[leg].applyEvents(batch, applied)
+				awaitingGrowth[leg] = false
 				dirty[leg] = true
 			}
+		} else world?.let { world ->
+			val generation = world.admissionGeneration
+			if (generation != seenGeneration && !world.admissionComplete && lock.withLock { frames.any { it != null } }) world.requestGrowth()
+			seenGeneration = generation
 		}
 		val wanted = lock.withLock { request }
 		val active = wanted?.leg ?: 0
@@ -312,6 +368,7 @@ internal class CoarseService(
 	}
 
 	private fun reframe(leg: Int): Boolean {
+		if (stillGrowing(leg)) return false
 		val framed = lock.withLock { frames[leg] } ?: return failure(leg, starts[leg]) == null
 		val start = starts[leg]
 		if (framed.start == start) return false
@@ -353,9 +410,13 @@ internal class CoarseService(
 		val repair = timings.measure("repair") { planner.repair(maxExpansions = expansionBudget, cancelled = ::closed) }
 		if (closed) return
 		if (!repair.converged && !repair.provenUnreachable) {
-			val stall = repair.stall?.let { "; stalled: $it" } ?: ""
-			return fail(leg, start, "coarse search did not converge within $expansionBudget expansions$stall")
+			val searched = unsettled[leg] + repair.processedNodes
+			repair.stall?.let { return fail(leg, start, "coarse search stalled after $searched expansions: $it") }
+			unsettled[leg] = searched
+			dirty[leg] = true
+			return
 		}
+		unsettled[leg] = 0L
 		val route = if (repair.provenUnreachable) null else {
 			val framed = lock.withLock { frames[leg] } != null
 			if (expandsField && framed) timings.measure("field") { planner.expandSearchField(cancelled = ::closed) }
@@ -372,9 +433,11 @@ internal class CoarseService(
 				return
 			}
 			val why = planner.unreachableReport ?: planner.routeFailureReport()
+			if (grow(leg)) return
 			return fail(leg, start, "no coarse route to the goal: $why")
 		}
 		publish(leg, start, route, timings)
+		world?.takeUnless { it.admissionComplete }?.requestGrowth()
 		if (timings.measure("recall") { state.recallMemory(route, start) }) {
 			val group = state.edges
 			for (other in legs.indices) if (other == leg || group != null && legs[other].edges === group) dirty[other] = true

@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.world.snapshot
 
-import com.lambda.pathing.world.TerrainJournal
+import com.lambda.pathing.world.TerrainChanges
 
 internal interface SectionSource {
 	operator fun get(key: Long): ImmutableSnapshotSection?
@@ -26,7 +26,7 @@ internal interface SectionSource {
 
 	val revision: Any
 
-	val journal: TerrainJournal?
+	val journal: TerrainChanges?
 
 	val size: Int
 

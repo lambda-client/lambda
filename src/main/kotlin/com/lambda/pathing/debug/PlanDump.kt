@@ -313,7 +313,7 @@ internal object PlanDump {
 		allowDeepDropJumps, allowSwimming, true,
 		fallLimits.acceptedDamage, fallLimits.safeFallDistance, fallLimits.fallDamageMultiplier,
 		hazards == HazardRules.IGNORE_ALL, allowDiving, false, allowNeoJumps,
-		hazards.avoidFire, hazards.avoidCacti, hazards.sneakOnMagma, airReserve, hazards.openDoors,
+		hazards.avoidFire, hazards.avoidCacti, hazards.sneakOnMagma, airReserve, hazards.openDoors, allowSprint,
 	).joinToString(" ")
 
 	private fun readOptions(parts: List<String>) = SimpleMoveOptions(
@@ -344,6 +344,7 @@ internal object PlanDump {
 		allowDiving = parts.getOrNull(19)?.toBoolean() ?: true,
 		allowNeoJumps = parts.getOrNull(21)?.toBoolean() ?: false,
 		airReserve = parts.getOrNull(OPTIONS_HAZARDS + 3)?.toInt() ?: SimpleMoveOptions.DEFAULT_AIR_RESERVE,
+		allowSprint = parts.getOrNull(OPTIONS_HAZARDS + 5)?.toBoolean() ?: true,
 	)
 
 	private fun MotionConstraints.dump(): String = listOf(

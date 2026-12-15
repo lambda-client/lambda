@@ -25,6 +25,8 @@ import com.lambda.pathing.coarse.graph.EdgeList
 import com.lambda.pathing.coarse.graph.LongDStarLite
 import com.lambda.pathing.coarse.graph.LongGraph
 import com.lambda.pathing.core.CellBox
+import com.lambda.pathing.coarse.generators.WaterShafts
+import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.core.PathingChunk
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.movement.CoarseEdge
@@ -48,6 +50,7 @@ class CoarsePlanner(
 	reuse: CoarsePlanner? = null,
 	private val shared: SharedEdges? = null,
 	private val heading: Heading? = null,
+	edgeWorkers: Int = 0,
 ) {
 	private val goalNode: Long = PackedStance.pack(goalStance, SpeedClass.STOPPED)
 
@@ -61,7 +64,9 @@ class CoarsePlanner(
 
 	private fun goalColumn(goal: Stance): Boolean = view.medium(goal.x, goal.y, goal.z) == Medium.WATER
 
-	private val momentum = MomentumRules(moves.templates)
+	private val momentum = MomentumRules(moves.templates, moves.catalog.options.allowSprint)
+
+	private val prefetch: PredecessorPrefetch? = shared?.prefetch(view, moves, edgeWorkers)
 
 	private val anchors: FrontierIndex = shared?.let { FrontierIndex(view, moves, goalStance, it.frontier(view, moves), heading = heading) }
 		?: FrontierIndex(view, moves, goalStance, reuse?.takeIf { it.shared == null && it.view === view }?.anchors?.cells, maintains = true, heading = heading)
@@ -95,7 +100,9 @@ class CoarsePlanner(
 			alternativePredecessors(node, sink)
 		},
 		relevantPredecessorProvider = { node, sink, relevance ->
-			momentum.predecessors(edgeCache, node, sink, relevance = relevance)
+			val tape = prefetch?.take(node)
+			if (tape != null) momentum.replayPredecessors(tape, node, sink, relevance)
+			else momentum.predecessors(edgeCache, node, sink, relevance = relevance)
 			anchorPredecessors(node, sink)
 			alternativePredecessors(node, sink)
 		},
@@ -144,6 +151,15 @@ class CoarsePlanner(
 		goal = goalNode,
 		heuristic = { a, b -> headingBound(a, b) ?: momentum.heuristic(a, b, grounded && b != goalNode) },
 		describe = PackedStance::describe,
+		prefetch = prefetch?.let { edges ->
+			object : LongDStarLite.Prefetch {
+				override fun window(): Double = edges.window()
+
+				override fun dispatch(node: Long) = edges.dispatch(node)
+
+				override fun dropped(node: Long) = edges.dropped(node)
+			}
+		},
 	)
 
 	private var search = searchFrom(PackedStance.pack(entry(start), SpeedClass.STOPPED))
@@ -246,6 +262,7 @@ class CoarsePlanner(
 		unreachableReport = null
 		var processed = 0
 		var closure: ForwardClosure? = null
+		var pocket: ForwardClosure? = null
 		while (true) {
 			val slice = minOf(REPAIR_SLICE, maxExpansions - processed)
 			val result = search.computeShortestPath(Duration.INFINITE, slice, cancelled)
@@ -256,14 +273,21 @@ class CoarsePlanner(
 				unreachableReport = "the start's forward closure of ${proof.size} nodes reaches neither the goal nor the frontier"
 				return result.copy(processedNodes = processed, provenUnreachable = true)
 			}
+			val enclosed = pocket ?: ForwardClosure(search.start, settle = true).also { pocket = it }
+			if (enclosed.size <= POCKET_NODES && enclosed.exhausted(REPAIR_SLICE / FORWARD_SHARE)) {
+				unreachableReport = "the start is enclosed: the ${enclosed.stances} positions reachable from it lead neither toward the goal nor to unexplored terrain"
+				return result.copy(processedNodes = processed, provenUnreachable = true)
+			}
 		}
 	}
 
 	var unreachableReport: String? = null
 		private set
 
-	private inner class ForwardClosure(root: Long) {
+	private inner class ForwardClosure(root: Long, private val settle: Boolean = false) {
 		private val seen = LongOpenHashSet().apply { add(root) }
+
+		val stances: Int get() = LongOpenHashSet().also { keys -> seen.forEach { keys.add(PackedStance.stanceKey(it)) } }.size
 		private val open = it.unimi.dsi.fastutil.longs.LongHeapPriorityQueue { a, b ->
 			search.heuristicToGoal(a).compareTo(search.heuristicToGoal(b))
 		}.apply { enqueue(root) }
@@ -282,7 +306,7 @@ class CoarsePlanner(
 					return false
 				}
 				scratch.clear()
-				momentum.reachable(edgeCache, node, scratch)
+				momentum.reachable(edgeCache, node, scratch, settle)
 				anchorSuccessors(node, scratch)
 				alternativeSuccessors(node, scratch)
 				for (i in 0 until scratch.size) {
@@ -479,6 +503,62 @@ class CoarsePlanner(
 		restart()
 	}
 
+	fun terrainEdited(edited: List<CellBox>) {
+		if (edited.isEmpty()) return
+		if (shared != null) return shared.terrainEdited(edited)
+		val before = anchors.cells.revision
+		edgeCache.invalidate(edited)
+		worldEdited(edited, frontierMoved = false, anchorsSince = before)
+	}
+
+	internal fun worldEdited(edited: List<CellBox>, frontierMoved: Boolean, anchorsSince: Long = anchors.cells.revision) {
+		val known = heading == null && FrontierAnchors.goalResolved(view, goalStance)
+		val refusing = anchors.refusing
+		anchors.refresh(edited)
+		val rooted = frontierMoved || known != goalKnown || anchors.cells.revision != anchorsSince || anchors.refusing != refusing ||
+				grounded == view.mayBounce || edited.any { view.mayBounceWithin(it.xs.first - PAD_REACH, it.ys.first - PAD_REACH, it.zs.first - PAD_REACH, it.xs.last + PAD_REACH, it.ys.last + PAD_REACH, it.zs.last + PAD_REACH) }
+		goalKnown = known
+		if (rooted) {
+			editRestarts++
+			return restart()
+		}
+		editRepairs++
+		search.repairEdges(nodesWithin(edited.flatMap(::originsReading)), nodesWithin(edited.flatMap(::targetsReading)))
+	}
+
+	var editRepairs = 0L
+		private set
+
+	var editRestarts = 0L
+		private set
+
+	private val dives = moves.templates.any { it.movement == MovementId.DIVE }
+
+	private fun originsReading(edited: CellBox): List<CellBox> = buildList {
+		add(moves.originsReading(edited, view))
+		if (moves.falls) add(CellBox(edited.xs.first - FALL_REACH..edited.xs.last + FALL_REACH, edited.ys.first - FALL_HEADROOM..view.simulableStanceY.last, edited.zs.first - FALL_REACH..edited.zs.last + FALL_REACH))
+		if (dives) add(WaterShafts.readers(edited))
+	}
+
+	private fun targetsReading(edited: CellBox): List<CellBox> = buildList {
+		add(moves.targetsReading(edited, view))
+		if (moves.falls) add(CellBox(edited.xs.first - FALL_REACH - 1..edited.xs.last + FALL_REACH + 1, view.simulableStanceY.first..edited.ys.last + FALL_HEADROOM, edited.zs.first - FALL_REACH - 1..edited.zs.last + FALL_REACH + 1))
+		if (dives) add(WaterShafts.readers(edited))
+	}
+
+	private fun nodesWithin(boxes: List<CellBox>): LongArrayList {
+		val found = LongArrayList()
+		if (boxes.isEmpty()) return found
+		val bounds = CellBox.enclosing(boxes)
+		forEachNodeIn(columnsOf(boxes)) { node ->
+			val x = PackedStance.unpackX(node)
+			val y = PackedStance.unpackY(node)
+			val z = PackedStance.unpackZ(node)
+			if (bounds.contains(x, y, z) && boxes.any { it.contains(x, y, z) }) found.add(node)
+		}
+		return found
+	}
+
 	internal fun restart() {
 		grounded = !view.mayBounce
 		search = searchFrom(search.start)
@@ -499,5 +579,13 @@ class CoarsePlanner(
 		const val REPAIR_SLICE = 512
 
 		const val FORWARD_SHARE = 2
+
+		const val POCKET_NODES = 8_192
+
+		const val PAD_REACH = 48
+
+		const val FALL_REACH = 18
+
+		const val FALL_HEADROOM = 4
 	}
 }

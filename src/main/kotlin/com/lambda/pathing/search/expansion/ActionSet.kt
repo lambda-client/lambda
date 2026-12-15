@@ -47,14 +47,15 @@ internal class ActionSet(
 			return emptyList()
 		}
 
-		val steps = if (detours) field.steps(anchor.stance, DETOUR_STEPS, DETOUR_MARGIN_TICKS)
+		val offered = if (detours) field.steps(anchor.stance, DETOUR_STEPS, DETOUR_MARGIN_TICKS)
 		else field.steps(anchor.stance, exploration?.corridorSteps ?: CORRIDOR_STEPS, exploration?.corridorMarginTicks ?: CORRIDOR_MARGIN_TICKS)
+
+		val costOf = HashMap<Stance, Double>(offered.size)
+
+		offered.forEach { costOf[it.to] = it.lowerBoundTicks + field.guide(it.to, MomentumRules.arrival(it, field.view)) }
+		val steps = offered.filter { costOf.getValue(it.to).isFinite() }
 		if (steps.isEmpty()) return emptyList()
-
-		val costOf = HashMap<Stance, Double>(steps.size)
-
-		steps.forEach { costOf[it.to] = it.lowerBoundTicks + field.guide(it.to, MomentumRules.arrival(it, field.view)) }
-		val bestCost = costOf.values.min()
+		val bestCost = steps.minOf { costOf.getValue(it.to) }
 		val byDestination = steps.associateBy { it.to }
 		val contexts = HashMap<Stance, DecisionContext>(steps.size)
 

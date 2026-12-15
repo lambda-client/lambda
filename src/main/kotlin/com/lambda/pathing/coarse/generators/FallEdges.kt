@@ -74,6 +74,9 @@ internal class FallEdges(
 	private val limits = moves.catalog.options.fallLimits
 	private val shallowWater = moves.catalog.options.allowSwimming
 	private val jumpPenalty = moves.catalog.options.jumpPenaltyTicks
+	private val sprint = moves.catalog.options.allowSprint
+	private val momentumSpeed = momentumSpeed(sprint)
+	private val standingSpeed = standingSpeed(sprint)
 	private val occupancy = ColumnOccupancy(view)
 	private val watch = TerrainWatch(view)
 	private val outgoing = ColumnCache<Array<FallEdge>>(CACHED_ORIGINS)
@@ -212,7 +215,7 @@ internal class FallEdges(
 			val rule = view.fallRule(origin.x, floor(landingHeight - LANDING_PROBE_DEPTH).toInt(), origin.z)
 			if (drop > limits.maxFallOnto(rule)) return NONE
 		}
-		val flight = FallReach.flight(false, maxOf(drop - MeasuredMotion.sinkDescent, 0.0)) ?: return NONE
+		val flight = FallReach.flight(false, maxOf(drop - MeasuredMotion.sinkDescent, 0.0), sprint) ?: return NONE
 		val settle = if (water) FallReach.plunge(flight.impactSpeed, waterCells(origin.x, hit, origin.z)).ticks.toDouble() else 0.0
 		return arrayOf(FallEdge(0, target.y - origin.y, 0, flight.airTicks + MeasuredMotion.sinkTicks + settle, true, water, false))
 	}
@@ -323,13 +326,13 @@ internal class FallEdges(
 		if (!water && !acceptsDeepFalls(rule)) return null
 		for (jumps in JUMP_ORDER) {
 			if (jumps && !canJump) continue
-			val flight = FallReach.flight(jumps, drop) ?: continue
-			if (far <= flight.launchOffset || near > flight.reach(MOMENTUM_SPEED)) continue
+			val flight = FallReach.flight(jumps, drop, sprint) ?: continue
+			if (far <= flight.launchOffset || near > flight.reach(momentumSpeed)) continue
 			if (!water && drop + (if (jumps) JUMP_APEX else 0.0) > limits.maxFallOnto(rule)) continue
 			if (!clearChord(origin, unitX, unitZ, flight.launchOffset, launch + if (jumps) JUMP_APEX else 0.0, x, z, landingHeight)) continue
 			val settle = if (water) FallReach.plunge(flight.impactSpeed, waterCells).ticks.toDouble() else 0.0
-			val ticks = max((flight.airTicks + LAUNCH_TICKS).toDouble(), near / CoarseMoveRates.SPRINT_JUMP_BLOCKS_PER_TICK) + settle + if (jumps) jumpPenalty else 0.0
-			val standing = near <= flight.reach(STANDING_SPEED)
+			val ticks = max((flight.airTicks + LAUNCH_TICKS).toDouble(), near / CoarseMoveRates.jumpBlocksPerTick(sprint)) + settle + if (jumps) jumpPenalty else 0.0
+			val standing = near <= flight.reach(standingSpeed)
 			if (!standing && !runUpBehind(origin, unitX, unitZ)) continue
 			return FallEdge(dx, target.y - origin.y, dz, ticks, standing, water, jumps)
 		}
@@ -482,10 +485,10 @@ internal class FallEdges(
 
 		private val JUMP_APEX = BallisticProfile.VANILLA.jumpApex
 
-		private val MOMENTUM_SPEED = BallisticProfile.VANILLA.momentumSpeed(sprint = true)
+		private fun momentumSpeed(sprint: Boolean): Double = BallisticProfile.VANILLA.momentumSpeed(sprint)
 
-		private val STANDING_SPEED = BallisticProfile.VANILLA.let {
-			it.runUpSpeed(0.0, it.groundRunUpTicks(0.0, MotionTemplate.IN_CELL_RUN_UP, sprint = true, maxTicks = MotionTemplate.STANDING_RUN_UP_TICKS), sprint = true)
+		private fun standingSpeed(sprint: Boolean): Double = BallisticProfile.VANILLA.let {
+			it.runUpSpeed(0.0, it.groundRunUpTicks(0.0, MotionTemplate.IN_CELL_RUN_UP, sprint, maxTicks = MotionTemplate.STANDING_RUN_UP_TICKS), sprint)
 		}
 
 		private val SIDE_DX = intArrayOf(1, 1, 0, -1, -1, -1, 0, 1)

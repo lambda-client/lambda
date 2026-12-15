@@ -35,7 +35,7 @@ import kotlin.test.assertTrue
  * journey to (1M, 1M) turned around and walked 1100 blocks back.
  */
 class FrontierIndexTest {
-	private class World {
+	private class World(val shelf: Int? = null) {
 		val delivered = HashSet<PathingChunk>()
 
 		val view = object : CoarseVoxelView {
@@ -45,7 +45,7 @@ class FrontierIndexTest {
 
 			override fun voxel(x: Int, y: Int, z: Int): CoarseVoxel = when {
 				!isKnown(x, y, z) -> CoarseVoxel.UNKNOWN
-				y <= 4 -> CoarseVoxel.FULL_BLOCK
+				y <= 4 || y == shelf -> CoarseVoxel.FULL_BLOCK
 				else -> CoarseVoxel.AIR
 			}
 		}
@@ -93,5 +93,17 @@ class FrontierIndexTest {
 			assertTrue(route.goal.z > first.goal.z, "the route turned back to ${route.goal}")
 		}
 		assertTrue(planner.anchorCount > 0)
+	}
+
+	@Test
+	fun `the frontier prices a climb beyond it like the heuristic does`() {
+		val world = World(shelf = 24)
+		val moves = moveLibrary()
+		val planner = CoarsePlanner(world.view, moves, Stance(8, 5, 8), Stance(8, 105, 4000))
+		planner.chunksChanged(world.deliver(0, 0, 1))
+		val anchors = planner.optimisticAnchors
+		val low = assertNotNull(anchors[Stance(8, 5, 31)])
+		val high = assertNotNull(anchors[Stance(8, 25, 31)])
+		assertEquals(moves.heuristic(0, 0, 0, 0, 20, 0), low - high, 1e-9)
 	}
 }

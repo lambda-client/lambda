@@ -56,6 +56,7 @@ interface PathingConfig {
 
     val useBaritoneCache: Boolean
     val searchDistance: Int
+    val startDistance: Int
 
     val dumpFailedPlans: Boolean
     val dumpAllPlans: Boolean

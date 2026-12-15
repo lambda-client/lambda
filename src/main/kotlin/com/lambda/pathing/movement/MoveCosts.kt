@@ -35,6 +35,12 @@ object CoarseMoveRates {
 
 	val SPRINT_JUMP_BLOCKS_PER_TICK: Double get() = MeasuredMotion.sprintJumpBlocksPerTick
 
+	fun walkBlocksPerTick(sprint: Boolean): Double = BallisticProfile.VANILLA.cruiseDisplacement(sprint)
+
+	fun jumpBlocksPerTick(sprint: Boolean): Double = MeasuredMotion.jumpBlocksPerTick(sprint)
+
+	fun swimBlocksPerTick(sprint: Boolean): Double = MeasuredMotion.swimBlocksPerTick(sprint)
+
 	const val FREE_STEP_RISE = Vanilla.STEP_HEIGHT.toDouble()
 
 	const val MIN_JUMP_DISTANCE = 2.0
@@ -116,20 +122,23 @@ class CoarseMoveCosts(
 
 	companion object {
 
-		fun measured(): CoarseMoveCosts {
+		fun measured(sprint: Boolean = true): CoarseMoveCosts {
 			val profile = BallisticProfile.VANILLA
-			val walk = 1.0 / CoarseMoveRates.SPRINT_BLOCKS_PER_TICK
+			val ground = CoarseMoveRates.walkBlocksPerTick(sprint)
+			val walk = 1.0 / ground
+			val hop = CoarseMoveRates.jumpBlocksPerTick(sprint)
+			val swim = CoarseMoveRates.swimBlocksPerTick(sprint)
 
 			fun ballistic(jumping: Boolean, rise: Int): Double? {
 				val height = minOf(rise.toDouble(), LaunchMode.MAX_JUMP_RISE)
 				return LaunchMode.entries
-					.filter { it.jumps == jumping && it.supports(height) }
+					.filter { it.jumps == jumping && it.supports(height) && (sprint || !it.sprint) }
 					.mapNotNull { mode -> profile.fly(mode, profile.cruiseSpeed(mode.sprint), height)?.airTicks }
 					.minOrNull()?.let { (it + 1).toDouble() }
 			}
 
 			fun jump(horizontalDistance: Double, verticalOffset: Int): Double? =
-				ballistic(jumping = true, rise = verticalOffset)?.let { max(it, horizontalDistance / CoarseMoveRates.SPRINT_JUMP_BLOCKS_PER_TICK) }
+				ballistic(jumping = true, rise = verticalOffset)?.let { max(it, horizontalDistance / hop) }
 
 			val step = checkNotNull(ballistic(jumping = true, rise = 1)) { "no jump reaches a block up" }
 
@@ -139,11 +148,11 @@ class CoarseMoveCosts(
 				stepUp = step,
 				walkOff = { depth -> max(walk, CoarseMoveRates.fallTicks(depth)) },
 				jumpCandidate = { distance, vo -> jump(distance, vo) },
-				swim = 1.0 / CoarseMoveRates.SWIM_BLOCKS_PER_TICK,
-				diagonalSwim = sqrt(2.0) / CoarseMoveRates.SWIM_BLOCKS_PER_TICK,
-				waterExit = { rise -> CoarseMoveRates.waterExitTicks(rise) },
+				swim = 1.0 / swim,
+				diagonalSwim = sqrt(2.0) / swim,
+				waterExit = { rise -> MeasuredMotion.waterExitTicks(rise, sprint) },
 				drop = { distance, depth ->
-					ballistic(jumping = false, rise = -depth)?.let { max(it, distance / CoarseMoveRates.SPRINT_BLOCKS_PER_TICK) }
+					ballistic(jumping = false, rise = -depth)?.let { max(it, distance / ground) }
 				},
 			)
 		}

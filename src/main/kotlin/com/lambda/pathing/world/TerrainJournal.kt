@@ -19,17 +19,25 @@ package com.lambda.pathing.world
 
 import com.lambda.pathing.core.CellBox
 
-class TerrainJournal(private val capacity: Int = DEFAULT_CAPACITY) {
-	private val boxes = IntArray(capacity * BOX_INTS)
+interface TerrainChanges {
+	val version: Long
 
-	@Volatile
-	var version = 0L
-		private set
+	fun since(from: Long, to: Long): List<CellBox>?
 
 	fun record(box: CellBox) = record(box.xs.first, box.ys.first, box.zs.first, box.xs.last, box.ys.last, box.zs.last)
 
+	fun record(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int)
+}
+
+class TerrainJournal(private val capacity: Int = DEFAULT_CAPACITY) : TerrainChanges {
+	private val boxes = IntArray(capacity * BOX_INTS)
+
+	@Volatile
+	override var version = 0L
+		private set
+
 	@Synchronized
-	fun record(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) {
+	override fun record(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) {
 		val slot = (version % capacity).toInt() * BOX_INTS
 		boxes[slot] = minX
 		boxes[slot + 1] = minY
@@ -41,7 +49,7 @@ class TerrainJournal(private val capacity: Int = DEFAULT_CAPACITY) {
 	}
 
 	@Synchronized
-	fun since(from: Long, to: Long): List<CellBox>? {
+	override fun since(from: Long, to: Long): List<CellBox>? {
 		if (version - from > capacity) return null
 		return (from until to).map { entry ->
 			val slot = (entry % capacity).toInt() * BOX_INTS
@@ -52,6 +60,23 @@ class TerrainJournal(private val capacity: Int = DEFAULT_CAPACITY) {
 	private companion object {
 		const val DEFAULT_CAPACITY = 1 shl 16
 		const val BOX_INTS = 6
+	}
+}
+
+class PinnedChanges(private val live: TerrainJournal, private var consumed: Long) : TerrainChanges {
+	private val local = TerrainJournal()
+
+	override val version: Long get() = local.version
+
+	override fun since(from: Long, to: Long): List<CellBox>? = local.since(from, to)
+
+	override fun record(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = local.record(minX, minY, minZ, maxX, maxY, maxZ)
+
+	fun pinAt(liveVersion: Long): Boolean {
+		val boxes = live.since(consumed, liveVersion)
+		consumed = liveVersion
+		for (box in boxes ?: return false) local.record(box)
+		return true
 	}
 }
 

@@ -188,6 +188,7 @@ object PathingManager : Manager<PathingRequest>(0) {
 			PathingWorlds.onChunkUnloaded(pos.x, pos.z, sections)
 		}
 		listen<TickEvent.Pre> {
+			PathingWorlds.expire()
 			followBody()
 			spares.expire()
 			val walk = session

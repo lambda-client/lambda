@@ -25,7 +25,9 @@ import com.lambda.pathing.world.block.BlockPhysicsTable
 import com.lambda.pathing.world.block.HazardRules
 import com.lambda.pathing.world.snapshot.SimulationSnapshotBounds
 import com.lambda.pathing.world.snapshot.SnapshotSimulationEnvironment
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.minecraft.util.math.BlockPos
+import net.minecraft.util.math.ChunkSectionPos
 import net.minecraft.world.chunk.ChunkSection
 import org.apache.logging.log4j.LogManager
 import java.util.concurrent.atomic.AtomicLong
@@ -55,6 +57,12 @@ class PathingWorld internal constructor(
 
 	val terrainSnapshot: SnapshotSimulationEnvironment = snapshot.ignoringEntities()
 
+	private val pinned = sections.pinned()
+
+	val coarseSnapshot: SnapshotSimulationEnvironment = SnapshotSimulationEnvironment.live(bounds, pinned) { misses.incrementAndGet() }
+
+	fun pinCoarse() = pinned.advance()
+
 	val revision: Long get() = revisions.revision
 
 	val sectionsDerived: Int get() = sections.size
@@ -77,14 +85,55 @@ class PathingWorld internal constructor(
 
 	fun loadable(chunkX: Int, chunkZ: Int): Boolean = source.isReadable(chunkX, chunkZ) || source.mayLoad(chunkX, chunkZ)
 
+	fun forgetBeyondLive(): Boolean {
+		if (!source.isOnClientThread()) return false
+		val dropped = LongOpenHashSet(source.forgetBeyondLive())
+		sections.forEachSection { key, _ ->
+			val chunkX = ChunkSectionPos.unpackX(key)
+			val chunkZ = ChunkSectionPos.unpackZ(key)
+			if (!source.isReadable(chunkX, chunkZ)) dropped.add(PathingChunk.key(chunkX, chunkZ))
+		}
+		val iterator = dropped.iterator()
+		while (iterator.hasNext()) {
+			val key = iterator.nextLong()
+			val chunk = PathingChunk(key.toInt(), (key ushr 32).toInt())
+			sections.chunkDropped(chunk.x, chunk.z)
+			forgotten.incrementAndGet()
+			revisions.recordChunkChanged(chunk)
+		}
+		if (!dropped.isEmpty()) sections.rescanFlags()
+		advance()
+		return true
+	}
+
+	@Volatile
+	private var growthRequested = false
+
+	val admissionComplete: Boolean get() = source.admissionComplete
+
+	@Volatile
+	var admissionGeneration = 0L
+		private set
+
+	fun requestGrowth() {
+		growthRequested = true
+	}
+
+	fun restartAdmission(radius: Int) = source.restartAdmission(radius)
+
 	fun advance() {
 		check(source.isOnClientThread()) { "PathingWorld must advance on the client thread" }
+		if (growthRequested) {
+			growthRequested = false
+			if (source.growAdmission()) admissionGeneration++
+		}
 		source.admissions(::onChunkLoaded)
 		snapshot.entityBodies(source.trackBodies())
 		recorder?.flush()
 	}
 
 	fun onBlockChanged(pos: BlockPos) {
+		source.forgetFingerprint(pos.x shr 4, pos.z shr 4)
 		changed(pos.x, pos.y, pos.z, waterOnly = false)
 		changed(pos.x, pos.y + 1, pos.z, waterOnly = false)
 		changed(pos.x, pos.y - 1, pos.z, waterOnly = true)
@@ -105,8 +154,10 @@ class PathingWorld internal constructor(
 	fun onChunkLoaded(chunkX: Int, chunkZ: Int) {
 		if (!source.admits(chunkX, chunkZ)) return
 		val known = source.attach(chunkX, chunkZ)
-		val reload = sections.chunkLoaded(chunkX, chunkZ, known)
+		val unchanged = source.reloadUnchanged(chunkX, chunkZ)
 		if (known) reloads.incrementAndGet()
+		if (known && unchanged) return
+		val reload = sections.chunkLoaded(chunkX, chunkZ, known)
 		when {
 			reload.whole -> {
 				changedReloads.incrementAndGet()

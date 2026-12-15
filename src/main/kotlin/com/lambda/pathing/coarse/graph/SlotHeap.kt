@@ -17,6 +17,8 @@
 
 package com.lambda.pathing.coarse.graph
 
+import it.unimi.dsi.fastutil.ints.IntArrayList
+
 internal class SlotHeap(initialCapacity: Int = 64) {
 	private var slots = IntArray(initialCapacity.coerceAtLeast(1))
 	private var k1 = DoubleArray(slots.size)
@@ -58,6 +60,25 @@ internal class SlotHeap(initialCapacity: Int = 64) {
 	fun topIsAbove(first: Double, second: Double): Boolean = compareKeys(topFirst(), topSecond(), first, second) > 0
 
 	operator fun contains(slot: Int): Boolean = position(slot) >= 0
+
+	inline fun forEachBelow(threshold: Double, scratch: IntArrayList, action: (Int) -> Unit) {
+		scratch.clear()
+		if (size() > 0) scratch.add(0)
+		while (!scratch.isEmpty) {
+			val position = scratch.removeInt(scratch.size - 1)
+			if (firstAt(position) >= threshold) continue
+			action(slotAt(position))
+			val child = 2 * position + 1
+			if (child < size()) scratch.add(child)
+			if (child + 1 < size()) scratch.add(child + 1)
+		}
+	}
+
+	@PublishedApi
+	internal fun firstAt(position: Int): Double = k1[position]
+
+	@PublishedApi
+	internal fun slotAt(position: Int): Int = slots[position]
 
 	fun isEmpty(): Boolean = count == 0
 

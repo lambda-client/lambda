@@ -32,6 +32,12 @@ internal interface TerrainSource {
 
 	fun physicsAt(x: Int, y: Int, z: Int, table: BlockPhysicsTable): SnapshotBlockPhysics?
 
+	fun physicsReader(table: BlockPhysicsTable): (Int, Int, Int) -> SnapshotBlockPhysics? = { x, y, z -> physicsAt(x, y, z, table) }
+
+	fun reloadUnchanged(chunkX: Int, chunkZ: Int): Boolean = false
+
+	fun forgetFingerprint(chunkX: Int, chunkZ: Int) {}
+
 	fun chunkFlags(chunkX: Int, chunkZ: Int, table: BlockPhysicsTable): Int
 
 	fun forEachReadableChunk(action: (chunkX: Int, chunkZ: Int) -> Unit)
@@ -51,6 +57,14 @@ internal interface TerrainSource {
 	fun trackBodies(): EntityBodies = EntityBodies.NONE
 
 	fun admits(chunkX: Int, chunkZ: Int): Boolean = true
+
+	fun forgetBeyondLive(): LongArray = LongArray(0)
+
+	fun growAdmission(): Boolean = false
+
+	fun restartAdmission(radius: Int) {}
+
+	val admissionComplete: Boolean get() = true
 
 	fun admissions(admit: (chunkX: Int, chunkZ: Int) -> Unit) {}
 

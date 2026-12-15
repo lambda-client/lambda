@@ -40,10 +40,11 @@ object BounceArcProbe {
 		bounces: Int = 1,
 		reboundHeadroom: Double = Double.POSITIVE_INFINITY,
 		levels: IntArray? = null,
+		sprints: Boolean = true,
 	): Probed<BounceSolution>? {
 		val length = hypot(dx.toDouble(), dz.toDouble())
 		if (length <= 0.0) return null
-		return probed { reads -> BounceLine(view, from, dx, dz, length, drop, rise, launchHeight, levels?.size ?: bounces, reboundHeadroom, reads, levels).solve() }
+		return probed { reads -> BounceLine(view, from, dx, dz, length, drop, rise, launchHeight, levels?.size ?: bounces, reboundHeadroom, reads, levels, sprints).solve() }
 	}
 
 	fun padColumns(dx: Int, dz: Int): List<Pair<Int, Int>> {
@@ -78,7 +79,12 @@ object BounceArcProbe {
 		private val reboundHeadroom: Double,
 		private val reads: LongOpenHashSet?,
 		private val levels: IntArray? = null,
+		sprints: Boolean = true,
 	) {
+		private val standingStyles = if (sprints) STANDING_STYLES else STANDING_STYLES.filterNot { it.second }
+
+		private val combos = if (sprints) COMBOS else COMBOS.filterNot { it.sprint }
+
 		private val unitX = dx / length
 		private val unitZ = dz / length
 		private val padY = from.y - drop - 1
@@ -100,7 +106,7 @@ object BounceArcProbe {
 			val arcs = ArcSweep(view, from, dx, dz, reads)
 			val seed = seedContactOffset()
 
-			for (offset in standingOffsets(launchReach)) for ((jump, sprint) in STANDING_STYLES) {
+			for (offset in standingOffsets(launchReach)) for ((jump, sprint) in standingStyles) {
 				refined(seed) { contactDepth ->
 					BounceSolver.solveStanding(
 						horizontalDistance = length,
@@ -115,7 +121,7 @@ object BounceArcProbe {
 				}?.takeIf { admissible(it, arcs) }?.let { return it }
 			}
 
-			for ((jump, sprint, holdForward, holdTicks) in COMBOS) {
+			for ((jump, sprint, holdForward, holdTicks) in combos) {
 				refined(seed) { contactDepth ->
 					BounceSolver.solve(
 						horizontalDistance = length,
@@ -149,7 +155,7 @@ object BounceArcProbe {
 						arcs.sweep(solution.arc, solution.launchOffset, launchHeight) == Sweep.Clear
 			}
 
-			for (offset in standingOffsets(launchReach)) for ((jump, sprint) in STANDING_STYLES) {
+			for (offset in standingOffsets(launchReach)) for ((jump, sprint) in standingStyles) {
 				refinedLevels(levels, seeds) { depths ->
 					BounceSolver.solveStanding(
 						horizontalDistance = length,
@@ -164,7 +170,7 @@ object BounceArcProbe {
 				}?.takeIf(::admissible)?.let { return it }
 			}
 
-			for ((jump, sprint, holdForward, holdTicks) in COMBOS) {
+			for ((jump, sprint, holdForward, holdTicks) in combos) {
 				refinedLevels(levels, seeds) { depths ->
 					BounceSolver.solve(
 						horizontalDistance = length,
@@ -204,7 +210,7 @@ object BounceArcProbe {
 			val ledge = lowerLedge() ?: return null
 			val wall = ledge.along - launchReach - LEDGE_STEP
 			if (wall <= 0.0) return null
-			for ((jump, sprint) in STANDING_STYLES) {
+			for ((jump, sprint) in standingStyles) {
 				refined(seed) { contactDepth ->
 					BounceSolver.solvePressing(
 						horizontalDistance = ledge.along + WALL_PRESS_BLOCKS,

@@ -24,11 +24,14 @@ import com.lambda.pathing.movement.CoarseMoveCosts
 import com.lambda.pathing.movement.SimpleMoveOptions
 import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.Medium
+import com.lambda.pathing.world.WaterCells
 import com.lambda.pathing.world.RememberedTerrain
 import com.lambda.pathing.world.streaming.WorldEventBatch
 import kotlin.math.abs
 
-private val DEFAULT_MOVE_COSTS: CoarseMoveCosts = CoarseMoveCosts.measured()
+private val SPRINT_MOVE_COSTS: CoarseMoveCosts by lazy { CoarseMoveCosts.measured(sprint = true) }
+
+private val WALK_MOVE_COSTS: CoarseMoveCosts by lazy { CoarseMoveCosts.measured(sprint = false) }
 
 internal class CoarsePlanningState(
 	private val view: CoarseVoxelView,
@@ -39,6 +42,7 @@ internal class CoarsePlanningState(
 	private val alternatives: List<Stance> = emptyList(),
 	private val shared: SharedEdges? = null,
 	private val heading: Heading? = null,
+	private val edgeWorkers: Int = 0,
 ) {
 	private val moves = libraryFor(moveOptions)
 
@@ -47,7 +51,7 @@ internal class CoarsePlanningState(
 	var goal: Stance = goal
 		private set
 
-	var planner = CoarsePlanner(view, moves, start, goal, alternatives, shared = sharing(goal), heading = heading)
+	var planner = CoarsePlanner(view, moves, start, goal, alternatives, shared = sharing(goal), heading = heading, edgeWorkers = edgeWorkers)
 		private set
 
 	val edges: SharedEdges? get() = planner.sharedEdges
@@ -55,12 +59,12 @@ internal class CoarsePlanningState(
 	fun retarget(goal: Stance, from: Stance, speed: SpeedClass) {
 		this.goal = goal
 		planner.leaveShared()
-		planner = CoarsePlanner(view, moves, from, goal, alternatives, reuse = planner, shared = sharing(goal), heading = heading).apply { updateStart(from, speed) }
+		planner = CoarsePlanner(view, moves, from, goal, alternatives, reuse = planner, shared = sharing(goal), heading = heading, edgeWorkers = edgeWorkers).apply { updateStart(from, speed) }
 	}
 
 	fun rebuild(from: Stance, speed: SpeedClass) {
 		planner.leaveShared()
-		planner = CoarsePlanner(view, moves, from, goal, alternatives, shared = sharing(goal), heading = heading).apply { updateStart(from, speed) }
+		planner = CoarsePlanner(view, moves, from, goal, alternatives, shared = sharing(goal), heading = heading, edgeWorkers = edgeWorkers).apply { updateStart(from, speed) }
 	}
 
 	fun repairFrom(start: Stance) {
@@ -69,6 +73,7 @@ internal class CoarsePlanningState(
 
 	fun applyEvents(batch: WorldEventBatch, applied: MutableSet<SharedEdges>? = null) {
 		edges?.let { if (applied?.add(it) == false) return }
+		if (batch.sections.isEmpty() && batch.chunks.isEmpty()) return planner.terrainEdited(batch.changed)
 		val changed = if (memory == null) batch.changed else batch.changed + batch.arrived.flatMap(memory::differences)
 		planner.terrainChanged(changed + batch.arrived)
 	}
@@ -105,19 +110,51 @@ internal class CoarsePlanningState(
 		}
 
 		fun libraryFor(options: SimpleMoveOptions): SimpleMoveLibrary = synchronized(libraries) {
-			libraries.getOrPut(options) { SimpleMoveLibrary.build(costs = DEFAULT_MOVE_COSTS, options = options) }
+			libraries.getOrPut(options) { SimpleMoveLibrary.build(costs = if (options.allowSprint) SPRINT_MOVE_COSTS else WALK_MOVE_COSTS, options = options) }
 		}
 	}
 }
 
-class SharedEdges internal constructor(private val goals: List<Stance>) {
+class SharedEdges internal constructor(private var goals: List<Stance>) {
 	private val members = ArrayList<CoarsePlanner>()
 	private var cache: CoarseEdgeCache? = null
 
 	private var frontier: FrontierCells? = null
 
+	private var prefetch: PredecessorPrefetch? = null
+
+	internal fun prefetch(view: CoarseVoxelView, moves: SimpleMoveLibrary, workers: Int): PredecessorPrefetch? =
+		if (workers < 2) null else prefetch ?: PredecessorPrefetch(view, moves, goals, workers).also {
+			prefetch = it
+			cache?.sharedRows = it.rows
+		}
+
+	internal val dispatched: Long get() = prefetch?.dispatched ?: 0L
+
+	internal fun close() {
+		prefetch?.close()
+		prefetch = null
+		cache?.sharedRows = null
+	}
+
 	internal fun cache(view: CoarseVoxelView, moves: SimpleMoveLibrary): CoarseEdgeCache =
-		cache ?: CoarseEdgeCache(view.cursor(), moves, goals).also { cache = it }
+		cache?.takeIf { it.library === moves } ?: CoarseEdgeCache(view.cursor(), moves, goals).also { cache = it }
+
+	internal fun lendTo(goals: List<Stance>, view: CoarseVoxelView): Boolean {
+		members.clear()
+		if (goals.toSet() == this.goals.toSet()) return true
+		val swapped = (goals + this.goals).filter { it !in goals || it !in this.goals }
+		if (swapped.any { WaterCells.openWater(view, it.x, it.y, it.z) }) return false
+		this.goals = goals
+		cache?.goals = goals
+		close()
+		return true
+	}
+
+	internal fun release() {
+		members.clear()
+		close()
+	}
 
 	internal fun frontier(view: CoarseVoxelView, moves: SimpleMoveLibrary): FrontierCells =
 		frontier ?: FrontierCells(view, moves).also { frontier = it }
@@ -134,12 +171,23 @@ class SharedEdges internal constructor(private val goals: List<Stance>) {
 		members.clear()
 		cache = null
 		frontier = null
+		close()
 	}
 
 	internal fun terrainChanged(changed: List<CellBox>) {
 		cache?.invalidate(changed)
+		prefetch?.invalidate(changed)
 		frontier?.refresh(changed)
 		for (member in members) member.worldChanged(changed)
+	}
+
+	internal fun terrainEdited(edited: List<CellBox>) {
+		cache?.invalidate(edited)
+		prefetch?.invalidate(edited)
+		val before = frontier?.revision
+		frontier?.refresh(edited)
+		val moved = frontier?.revision != before
+		for (member in members) member.worldEdited(edited, moved)
 	}
 
 	internal fun restart() {

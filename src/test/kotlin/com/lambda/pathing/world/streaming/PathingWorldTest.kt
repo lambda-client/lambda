@@ -232,6 +232,84 @@ class PathingWorldTest {
     }
 
     @Test
+    fun `the coarse snapshot keeps the pinned terrain until it is pinned again`() {
+        val coarse = world.coarseSnapshot
+        val watch = TerrainWatch(coarse.cursor())
+        assertTrue(coarse.collisionShape(5, 70, 5).isEmpty)
+
+        source.set(5, 70, 5, SnapshotBlockPhysics.FULL_CUBE)
+        world.onBlockChanged(BlockPos(5, 70, 5))
+
+        assertFalse(world.snapshot.collisionShape(5, 70, 5).isEmpty)
+        assertTrue(coarse.collisionShape(5, 70, 5).isEmpty, "the pinned terrain does not change under a running search")
+        assertEquals(emptyList(), watch.changes())
+
+        world.pinCoarse()
+
+        assertFalse(coarse.collisionShape(5, 70, 5).isEmpty)
+        assertEquals(listOf(CellBox(5..5, 70..70, 5..5)), watch.changes(), "pinning replays the change to the caches")
+    }
+
+    @Test
+    fun `a chunk that arrives after the pin stays unknown to the coarse snapshot until the next pin`() {
+        val coarse = world.coarseSnapshot
+        assertFalse(coarse.isKnown(50, 70, 3))
+
+        world.onChunkLoaded(3, 0)
+
+        assertTrue(world.snapshot.isKnown(50, 70, 3))
+        assertFalse(coarse.isKnown(50, 70, 3))
+        world.pinCoarse()
+        assertTrue(coarse.isKnown(50, 70, 3))
+        assertTrue(coarse.collisionShape(50, 64, 3).isEmpty)
+        assertFalse(coarse.collisionShape(50, 63, 3).isEmpty)
+    }
+
+    @Test
+    fun `a forgotten chunk stays readable to the coarse snapshot until the next pin`() {
+        val source = FakeTerrainSource(groundY = 64).apply { load(0, 0); load(3, 0) }
+        val world = PathingWorld(SimulationSnapshotBounds(Int.MIN_VALUE, -64, Int.MIN_VALUE, Int.MAX_VALUE, 319, Int.MAX_VALUE), source, HazardRules.AVOID_ALL)
+        val coarse = world.coarseSnapshot
+        assertFalse(coarse.collisionShape(56, 63, 8).isEmpty, "a section read after the pin is adopted by it")
+        world.onChunkUnloaded(3, 0, null)
+
+        assertTrue(world.forgetBeyondLive())
+
+        assertFalse(world.snapshot.isKnown(56, 70, 8))
+        assertTrue(coarse.isKnown(56, 70, 8))
+        assertFalse(coarse.collisionShape(56, 63, 8).isEmpty)
+        world.pinCoarse()
+        assertFalse(coarse.isKnown(56, 70, 8))
+    }
+
+    @Test
+    fun `a section first read after the pin keeps the terrain of that read until the next pin`() {
+        val coarse = world.coarseSnapshot
+        assertTrue(coarse.collisionShape(5, 70, 5).isEmpty)
+        source.set(6, 70, 5, SnapshotBlockPhysics.FULL_CUBE)
+        world.onBlockChanged(BlockPos(6, 70, 5))
+
+        assertTrue(coarse.collisionShape(6, 70, 5).isEmpty, "the rest of the section stays as first read")
+        world.pinCoarse()
+        assertFalse(coarse.collisionShape(6, 70, 5).isEmpty)
+    }
+
+    @Test
+    fun `the coarse snapshot resets its watchers when the journal overflowed while pinned`() {
+        val coarse = world.coarseSnapshot
+        coarse.collisionShape(5, 70, 5)
+        val watch = TerrainWatch(coarse.cursor())
+        repeat((1 shl 16) + 1000) { index ->
+            source.set(5, 70, 5, if (index % 2 == 0) SnapshotBlockPhysics.FULL_CUBE else SnapshotBlockPhysics.AIR)
+            world.onBlockChanged(BlockPos(5, 70, 5))
+        }
+        assertEquals(emptyList(), watch.changes())
+        world.pinCoarse()
+        assertNull(watch.changes(), "missed entries reset the caches")
+        assertEquals(emptyList(), watch.changes())
+    }
+
+    @Test
     fun `cached footholds follow a block change through the journal`() {
         val stance = Stance(5, 64, 5)
         assertFalse(Footing.holds(world.snapshot, stance).isEmpty)
@@ -255,5 +333,58 @@ class PathingWorldTest {
         assertTrue(world.awaitEvents(0L, 0L))
         world.close()
         assertFalse(world.awaitEvents(1L, 10_000L))
+    }
+
+    @Test
+    fun `forgetting beyond the live area makes unloaded chunks unknown again and reports them`() {
+        val source = FakeTerrainSource(groundY = 64).apply { load(0, 0); load(3, 0) }
+        val world = PathingWorld(SimulationSnapshotBounds(Int.MIN_VALUE, -64, Int.MIN_VALUE, Int.MAX_VALUE, 319, Int.MAX_VALUE), source, HazardRules.AVOID_ALL)
+        val far = ChunkSectionPos.asLong(3, 4, 0)
+        world.snapshot.voxel(56, 70, 8)
+        world.snapshot.voxel(8, 70, 8)
+        assertTrue(world.isDerived(far))
+        world.onChunkUnloaded(3, 0, null)
+        assertTrue(world.snapshot.isKnown(56, 70, 8), "an unloaded chunk stays readable while the world lives")
+        val events = world.subscribe()
+
+        assertTrue(world.forgetBeyondLive())
+
+        assertFalse(world.isDerived(far))
+        assertFalse(world.snapshot.isKnown(56, 70, 8), "a reused world knows only what a fresh one would")
+        assertTrue(world.snapshot.isKnown(8, 70, 8), "live chunks stay known")
+        assertTrue(world.isDerived(ChunkSectionPos.asLong(0, 4, 0)), "live chunks keep their derived sections")
+        assertEquals(setOf(com.lambda.pathing.core.PathingChunk(3, 0)), events.drain().chunks)
+    }
+    private fun grownWorld(): PathingWorld {
+        val source = FakeTerrainSource(groundY = 64, viewDistance = 12).apply {
+            searchDistance = 6
+            admissionRadius = 1
+            loadSquare(10)
+        }
+        val world = PathingWorld(SimulationSnapshotBounds(Int.MIN_VALUE, -64, Int.MIN_VALUE, Int.MAX_VALUE, 319, Int.MAX_VALUE), source, HazardRules.AVOID_ALL)
+        world.advance()
+        assertFalse(world.snapshot.isKnown(88, 70, 8), "the start area admits only nearby chunks")
+        while (!world.admissionComplete) {
+            world.requestGrowth()
+            world.advance()
+        }
+        assertEquals(3L, world.admissionGeneration, "the radius doubles: 1, 2, 4, then the search distance of 6")
+        assertTrue(world.snapshot.isKnown(88, 70, 8))
+        return world
+    }
+
+    @Test
+    fun `a reused world restarts its growth without forgetting the loaded chunks it already knows`() {
+        val world = grownWorld()
+        assertTrue(world.forgetBeyondLive())
+        world.restartAdmission(1)
+        world.advance()
+        assertFalse(world.admissionComplete)
+        assertTrue(world.snapshot.isKnown(88, 70, 8), "warm chunks stay known while the area grows again")
+
+        val shrunkFirst = grownWorld()
+        shrunkFirst.restartAdmission(1)
+        assertTrue(shrunkFirst.forgetBeyondLive())
+        assertFalse(shrunkFirst.snapshot.isKnown(88, 70, 8), "shrinking before forgetting would drop the warm ring")
     }
 }

@@ -205,7 +205,8 @@ class PathingSettings(override val c: Config) : PathingConfig, ConfigBlock {
     @Group(SEARCH_GROUP)
     override val coarseExpansionBudget by c.intSetting(
         "Coarse Budget", 1_000_000, 10_000..5_000_000, 10_000,
-        "Hard cap on coarse graph expansions per repair before the route is refused.",
+        "Coarse graph expansions per pass. A search that needs more keeps going in the next pass, " +
+            "after taking in new terrain.",
         unit = " nodes",
     )
 
@@ -235,9 +236,9 @@ class PathingSettings(override val c: Config) : PathingConfig, ConfigBlock {
     @Group(SEARCH_GROUP)
     override val plannerThreads by c.intSetting(
         "Planner Threads", minOf(4, PlannerThreads.available), 1..PlannerThreads.available, 1,
-        "Rollout workers for the trajectory search, up to the number of threads this CPU has. " +
-            "The rollout kernel scales near-linearly to the physical core count; extra throughput buys deeper " +
-            "refinement of the tape ahead of the body. 1 runs the exact serial search.",
+        "Worker threads for the trajectory search and for building the route graph, up to the number of threads " +
+            "this CPU has. More threads plan the first route sooner and refine the tape ahead of the body deeper. " +
+            "1 runs everything on the planner threads alone; routes are the same either way.",
         unit = " threads",
     )
 
@@ -246,6 +247,14 @@ class PathingSettings(override val c: Config) : PathingConfig, ConfigBlock {
         "Search Distance", 8, 2..32, 1,
         "How far around you loaded chunks count as known terrain for planning, capped at the render distance. " +
             "Chunks further out stay unknown until you come closer. Lower plans faster; higher sees further ahead.",
+        unit = " chunks",
+    )
+
+    @Group(WORLD_GROUP)
+    override val startDistance by c.intSetting(
+        "Start Distance", 1, 1..32, 1,
+        "How far around you the first route plans before you start moving. The area then doubles " +
+            "after every finished search until it reaches the search distance.",
         unit = " chunks",
     )
 

@@ -46,7 +46,7 @@ enum class SpeedClass {
 	}
 }
 
-internal class MomentumRules(templates: List<MotionTemplate>) {
+internal class MomentumRules(private val templates: List<MotionTemplate>, sprint: Boolean = true) {
 
 	private val departsStoppedOnly = BooleanArray(templates.size) { templates[it].movement in STOPPED_DEPARTURES }
 
@@ -75,13 +75,17 @@ internal class MomentumRules(templates: List<MotionTemplate>) {
 		PackedStance.unpackZ(to) - PackedStance.unpackZ(from),
 	)
 
+	private val startupLoss = MeasuredMotion.startupLossTicks(sprint)
+
+	private val stopTicks = MeasuredMotion.stopTicks(sprint)
+
 	private fun stoppedCost(template: Int, ticks: Double): Double =
-		if (departsStoppedOnly[template]) ticks else ticks + MeasuredMotion.startupLossTicks
+		if (departsStoppedOnly[template]) ticks else ticks + startupLoss
 
 	fun successors(edges: CoarseEdgeCache, node: Long, out: EdgeList, settledOnly: Boolean = false, value: LongToDoubleFunction? = null) {
 		val speed = PackedStance.speed(node)
 		if (speed == SpeedClass.MOVING) {
-			out.add(PackedStance.withSpeed(node, SpeedClass.STOPPED), MeasuredMotion.stopTicks)
+			out.add(PackedStance.withSpeed(node, SpeedClass.STOPPED), stopTicks)
 		}
 		val x = PackedStance.unpackX(node)
 		val y = PackedStance.unpackY(node)
@@ -118,11 +122,11 @@ internal class MomentumRules(templates: List<MotionTemplate>) {
 		edges.forEachEdgeFrom(node, wanted ?: if (speed == SpeedClass.STOPPED) standingDepartures else null, visitor)
 		edges.forEachFallFrom(node) { _, fall ->
 			if (speed == SpeedClass.STOPPED && !fall.standingStart) return@forEachFallFrom
-			val ticks = if (speed == SpeedClass.MOVING) fall.ticks else fall.ticks + MeasuredMotion.startupLossTicks
+			val ticks = if (speed == SpeedClass.MOVING) fall.ticks else fall.ticks + startupLoss
 			out.addMin(PackedStance.pack(x + fall.dx, y + fall.dy, z + fall.dz, fallArrival(fall)), fallCost(fall, ticks))
 		}
 		edges.forEachChainFrom(node) { _, chain ->
-			val ticks = if (speed == SpeedClass.MOVING) chain.ticks else chain.ticks + MeasuredMotion.startupLossTicks
+			val ticks = if (speed == SpeedClass.MOVING) chain.ticks else chain.ticks + startupLoss
 			out.addMin(PackedStance.pack(x + chain.dx, y + chain.dy, z + chain.dz, SpeedClass.MOVING), chainCost(chain, ticks))
 		}
 		if (speed == SpeedClass.STOPPED) edges.forEachShaft(node) { dy, ticks ->
@@ -134,7 +138,7 @@ internal class MomentumRules(templates: List<MotionTemplate>) {
 		for (i in 0 until deferred.size) if (deferredBounds.getDouble(i) < best) edges.settleFrom(node, deferred.getInt(i), visitor)
 	}
 
-	fun reachable(edges: CoarseEdgeCache, node: Long, out: EdgeList) {
+	fun reachable(edges: CoarseEdgeCache, node: Long, out: EdgeList, settle: Boolean = false) {
 		val speed = PackedStance.speed(node)
 		if (speed == SpeedClass.MOVING) out.add(PackedStance.withSpeed(node, SpeedClass.STOPPED), 0.0)
 		val x = PackedStance.unpackX(node)
@@ -146,7 +150,7 @@ internal class MomentumRules(templates: List<MotionTemplate>) {
 			if (departs(id)) out.addMin(PackedStance.pack(x + template.dx, y + template.dy, z + template.dz, arrival[id]), 0.0)
 			false
 		}
-		edges.forEachEdgeFrom(node, unsettled) { template, _, _ ->
+		edges.forEachEdgeFrom(node, if (settle) null else unsettled) { template, _, _ ->
 			val id = template.id.value
 			if (departs(id)) out.addMin(PackedStance.pack(x + template.dx, y + template.dy, z + template.dz, arrival[id]), 0.0)
 		}
@@ -158,7 +162,7 @@ internal class MomentumRules(templates: List<MotionTemplate>) {
 	fun predecessors(edges: CoarseEdgeCache, node: Long, out: EdgeList, relevance: EdgeRelevance? = null) {
 		val speed = PackedStance.speed(node)
 		if (speed == SpeedClass.STOPPED) {
-			out.add(PackedStance.withSpeed(node, SpeedClass.MOVING), MeasuredMotion.stopTicks)
+			out.add(PackedStance.withSpeed(node, SpeedClass.MOVING), stopTicks)
 		}
 		val x = PackedStance.unpackX(node)
 		val y = PackedStance.unpackY(node)
@@ -194,15 +198,74 @@ internal class MomentumRules(templates: List<MotionTemplate>) {
 		edges.forEachFallTo(node) { origin, fall ->
 			if (fallArrival(fall) != speed) return@forEachFallTo
 			out.addMin(PackedStance.pack(origin, SpeedClass.MOVING), fallCost(fall, fall.ticks))
-			if (fall.standingStart) out.addMin(PackedStance.pack(origin, SpeedClass.STOPPED), fallCost(fall, fall.ticks + MeasuredMotion.startupLossTicks))
+			if (fall.standingStart) out.addMin(PackedStance.pack(origin, SpeedClass.STOPPED), fallCost(fall, fall.ticks + startupLoss))
 		}
 		if (speed == SpeedClass.MOVING) edges.forEachChainTo(node) { origin, chain ->
 			out.addMin(PackedStance.pack(origin, SpeedClass.MOVING), chainCost(chain, chain.ticks))
-			out.addMin(PackedStance.pack(origin, SpeedClass.STOPPED), chainCost(chain, chain.ticks + MeasuredMotion.startupLossTicks))
+			out.addMin(PackedStance.pack(origin, SpeedClass.STOPPED), chainCost(chain, chain.ticks + startupLoss))
 		}
 		if (speed == SpeedClass.STOPPED) edges.forEachShaft(node) { dy, ticks ->
 			out.addMin(PackedStance.pack(x, y + dy, z, SpeedClass.STOPPED), maxOf(ticks, groundCaps.estimate(0, -dy, 0)))
 		}
+	}
+
+	fun recordPredecessors(edges: CoarseEdgeCache, node: Long, tape: PredecessorTape) {
+		tape.clear()
+		val speed = PackedStance.speed(node)
+		val x = PackedStance.unpackX(node)
+		val y = PackedStance.unpackY(node)
+		val z = PackedStance.unpackZ(node)
+		edges.forEachEdgeTo(node, PendingFilter { arrival[it.id.value] == speed }) { template, ticks, standingStart ->
+			val id = template.id.value
+			if (arrival[id] != speed) return@forEachEdgeTo
+			tape.template(id, ticks * edges.floorSlowdown(x - template.dx, y - template.dy, z - template.dz), standingStart)
+		}
+		edges.forEachFallTo(node) { origin, fall ->
+			if (fallArrival(fall) != speed) return@forEachFallTo
+			tape.other(PackedStance.pack(origin, SpeedClass.MOVING), fallCost(fall, fall.ticks))
+			if (fall.standingStart) tape.other(PackedStance.pack(origin, SpeedClass.STOPPED), fallCost(fall, fall.ticks + startupLoss))
+		}
+		if (speed == SpeedClass.MOVING) edges.forEachChainTo(node) { origin, chain ->
+			tape.other(PackedStance.pack(origin, SpeedClass.MOVING), chainCost(chain, chain.ticks))
+			tape.other(PackedStance.pack(origin, SpeedClass.STOPPED), chainCost(chain, chain.ticks + startupLoss))
+		}
+		if (speed == SpeedClass.STOPPED) edges.forEachShaft(node) { dy, ticks ->
+			tape.other(PackedStance.pack(x, y + dy, z, SpeedClass.STOPPED), maxOf(ticks, groundCaps.estimate(0, -dy, 0)))
+		}
+	}
+
+	fun replayPredecessors(tape: PredecessorTape, node: Long, out: EdgeList, relevance: EdgeRelevance? = null) {
+		val speed = PackedStance.speed(node)
+		if (speed == SpeedClass.STOPPED) {
+			out.add(PackedStance.withSpeed(node, SpeedClass.MOVING), stopTicks)
+		}
+		val x = PackedStance.unpackX(node)
+		val y = PackedStance.unpackY(node)
+		val z = PackedStance.unpackZ(node)
+		for (index in 0 until tape.templateCount) {
+			val id = tape.templateAt(index)
+			val template = templates[id]
+			val originX = x - template.dx
+			val originY = y - template.dy
+			val originZ = z - template.dz
+			if (relevance != null) {
+				val ticks = template.minimumTicks
+				val wanted = !departsStoppedOnly[id] && relevance.relevant(PackedStance.pack(originX, originY, originZ, SpeedClass.MOVING), ticks) ||
+						relevance.relevant(PackedStance.pack(originX, originY, originZ, SpeedClass.STOPPED), stoppedCost(id, ticks))
+				if (!wanted) continue
+			}
+			val shared = sharesNeighbor[id]
+			val slowed = tape.ticksAt(index)
+			if (!departsStoppedOnly[id]) {
+				val origin = PackedStance.pack(originX, originY, originZ, SpeedClass.MOVING)
+				if (shared) out.addMin(origin, slowed) else out.append(origin, slowed)
+			}
+			if (tape.standingAt(index)) {
+				val origin = PackedStance.pack(originX, originY, originZ, SpeedClass.STOPPED)
+				if (shared) out.addMin(origin, stoppedCost(id, slowed)) else out.append(origin, stoppedCost(id, slowed))
+			}
+		}
+		for (index in 0 until tape.otherCount) out.addMin(tape.otherNode(index), tape.otherCost(index))
 	}
 
 	private fun fallArrival(fall: FallEdge): SpeedClass = if (fall.water) SpeedClass.STOPPED else SpeedClass.MOVING

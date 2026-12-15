@@ -17,7 +17,7 @@
 
 package com.lambda.pathing.world.snapshot
 
-import com.lambda.pathing.world.TerrainJournal
+import com.lambda.pathing.world.TerrainChanges
 import com.lambda.pathing.world.block.SnapshotBlockPhysics
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap
 import net.minecraft.util.math.ChunkSectionPos
@@ -44,7 +44,7 @@ internal class EditedSections(
 			return Revision(current).also { revisionOverBase = it }
 		}
 
-	override val journal: TerrainJournal? get() = base.journal
+	override val journal: TerrainChanges? get() = base.journal
 
 	override val size: Int get() = base.size
 

@@ -30,8 +30,10 @@ import net.minecraft.util.math.ChunkSectionPos
 internal class StanceMemo(
 	private val view: CoarseVoxelView,
 	private val moves: SimpleMoveLibrary,
-	private val goals: List<Stance> = emptyList(),
+	goals: List<Stance> = emptyList(),
 ) {
+	var goals: List<Stance> = goals
+
 	private val sections = Long2ObjectOpenHashMap<LongArray>()
 	private var lastKey = 0L
 	private var last: LongArray? = null

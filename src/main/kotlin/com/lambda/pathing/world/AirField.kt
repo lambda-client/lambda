@@ -22,7 +22,7 @@ import net.minecraft.util.math.BlockPos
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
 
-internal class AirField private constructor(revision: Any, journal: TerrainJournal?) {
+internal class AirField private constructor(revision: Any, journal: TerrainChanges?) {
 	private val revision = WeakReference(revision)
 	private val tiles = ConcurrentHashMap<Long, LongArray>()
 	private val asked = ConcurrentHashMap<Long, Int>()
@@ -65,7 +65,7 @@ internal class AirField private constructor(revision: Any, journal: TerrainJourn
 		asked.clear()
 	}
 
-	private fun follow(journal: TerrainJournal) {
+	private fun follow(journal: TerrainChanges) {
 		if (journal.version == version) return
 		synchronized(this) {
 			val to = journal.version

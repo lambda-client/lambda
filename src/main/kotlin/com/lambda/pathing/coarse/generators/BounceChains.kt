@@ -70,6 +70,7 @@ internal class BounceChains(
 	private val pads: BouncePads,
 	private val maxDrop: Int,
 	private val bends: Boolean,
+	private val sprints: Boolean = true,
 ) {
 	private val outgoing = Long2ObjectOpenHashMap<ArrayList<ChainEdge>>()
 	private val incoming = Long2ObjectOpenHashMap<ArrayList<ChainArrival>>()
@@ -184,6 +185,7 @@ internal class BounceChains(
 	private fun chase(origin: Stance, launchHeight: Double, unitX: Double, unitZ: Double, tried: HashSet<Attempt>, bent: HashMap<Stance, Bent>) {
 		val bottom = launchHeight - (origin.y - maxDrop - 1) + BELOW_PADS
 		for ((jump, sprint) in STYLES) {
+			if (sprint && !sprints) continue
 			for (step in 0..SPEED_STEPS) {
 				val bending = bends && jump && step in BENT_SPEED_STEPS
 				follow(origin, launchHeight, unitX, unitZ, jump, sprint, ballistics.momentumSpeed(sprint) * step / SPEED_STEPS, bottom, tried, bent.takeIf { bending })
@@ -241,7 +243,7 @@ internal class BounceChains(
 		if (templated && levels.size <= SlimeBounceMovement.DOUBLE_BOUNCES && (dx == 0 || dz == 0 || abs(dx) == abs(dz))) return
 		val probed = BounceArcProbe.probe(
 			view, origin, dx, dz, drop, target.y - origin.y, launchHeight,
-			bounces = levels.size, reboundHeadroom = ceiling, levels = if (level) null else levels,
+			bounces = levels.size, reboundHeadroom = ceiling, levels = if (level) null else levels, sprints = sprints,
 		) ?: return
 		add(origin, ChainEdge(dx, target.y - origin.y, dz, probed.solution.airTicks.toDouble(), probed.solution, probed.reads))
 	}

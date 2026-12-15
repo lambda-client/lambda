@@ -47,19 +47,41 @@ internal class PlanningJourney private constructor(
 
 	val hazards: HazardRules get() = origin.moveOptions.hazards
 
-	private val coarseView = world.snapshot
+	private val coarseView = world.coarseSnapshot
 
 	private val goals = origin.waypoints + origin.finalGoal
 
 	private val starts = listOf(origin.start) + origin.waypoints
 
+	@Volatile
+	private var leased: EdgeShelf.Lease? = null
+
+	private fun subscribe(remembered: BaritoneCache?): PathingWorld.WorldEvents {
+		if (remembered != null || origin.alternatives.isNotEmpty()) return world.subscribe()
+		return shared.shelf.lease(origin.moveOptions, goals, coarseView).also { leased = it }.events
+	}
+
+	@Volatile
+	private var edges: SharedEdges? = null
+
+	private fun stopped(events: PathingWorld.WorldEvents?, intact: Boolean) {
+		val lease = leased ?: return run {
+			events?.close()
+			edges?.close()
+		}
+		shared.shelf.giveBack(lease, intact)
+	}
+
 	private fun buildLegs(remembered: BaritoneCache?): List<CoarsePlanningState> {
 		val memory = remembered?.let { coarseView.remembering(it.sectionsExcept(starts + goals), world::readable) }
-		val shared = SharedEdges(goals)
+		val shared = (leased?.edges ?: SharedEdges(goals)).also { edges = it }
 		return goals.indices.map { index ->
 			val alternatives = if (index == goals.lastIndex) origin.alternatives else emptyList()
 			val heading = if (index == goals.lastIndex) origin.heading else null
-			CoarsePlanningState(memory ?: coarseView, origin.moveOptions, starts[index], goals[index], memory = memory, alternatives = alternatives, shared = shared.takeIf { alternatives.isEmpty() }, heading = heading)
+			CoarsePlanningState(
+				memory ?: coarseView, origin.moveOptions, starts[index], goals[index], memory = memory, alternatives = alternatives,
+				shared = shared.takeIf { alternatives.isEmpty() }, heading = heading, edgeWorkers = origin.plannerThreads,
+			)
 		}
 	}
 
@@ -67,6 +89,8 @@ internal class PlanningJourney private constructor(
 		world, goals, { buildLegs(remembered) }, starts, origin.coarseExpansionBudget,
 		expandsField = !origin.routeOnly,
 		finalHeading = origin.heading,
+		subscribe = { subscribe(remembered) },
+		stopped = ::stopped,
 	).also { it.start() }
 
 	var diagnostics: PlanningDiagnostics?
@@ -101,6 +125,7 @@ internal class PlanningJourney private constructor(
 	fun cancel() {
 		if (cancelled) return
 		cancelled = true
+		leased?.let(shared.shelf::closing)
 		coarse.close()
 		PathingWorlds.release(shared)
 	}

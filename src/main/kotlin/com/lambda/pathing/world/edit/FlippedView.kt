@@ -24,7 +24,7 @@ import com.lambda.pathing.world.CoarseVoxel
 import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.CollisionClass
 import com.lambda.pathing.world.SECTION_CELL_COUNT
-import com.lambda.pathing.world.TerrainJournal
+import com.lambda.pathing.world.TerrainChanges
 import com.lambda.pathing.world.block.DoorToggle
 import com.lambda.pathing.world.block.SnapshotBlockPhysics
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap
@@ -76,7 +76,7 @@ internal class FlippedView(private val base: CoarseVoxelView, private val flippe
 
 	override val revision: Any? get() = null
 
-	override val journal: TerrainJournal? get() = null
+	override val journal: TerrainChanges? get() = null
 }
 
 internal object Flips {

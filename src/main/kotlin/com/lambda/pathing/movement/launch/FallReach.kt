@@ -42,17 +42,17 @@ internal object FallReach {
 
 	private val missing = Flight(0, 0.0, Double.NaN, 0.0, 0.0)
 
-	fun flight(jumps: Boolean, drop: Double): Flight? {
-		val key = ((drop * KEY_STEPS).roundToLong() shl 1) or (if (jumps) 1L else 0L)
-		val flight = flights[key] ?: (compute(jumps, drop) ?: missing).also {
+	fun flight(jumps: Boolean, drop: Double, sprint: Boolean = true): Flight? {
+		val key = ((drop * KEY_STEPS).roundToLong() shl 2) or (if (jumps) 1L else 0L) or (if (sprint) 2L else 0L)
+		val flight = flights[key] ?: (compute(jumps, drop, sprint) ?: missing).also {
 			if (flights.size > CACHE_LIMIT) flights.clear()
 			flights[key] = it
 		}
 		return flight.takeUnless { it === missing }
 	}
 
-	private fun compute(jumps: Boolean, drop: Double): Flight? {
-		val mode = if (jumps) LaunchMode.SPRINT_JUMP else LaunchMode.SPRINT_DROP
+	private fun compute(jumps: Boolean, drop: Double, sprint: Boolean): Flight? {
+		val mode = LaunchMode.entries.first { it.jumps == jumps && it.sprint == sprint }
 		val rise = -drop
 		val still = profile.fly(mode, 0.0, rise, holdForward = true, maxTicks = MAX_FALL_TICKS) ?: return null
 		val moving = profile.fly(mode, 1.0, rise, holdForward = true, maxTicks = MAX_FALL_TICKS) ?: return null

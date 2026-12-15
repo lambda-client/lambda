@@ -36,11 +36,14 @@ import com.lambda.pathing.movement.MotionTemplate
 import com.lambda.pathing.world.CoarseVoxelView
 import com.lambda.pathing.world.Medium
 import com.lambda.pathing.world.WaterCells
+import com.lambda.pathing.world.TerrainWatch
+import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongArrayList
 import it.unimi.dsi.fastutil.longs.LongSet
 import net.minecraft.util.math.BlockPos
+import net.minecraft.util.math.ChunkSectionPos
 
 internal fun interface EdgeVisitor {
 	fun visit(template: MotionTemplate, ticks: Double, standingStart: Boolean)
@@ -62,16 +65,36 @@ internal class CoarseEdgeCache(
 	private val view: CoarseVoxelView,
 	private val moves: SimpleMoveLibrary,
 	goals: List<Stance> = emptyList(),
+	rowBudgetBytes: Long = ROW_BUDGET_BYTES,
 ) {
 	private val outgoing = Long2ObjectLinkedOpenHashMap<List<CoarseEdge>>()
 
 	private val standable = StanceMemo(view, moves, goals)
 
+	internal val library: SimpleMoveLibrary get() = moves
+
+	internal var goals: List<Stance>
+		get() = standable.goals
+		set(value) {
+			standable.goals = value
+		}
+
 	private val stamper = EdgeStamper(view, moves, standable)
 
-	private val originRows = RowCache(moves.groups.rank, stamper::row)
+	@Volatile
+	internal var sharedRows: SharedRowStore? = null
 
-	private val targetRows = RowCache(build = ::gather)
+	private val originRows = RowCache(rowBudgetBytes, moves.groups.rank, ::originRow)
+
+	private fun originRow(word: Int, y: Int, z: Int): RowEdges {
+		val store = sharedRows ?: return stamper.row(word, y, z)
+		val key = BlockPos.asLong(word, y, z)
+		store.get(key)?.let { return it }
+		val since = store.stamp
+		return stamper.row(word, y, z).also { store.publish(key, it, since) }
+	}
+
+	private val targetRows = RowCache(rowBudgetBytes, build = ::gather)
 
 	private val gathered = LongArray(moves.templates.size * 4)
 
@@ -87,7 +110,11 @@ internal class CoarseEdgeCache(
 
 	private val pads = BouncePads(view, moves.bounceIndex)
 
-	private val chains = if (bounceTemplates.isEmpty()) null else BounceChains(view, standable, pads, moves.catalog.options.maxBounceDrop, bends = moves.catalog.options.allowOffAxisJumps)
+	private val padFree = Long2ByteOpenHashMap().apply { defaultReturnValue(PAD_UNKNOWN) }
+
+	private val padWatch = TerrainWatch(view)
+
+	private val chains = if (bounceTemplates.isEmpty()) null else BounceChains(view, standable, pads, moves.catalog.options.maxBounceDrop, bends = moves.catalog.options.allowOffAxisJumps, sprints = moves.catalog.options.allowSprint)
 
 	private val falls = if (moves.falls) FallEdges(view, moves, standable) else null
 
@@ -182,10 +209,10 @@ internal class CoarseEdgeCache(
 		val bit = target.x and 63
 		val lane = row.lane(bit)
 		if (lane >= 0) for (index in 0 until row.size) {
-			if (row.isPending(index, lane)) {
-				if (pending != null && !pending.wanted(moves.templates[row.template(index)])) continue
-				settleArrival(row, index, bit, target)
-			}
+			val unsettled = row.isPending(index, lane)
+			if (!unsettled && !row.hasEdge(index, lane)) continue
+			if (pending != null && !pending.wanted(moves.templates[row.template(index)])) continue
+			if (unsettled) settleArrival(row, index, bit, target)
 			if (row.hasEdge(index, lane)) visit(row, index, bit, lane, visitor)
 		}
 		val key = PackedStance.stanceKey(node)
@@ -233,8 +260,23 @@ internal class CoarseEdgeCache(
 
 
 
-	private fun bounces(stance: Stance): Boolean =
-		bounceTemplates.isNotEmpty() && moves.bouncesAt(view, stance.x, stance.y, stance.z)
+	private fun bounces(stance: Stance): Boolean {
+		if (bounceTemplates.isEmpty()) return false
+		padWatch.poll(padFree::clear) { padFree.clear() }
+		val sectionX = stance.x shr 4
+		val sectionY = stance.y shr 4
+		val sectionZ = stance.z shr 4
+		val key = ChunkSectionPos.asLong(sectionX, sectionY, sectionZ)
+		var free = padFree.get(key)
+		if (free == PAD_UNKNOWN) {
+			val minX = sectionX shl 4
+			val minY = sectionY shl 4
+			val minZ = sectionZ shl 4
+			free = if (moves.bouncesWithin(view, minX, minY, minZ, minX + 15, minY + 15, minZ + 15)) PAD_NEAR else PAD_FREE
+			padFree.put(key, free)
+		}
+		return free == PAD_NEAR && moves.bouncesAt(view, stance.x, stance.y, stance.z)
+	}
 
 	private fun stampedEdgesFrom(origin: Stance): List<CoarseEdge> {
 		val departures = if (bounces(origin)) pads.departures(origin) else NO_TEMPLATES
@@ -368,6 +410,7 @@ internal class CoarseEdgeCache(
 	fun invalidate(changed: List<CellBox>) {
 		if (changed.isEmpty()) return
 		val origins = changed.map { moves.originsReading(it, view) }
+		sharedRows?.invalidate(origins)
 		val targets = changed.map { moves.targetsReading(it, view) }
 		remove(outgoing.keys, origins)
 		if (shafts != null) remove(outgoing.keys, changed.map(WaterShafts::readers))
@@ -407,7 +450,7 @@ internal class CoarseEdgeCache(
 		}
 	}
 
-	private class RowCache(private val rank: IntArray? = null, private val build: (Int, Int, Int) -> RowEdges) {
+	private class RowCache(private val budgetBytes: Long, private val rank: IntArray? = null, private val build: (Int, Int, Int) -> RowEdges) {
 		private class Kept(val row: RowEdges, var lanes: Long)
 
 		private val rows = Long2ObjectLinkedOpenHashMap<RowEdges>()
@@ -424,7 +467,7 @@ internal class CoarseEdgeCache(
 			if (rank != null) kept.remove(key)?.let { row.inherit(it.row, it.lanes, rank) }
 			rows.putAndMoveToLast(key, row)
 			bytes += row.bytes
-			while (bytes > BUDGET_BYTES && rows.size > 1) {
+			while (bytes > budgetBytes && rows.size > 1) {
 				val oldest = rows.firstLongKey()
 				val candidate = rows.get(oldest)
 				if (candidate.referenced) {
@@ -512,8 +555,6 @@ internal class CoarseEdgeCache(
 		}
 
 		private companion object {
-			const val BUDGET_BYTES = 128L shl 20
-
 			const val KEPT_ROWS = 1 shl 15
 
 			const val MIN_ROW_Y = -2048
@@ -524,11 +565,19 @@ internal class CoarseEdgeCache(
 
 
 	companion object {
+		const val ROW_BUDGET_BYTES = 128L shl 20
+
 		private const val CACHED_EDGE_LISTS = 1 shl 10
 
 		private val WATER_TARGETED = setOf(MovementId.DIVE, MovementId.ENTER_WATER)
 
 		private val NO_TEMPLATES = IntArray(0)
+
+		private const val PAD_UNKNOWN: Byte = 0
+
+		private const val PAD_FREE: Byte = 1
+
+		private const val PAD_NEAR: Byte = 2
 
 		private fun key(stance: Stance): Long = PackedStance.pack(stance, SpeedClass.STOPPED)
 

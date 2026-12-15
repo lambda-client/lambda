@@ -106,7 +106,7 @@ class MotionTemplate internal constructor(
 		val spec = arc ?: return if (realRise(view, origin) > maxRise) null else edgeOf(origin, ticks(view, origin), probeReads = null)
 		val launchOffset = surfaceOffset(view, origin)
 		spec.bounceDrop?.let { drop ->
-			val probed = BounceArcProbe.probe(view, origin, dx, dz, drop, dy, launchHeight = origin.y + launchOffset, bounces = spec.bounces)
+			val probed = BounceArcProbe.probe(view, origin, dx, dz, drop, dy, launchHeight = origin.y + launchOffset, bounces = spec.bounces, sprints = spec.modes.any { it.sprint })
 				?: return null
 			return edgeOf(origin, lowerBoundTicks, probed.reads, bounce = probed.solution)
 		}
@@ -120,7 +120,7 @@ class MotionTemplate internal constructor(
 		val detour = probed.solution.via?.detour(dx, dz, probed.solution.lateralOffset) ?: 0.0
 		val runUp = if (momentum) standingRunUpTicks(view, origin, probed.solution) ?: return null else null
 		return edgeOf(
-			origin, lowerBoundTicks + detour / CoarseMoveRates.SPRINT_JUMP_BLOCKS_PER_TICK + (runUp ?: 0), probed.reads,
+			origin, lowerBoundTicks + detour / CoarseMoveRates.jumpBlocksPerTick(spec.modes.any { it.sprint }) + (runUp ?: 0), probed.reads,
 			launch = probed.solution,
 			standingStart = runUp != null || standingStartViable(view, origin, spec.modes, probed.solution, riseHeight),
 		)
@@ -263,7 +263,7 @@ class MotionTemplate internal constructor(
 		val origin = Stance(0, 0, 0)
 		fun candidateOf(probed: JumpArcProbe.Footprint) = StampProgram.Candidate(
 			probed.solution, probed.cells, probed.clipCells,
-			ticks = lowerBoundTicks + (probed.solution.via?.detour(dx, dz, probed.solution.lateralOffset) ?: 0.0) / CoarseMoveRates.SPRINT_JUMP_BLOCKS_PER_TICK,
+			ticks = lowerBoundTicks + (probed.solution.via?.detour(dx, dz, probed.solution.lateralOffset) ?: 0.0) / CoarseMoveRates.jumpBlocksPerTick(spec.modes.any { it.sprint }),
 			standingStart = standingStartViable(false, origin, spec.modes, probed.solution, rise),
 			standingStartBehind = standingStartViable(true, origin, spec.modes, probed.solution, rise),
 			bonkCells = probed.bonkCells,

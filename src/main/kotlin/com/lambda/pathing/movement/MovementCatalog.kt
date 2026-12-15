@@ -73,8 +73,15 @@ class MovementCatalog private constructor(
 				specs += contributed
 				true
 			}
-			val templates = specs.mapIndexed { index, spec -> spec.toTemplate(MotionTemplateId(index)) }
+			val templates = specs.mapNotNull { it.walking(options.allowSprint) }.mapIndexed { index, spec -> spec.toTemplate(MotionTemplateId(index)) }
 			return MovementCatalog(active, templates, owners, options)
 		}
 	}
+}
+
+private fun TemplateSpec.walking(sprints: Boolean): TemplateSpec? {
+	val arc = arc ?: return this
+	if (sprints) return this
+	val modes = arc.modes.filterNot { it.sprint }
+	return if (modes.isEmpty()) null else copy(arc = arc.copy(modes = modes))
 }
