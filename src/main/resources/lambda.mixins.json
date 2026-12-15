@@ -91,6 +91,7 @@
     "world.AbstractBlockMixin",
     "world.BlockCollisionSpliteratorMixin",
     "world.ClientChunkManagerMixin",
+    "world.ClientChunkMapMixin",
     "world.ClientWorldMixin",
     "world.DirectionMixin",
     "world.IntegratedServerLoaderMixin",

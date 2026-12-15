@@ -86,7 +86,7 @@ object LightLevels : Module(
 	private val chunkedRenderer = chunkedRenderer(
 		"LightLevels Chunked Renderer",
 		depthTest = { depthTest },
-		pauseUpdates = { mode != Mode.Chunked }
+		muted = { isMuted || (mode != Mode.Chunked) }
 	) { pos ->
 		runSafe { buildRender(pos.toBlockPos()) }
 	}
