@@ -105,7 +105,10 @@ internal class StampLayout(moves: SimpleMoveLibrary) {
 		slotCount = slots
 		clauseCount = clauseIds.size
 		val byId = arrayOfNulls<Clause>(clauseCount)
-		for (program in programs) program?.clauses?.forEach { byId[it.id] = byId[it.id] ?: it }
+		for (program in programs) {
+			program?.clauses?.forEach { byId[it.id] = byId[it.id] ?: it }
+			program?.behind?.let { byId[it.id] = byId[it.id] ?: it }
+		}
 		clauses = Array(clauseCount) { byId[it] ?: Clause(IntArray(0), null, it, null, 0) }
 		programNeeds = IntArray(programs.size) { programs[it]?.needs ?: 0 }
 		clauseStart = IntArray(programs.size + 1)

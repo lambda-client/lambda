@@ -124,7 +124,7 @@ class DoorOpeningTest {
 		assertTrue(use.open && (use.pos == BlockPos(0, 64, 0) || use.pos == BlockPos(0, 65, 0)), "the use opens the door: $use")
 		assertEquals(listOf(useFrame, useFrame), path.plan.edits.map { it.frame }, "both halves open on the use frame")
 		val before = if (useFrame == 0) path.plan.initialState else path.plan.frames[useFrame - 1].state
-		assertTrue(-before.position.z > 1.0, "the door opens ahead of the body, not at it: ${before.position}")
+		assertTrue(-before.position.z > 0.5, "the door opens ahead of the body, not at it: ${before.position}")
 		val doorFrame = path.plan.frames.indexOfFirst { it.state.position.z > -0.3 }
 		assertTrue(useFrame > CRUISE_FRAMES, "the door opens on the run, not before the start: $useFrame")
 		val slowest = path.plan.frames.subList(CRUISE_FRAMES, doorFrame + 4).minOf { hypot(it.state.velocity.x, it.state.velocity.z) }

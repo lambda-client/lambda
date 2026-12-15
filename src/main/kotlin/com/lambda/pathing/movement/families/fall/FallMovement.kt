@@ -59,11 +59,21 @@ object FallMovement : Movement {
 		val from = edge.from
 		val to = edge.to
 		if (view.medium(from.x, from.y, from.z) == Medium.WATER) {
+			if (to.x != from.x || to.z != from.z) {
+				val movement = if (view.medium(to.x, to.y, to.z) == Medium.WATER) MovementId.ENTER_WATER else MovementId.EXIT_WATER
+				return context.constraints.sprintModes.map { SwimDecision(to, it, movement) }
+			}
 			return listOf(DiveDecision(to, surface = !WaterCells.submerged(view, to.x, to.y, to.z), aim = to, reach = from.y - to.y))
 		}
 		val water = view.medium(to.x, to.y, to.z) == Medium.WATER
 		val launch = from.y + view.surfaceOffset(from.x, from.y - 1, from.z)
-		val landing = if (water) to.y + 1.0 else to.y + view.surfaceOffset(to.x, to.y - 1, to.z)
+		val contact = water && WaterCells.sideEntry(view, from.y, to)
+		val window = if (contact) centreWindow(from, to) ?: return emptyList() else null
+		val landing = when {
+			contact -> to.y - CONTACT_FEET
+			water -> to.y + 1.0
+			else -> to.y + view.surfaceOffset(to.x, to.y - 1, to.z)
+		}
 		val rise = landing - launch
 		val cells = if (water) waterCells(context) else 0
 		val modes = LaunchMode.entries.filter { it.sprint in context.constraints.sprintModes }
@@ -75,14 +85,36 @@ object FallMovement : Movement {
 			maxEntrySpeed = { entry },
 			preferredEntrySpeed = { entry },
 			rise = rise,
+			landingRange = window,
 			maxTicks = FallReach.MAX_FALL_TICKS,
 			partialHold = true,
+			exact = false,
 		).map { solution ->
 			val plunge = if (!water) null else FallReach.flight(solution.jumps, -rise)?.let { FallReach.plunge(it.impactSpeed, cells) }
-			FallDecision(to, solution, water, plunge?.depth ?: 0.0, plunge?.ticks ?: 0, swimOn = swimOn)
+			FallDecision(to, solution, water, plunge?.depth ?: 0.0, plunge?.ticks ?: 0, swimOn = swimOn, contact = contact)
 		}
 		if (!water || falls.isNotEmpty()) return falls
 		return context.constraints.sprintModes.map { SwimDecision(to, it, MovementId.ENTER_WATER) }
+	}
+
+	private fun centreWindow(from: Stance, to: Stance): ClosedFloatingPointRange<Double>? {
+		val spanX = (to.x - from.x).toDouble()
+		val spanZ = (to.z - from.z).toDouble()
+		val length = hypot(spanX, spanZ)
+		if (length == 0.0) return null
+		var near = Double.NEGATIVE_INFINITY
+		var far = Double.POSITIVE_INFINITY
+		for ((unit, cell) in listOf(spanX / length to spanX, spanZ / length to spanZ)) {
+			if (abs(unit) < AXIS_EPSILON) {
+				if (cell != 0.0) return null
+				continue
+			}
+			val first = (cell - 0.5) / unit
+			val second = (cell + 0.5) / unit
+			near = maxOf(near, minOf(first, second))
+			far = minOf(far, maxOf(first, second))
+		}
+		return if (far > near) near..far else null
 	}
 
 	private fun openWaterBeyond(context: DecisionContext): Boolean {
@@ -116,6 +148,7 @@ object FallMovement : Movement {
 		val step = fall.step
 		if (abs(context.stance.x - step.x) > LANDING_SLACK || abs(context.stance.z - step.z) > LANDING_SLACK) return false
 		if (!fall.water) return context.stance.y == step.y && context.observed.onGround
+		if (fall.contact) return context.observed.touchingWater && context.stance.y == step.y && context.view?.medium(context.stance.x, context.stance.y, context.stance.z).let { it == null || it == Medium.WATER }
 		return context.observed.touchingWater && context.stance.y <= step.y && context.stance.y >= step.y - ceil(fall.plunge).toInt()
 	}
 
@@ -136,6 +169,10 @@ object FallMovement : Movement {
 	private const val PLUNGE_MARGIN = 1.0
 
 	private const val APPROACH_FRAMES = 30
+
+	private const val CONTACT_FEET = 0.9
+
+	private const val AXIS_EPSILON = 1e-9
 }
 
 data class FallDecision(
@@ -146,6 +183,7 @@ data class FallDecision(
 	val plungeTicks: Int,
 	override val movement: MovementId = MovementId.FALL,
 	val swimOn: Boolean = false,
+	val contact: Boolean = false,
 ) : TrajectoryDecision {
 	override val leavesGround: Boolean get() = true
 

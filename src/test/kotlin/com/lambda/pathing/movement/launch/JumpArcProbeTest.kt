@@ -244,6 +244,21 @@ class JumpArcProbeTest {
     }
 
     @Test
+    fun `a diagonal jump whose landing has a higher block on its line aims beside it`() {
+        val world = ShapeWorld()
+        world.fullCube(0, 0, 0)
+        world.fullCube(3, 1, -3)
+        world.fullCube(2, 2, -3)
+
+        val solution = assertNotNull(
+            JumpArcProbe.probe(world, Stance(0, 1, 0), 3, -3, riseHeight = 1.0),
+            "the landing is reachable on a line aimed past the block's corner",
+        ).solution
+        assertNull(solution.via, "a straight line aimed beside the corner needs no bend")
+        assertTrue(solution.lateralOffset > 0.0, "the aim must move away from the block, got ${solution.lateralOffset}")
+    }
+
+    @Test
     fun `a full block centred on the jump line still blocks it`() {
         val world = ShapeWorld()
         world.fullCube(0, 0, 0)

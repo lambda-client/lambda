@@ -27,7 +27,9 @@ import com.lambda.pathing.physics.MovementSimulationInput
 import com.lambda.pathing.physics.MovementSimulationState
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 internal const val LIP_LOOKAHEAD_MARGIN = 0.05
 
@@ -42,6 +44,10 @@ private const val HOVER_CENTERING = 0.08
 private const val HOVER_COAST_TICKS = 5.0
 
 private const val HOVER_INPUT = 0.3
+
+private const val HOLD_CENTERING = 0.1
+
+private const val HOLD_COAST_TICKS = 4.0
 
 internal fun lateralOffset(
 	takeoff: HorizontalPoint,
@@ -75,6 +81,28 @@ internal fun brakeToStop(heldYaw: Double, turning: Turning) =
 
 internal fun treadWater(heldYaw: Double, turning: Turning) =
 	ControlProgram { _, observed -> MovementSimulationInput(jump = observed.touchingWater, rotation = turning.turn(observed, Rotation(heldYaw, observed.rotation.pitch))) }
+
+internal fun holdInCurrent(center: HorizontalPoint, heldYaw: Double, turning: Turning) = ControlProgram { _, observed ->
+	val rotation = turning.turn(observed, Rotation(heldYaw, observed.rotation.pitch))
+	holdInput(center, observed, rotation)
+}
+
+internal fun holdInput(center: HorizontalPoint, observed: MovementSimulationState, rotation: Rotation): MovementSimulationInput {
+	val offsetX = center.x - (observed.position.x + observed.velocity.x * HOLD_COAST_TICKS)
+	val offsetZ = center.z - (observed.position.z + observed.velocity.z * HOLD_COAST_TICKS)
+	val distance = hypot(offsetX, offsetZ)
+	val jump = observed.touchingWater && (!observed.onGround || observed.eyeInWater)
+	if (distance <= HOLD_CENTERING) return MovementSimulationInput(jump = jump, rotation = rotation)
+	val radians = Math.toRadians(rotation.yaw)
+	val towardX = offsetX / distance
+	val towardZ = offsetZ / distance
+	return MovementSimulationInput(
+		forward = towardZ * cos(radians) - towardX * sin(radians),
+		strafe = towardX * cos(radians) + towardZ * sin(radians),
+		jump = jump,
+		rotation = rotation,
+	)
+}
 
 internal fun hover(center: HorizontalPoint, depth: Double, turning: Turning) = ControlProgram { _, observed ->
 	val jump = observed.position.y + observed.velocity.y * HOVER_COAST_TICKS < depth

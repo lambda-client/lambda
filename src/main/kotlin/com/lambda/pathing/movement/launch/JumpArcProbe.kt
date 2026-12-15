@@ -62,7 +62,7 @@ object JumpArcProbe {
 		val halfWidth = if (abs(dx) == 1 && abs(dz) == 1) BODY_HALF_WIDTH else CORE_HALF_WIDTH
 
 		val plan: SweepPlan by lazy(LazyThreadSafetyMode.PUBLICATION) {
-			buildPlan(solution.arc, ArcPath(0.5 + unitX * solution.launchOffset, 0.5 + unitZ * solution.launchOffset, unitX, unitZ), halfWidth)
+			buildPlan(solution.arc, ArcPath(0.5 + unitX * solution.launchOffset, 0.5 + unitZ * solution.launchOffset, unitX, unitZ), halfWidth, solution.groundRun)
 		}
 
 		private val bends = ConcurrentHashMap<Long, List<Bend>>()
@@ -85,7 +85,7 @@ object JumpArcProbe {
 			val solution = LaunchSolver.solve(Stance(0, 0, 0), Stance(dx, 0, dz), modes, rise = rise, via = via, landingShift = landingShift)
 				.firstOrNull() ?: return null
 			val path = ArcPath.through(0.5, 0.5, 0.5 + via.x, 0.5 + via.z, toX, toZ, solution.launchOffset) ?: return null
-			return Bend(solution, path, buildPlan(solution.arc, path, halfWidth).nearestFirst(0.5 + via.x, 0.5 + via.z))
+			return Bend(solution, path, buildPlan(solution.arc, path, halfWidth, solution.groundRun).nearestFirst(0.5 + via.x, 0.5 + via.z))
 		}
 
 		private fun viaAround(cellX: Int, cellZ: Int): Via? {
@@ -112,6 +112,29 @@ object JumpArcProbe {
 	}
 
 	private class Bend(val solution: LaunchSolution, val path: ArcPath, val plan: SweepPlan)
+
+	private class Shift(val solution: LaunchSolution, val path: ArcPath, val plan: SweepPlan)
+
+	private val shiftCache = ConcurrentHashMap<SolveKey, List<Shift>>()
+
+	private fun shifts(dx: Int, dz: Int, modes: List<LaunchMode>, riseHeight: Double): List<Shift> {
+		val key = SolveKey(dx, dz, riseHeight.toRawBits(), modes, Double.POSITIVE_INFINITY.toRawBits(), everyLaunch = false)
+		shiftCache[key]?.let { return it }
+		if (shiftCache.size > SOLUTION_CACHE_LIMIT) shiftCache.clear()
+		return shiftCache.computeIfAbsent(key) {
+			if (candidates(Stance(0, 0, 0), dx, dz, modes, riseHeight).isEmpty()) return@computeIfAbsent emptyList()
+			val span = hypot(dx.toDouble(), dz.toDouble())
+			SHIFTS.flatMap { lateral ->
+				val aimX = dx - dz / span * lateral
+				val aimZ = dz + dx / span * lateral
+				val length = hypot(aimX, aimZ)
+				val path = { offset: Double -> ArcPath(0.5 + aimX / length * offset, 0.5 + aimZ / length * offset, aimX / length, aimZ / length) }
+				LaunchSolver.solve(Stance(0, 0, 0), Stance(dx, 0, dz), modes, rise = riseHeight, shift = lateral).take(1).map { solution ->
+					Shift(solution, path(solution.launchOffset), buildPlan(solution.arc, path(solution.launchOffset), BODY_HALF_WIDTH, solution.groundRun))
+				}
+			}
+		}
+	}
 
 	private val solutionCache = ConcurrentHashMap<SolveKey, List<Candidate>>()
 
@@ -252,7 +275,7 @@ object JumpArcProbe {
 	private fun alternatives(from: Stance, dx: Int, dz: Int, modes: List<LaunchMode>, riseHeight: Double): List<Candidate> {
 		val free = candidates(from, dx, dz, modes, riseHeight)
 		return candidates(from, dx, dz, modes, riseHeight, everyLaunch = true).filter { candidate ->
-			candidate.solution.landingSlack >= LaunchSolver.LANDING_SAFETY_BLOCKS && free.none { it.solution == candidate.solution }
+			candidate.solution.landingSlack >= ALTERNATIVE_LANDING_SLACK && free.none { it.solution == candidate.solution }
 		}
 	}
 
@@ -271,6 +294,9 @@ object JumpArcProbe {
 			}
 		}
 	}
+
+	internal fun shiftFootprints(dx: Int, dz: Int, rise: Double, modes: List<LaunchMode>): List<Footprint> =
+		shifts(dx, dz, modes, rise).map { footprintOf(it.solution, it.plan) }
 
 	internal fun bendFootprints(dx: Int, dz: Int, rise: Double, modes: List<LaunchMode>, cellX: Int, cellZ: Int): List<Footprint> =
 		candidates(Stance(0, 0, 0), dx, dz, modes, rise).firstOrNull()?.bends(cellX, cellZ)?.map { footprintOf(it.solution, it.plan) }.orEmpty()
@@ -309,8 +335,8 @@ object JumpArcProbe {
 
 		fun sweep(candidate: Candidate): Sweep {
 			val solution = candidate.solution
-			if (!planar) return arcs.sweep(solution.arc, solution.launchOffset, launchHeight, halfWidth = candidate.halfWidth)
-			return sweepByPlan(view, from, candidate.plan, reads) { arcs.sweep(solution.arc, solution.launchOffset, launchHeight, halfWidth = candidate.halfWidth) }
+			if (!planar) return arcs.sweep(solution.arc, solution.launchOffset, launchHeight, halfWidth = candidate.halfWidth, runUp = solution.groundRun)
+			return sweepByPlan(view, from, candidate.plan, reads) { arcs.sweep(solution.arc, solution.launchOffset, launchHeight, halfWidth = candidate.halfWidth, runUp = solution.groundRun) }
 		}
 
 		val free = candidates(from, dx, dz, modes, riseHeight)
@@ -340,12 +366,22 @@ object JumpArcProbe {
 				else -> {}
 			}
 		}
+		if (free.isNotEmpty()) for (shift in shifts(dx, dz, modes, riseHeight)) {
+			val solution = shift.solution
+			val path = shift.path.offset(from.x.toDouble(), from.z.toDouble())
+			val sweep = if (planar) {
+				sweepByPlan(view, from, shift.plan, reads) { arcs.sweep(solution.arc, path, launchHeight, BODY_HALF_WIDTH, runUp = solution.groundRun) }
+			} else {
+				arcs.sweep(solution.arc, path, launchHeight, BODY_HALF_WIDTH, runUp = solution.groundRun)
+			}
+			if (sweep == Sweep.Clear) return solution
+		}
 		if (clipped == null || clip == null) return null
 		val bend = clipped.bends(clip.x - from.x, clip.z - from.z).firstOrNull { bend ->
 			val sweep = if (planar) {
-				sweepByPlan(view, from, bend.plan, reads) { arcs.sweep(bend.solution.arc, bend.path.offset(from.x.toDouble(), from.z.toDouble()), launchHeight, clipped.halfWidth) }
+				sweepByPlan(view, from, bend.plan, reads) { arcs.sweep(bend.solution.arc, bend.path.offset(from.x.toDouble(), from.z.toDouble()), launchHeight, clipped.halfWidth, runUp = bend.solution.groundRun) }
 			} else {
-				arcs.sweep(bend.solution.arc, bend.path.offset(from.x.toDouble(), from.z.toDouble()), launchHeight, clipped.halfWidth)
+				arcs.sweep(bend.solution.arc, bend.path.offset(from.x.toDouble(), from.z.toDouble()), launchHeight, clipped.halfWidth, runUp = bend.solution.groundRun)
 			}
 			sweep == Sweep.Clear
 		} ?: return null
@@ -358,7 +394,8 @@ object JumpArcProbe {
 		to: Stance,
 		modes: List<LaunchMode>,
 		admits: (Double) -> Boolean,
-	): Probed<LaunchSolution>? = probed { reads -> solveLedge(view, from, to, modes, admits, reads) }
+		accepts: (LaunchSolution) -> Boolean = { true },
+	): Probed<LaunchSolution>? = probed { reads -> solveLedge(view, from, to, modes, admits, accepts, reads) }
 
 	private fun solveLedge(
 		view: CoarseVoxelView,
@@ -366,6 +403,7 @@ object JumpArcProbe {
 		to: Stance,
 		modes: List<LaunchMode>,
 		admits: (Double) -> Boolean,
+		accepts: (LaunchSolution) -> Boolean,
 		reads: LongOpenHashSet?,
 	): LaunchSolution? {
 		if (reads != null) for (stance in listOf(from, to)) Footing.forEachRead(stance) { x, y, z -> reads.add(BlockPos.asLong(x, y, z)) }
@@ -394,7 +432,10 @@ object JumpArcProbe {
 			var far = length
 			while (!feet(landing, far + LEDGE_STEP).isNaN()) far += LEDGE_STEP
 			var launchable = 0
-			for ((index, offset) in LaunchSolver.LAUNCH_OFFSETS.withIndex()) if (!feet(takeoff, offset).isNaN()) launchable = launchable or (1 shl index)
+			for ((index, offset) in LaunchSolver.LAUNCH_OFFSETS.withIndex()) {
+				val supported = !feet(takeoff, offset).isNaN() || index == LaunchSolver.LAUNCH_OFFSETS.lastIndex && !feet(takeoff, offset - EDGE_SUPPORT_REACH).isNaN()
+				if (supported) launchable = launchable or (1 shl index)
+			}
 			if (launchable == 0) continue
 			val headrooms = doubleArrayOf(Double.POSITIVE_INFINITY) + ceilingLevels(view, from, dx, dz, launchFeet, reads)
 			for (headroom in headrooms) {
@@ -404,10 +445,11 @@ object JumpArcProbe {
 						from.z + 0.5 + unitZ * solution.launchOffset + unitX * lateral,
 						unitX, unitZ,
 					)
-					if (arcs.hitsAny(solution.arc, path, launchFeet, BODY_HALF_WIDTH, culprits)) continue
-					if (arcs.sweep(solution.arc, path, launchFeet, BODY_HALF_WIDTH, culprits) != Sweep.Clear) continue
+					if (arcs.hitsAny(solution.arc, path, launchFeet, BODY_HALF_WIDTH, culprits, solution.groundRun)) continue
+					if (arcs.sweep(solution.arc, path, launchFeet, BODY_HALF_WIDTH, culprits, solution.groundRun) != Sweep.Clear) continue
 					if (headroom.isFinite() && !bonks(view, from, dx, dz, solution, launchFeet, reads, lateral)) continue
-					return solution.copy(lateralOffset = lateral)
+					val placed = solution.copy(lateralOffset = lateral)
+					if (accepts(placed)) return placed
 				}
 			}
 		}
@@ -438,7 +480,7 @@ object JumpArcProbe {
 		if (slack < MIN_DODGE_SLACK) return null
 		for (fraction in DODGE_FRACTIONS) {
 			val offset = fraction * slack
-			if (arcs.clearOf(solution.arc, arcs.path(solution.launchOffset, offset), launchHeight, BODY_HALF_WIDTH)) return solution.copy(lateralOffset = offset)
+			if (arcs.clearOf(solution.arc, arcs.path(solution.launchOffset, offset), launchHeight, BODY_HALF_WIDTH, solution.groundRun)) return solution.copy(lateralOffset = offset)
 		}
 		return null
 	}
@@ -470,17 +512,17 @@ object JumpArcProbe {
 		return Sweep.Clear
 	}
 
-	private fun buildPlan(arc: ArcSample, path: ArcPath, halfWidth: Double): SweepPlan {
+	private fun buildPlan(arc: ArcSample, path: ArcPath, halfWidth: Double, runUp: Double): SweepPlan {
 		val swept = LongOpenHashSet()
 		val intersecting = LongOpenHashSet()
-		forEachSweptCell(arc, path, 0.0, halfWidth) { x, y, z, box ->
+		forEachSweptCell(arc, path, 0.0, halfWidth, runUp) { x, y, z, box ->
 			val key = BlockPos.asLong(x, y, z)
 			swept.add(key)
 			if (box.intersects(x.toDouble(), y.toDouble(), z.toDouble(), x + 1.0, y + 1.0, z + 1.0)) intersecting.add(key)
 		}
 		val order = LongArrayList()
 		val seen = LongOpenHashSet()
-		forEachSweptBox(arc, path, 0.0, halfWidth) { box ->
+		forEachSweptBox(arc, path, 0.0, halfWidth, runUp) { box ->
 			val near = box.expand(APPROACH_REACH)
 			for (y in floor(near.minY).toInt()..floor(near.maxY).toInt()) for (z in floor(near.minZ).toInt()..floor(near.maxZ).toInt()) {
 				for (x in floor(near.minX).toInt()..floor(near.maxX).toInt()) {
@@ -495,7 +537,11 @@ object JumpArcProbe {
 
 	private const val MIN_DODGE_SLACK = 0.05
 
+	private const val ALTERNATIVE_LANDING_SLACK = 0.05
+
 	private val DODGE_FRACTIONS = doubleArrayOf(0.5, -0.5, 1.0, -1.0)
+
+	private val SHIFTS = listOf(0.2, -0.2, 0.4, -0.4, 0.6, -0.6)
 
 	private const val SOLUTION_CACHE_LIMIT = 100_000
 
@@ -514,6 +560,8 @@ object JumpArcProbe {
 	private val LEDGE_LATERALS = (0..13).flatMap { listOf(it * LEDGE_STEP, -it * LEDGE_STEP) }.distinct()
 
 	private const val CEILING_SAMPLES_PER_BLOCK = 4
+
+	private const val EDGE_SUPPORT_REACH = 1.0 / 16
 
 	private const val APPROACH_REACH = 0.5
 

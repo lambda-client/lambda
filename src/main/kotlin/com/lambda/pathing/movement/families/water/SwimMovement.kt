@@ -59,7 +59,8 @@ object SwimMovement : Movement {
 					add(TemplateSpec(dx, -depth, dz, MovementId.ENTER_WATER, cost, listOf(CellCondition(dx, -depth, dz, CellPredicate.WATER)) + fall))
 				}
 				for (rise in 0..1) {
-					val headroom = if (rise > 0) listOf(CellCondition(0, 2, 0, CellPredicate.CENTER_SLICE)) else emptyList()
+					val headroom = listOf(CellCondition(0, 1, 0, UNBLOCKED)) +
+						if (rise > 0) listOf(CellCondition(0, 2, 0, CellPredicate.CENTER_SLICE)) else emptyList()
 					add(TemplateSpec(dx, rise, dz, MovementId.EXIT_WATER, costs.waterExit(rise), stanceConditions(dx, rise, dz) + headroom, departure = CellPredicate.WATER))
 				}
 			}
@@ -136,6 +137,8 @@ object SwimMovement : Movement {
 	private val HEADING_FAN_DEGREES = listOf(0.0, -8.0, 8.0)
 
 	private const val PLUNGE_ALLOWANCE = 2.0
+
+	private val UNBLOCKED = CellPredicate { view, x, y, z -> view.voxel(x, y, z).let { it.medium == Medium.WATER || it.centerPassable } }
 }
 
 data class SwimDecision(

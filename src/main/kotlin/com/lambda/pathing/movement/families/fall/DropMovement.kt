@@ -87,9 +87,10 @@ object DropMovement : Movement {
 
 	fun walkOff(context: DecisionContext): LaunchSolution? = LaunchSolver.solve(
 		context.edge.from, context.edge.to,
-		modes = MODES,
+		modes = MODES.filter { it.sprint in context.constraints.sprintModes },
 		maxEntrySpeed = { context.body.speed },
 		preferredEntrySpeed = { context.body.speed },
+		exact = false,
 	).firstOrNull()
 
 	override fun price(decision: TrajectoryDecision, context: DecisionContext): DecisionPrice {

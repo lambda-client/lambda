@@ -23,14 +23,18 @@ import com.lambda.pathing.core.Stance
 import com.lambda.pathing.core.VoxelPos
 import com.lambda.pathing.movement.CoarseMoveRates
 import com.lambda.pathing.movement.ControlProgram
+import com.lambda.pathing.movement.InputTape
 import com.lambda.pathing.movement.MeasuredMotion
 import com.lambda.pathing.movement.MotionConstraints
 import com.lambda.pathing.movement.control.CorridorFollowerProgram
 import com.lambda.pathing.movement.control.TerminalApproach
 import com.lambda.pathing.movement.control.brakeToStop
+import com.lambda.pathing.movement.control.holdInCurrent
 import com.lambda.pathing.movement.control.hover
 import com.lambda.pathing.movement.control.treadWater
+import com.lambda.pathing.physics.MovementSimulationInput
 import com.lambda.pathing.physics.MovementSimulationState
+import com.lambda.pathing.physics.inCurrent
 import com.lambda.pathing.rollout.SimulatedTrajectoryFrame
 import com.lambda.pathing.rollout.VERTICAL_GOAL_TOLERANCE
 import com.lambda.pathing.search.AttemptAccumulator
@@ -40,6 +44,7 @@ import com.lambda.pathing.search.expansion.RoutePoints
 import com.lambda.pathing.search.expansion.RouteState
 import com.lambda.pathing.search.expansion.collisionEvents
 import com.lambda.pathing.search.expansion.floatsAt
+import com.lambda.pathing.search.expansion.heldStanceOf
 import com.lambda.pathing.search.expansion.holdingStanceOf
 import com.lambda.pathing.search.expansion.inputSwitches
 import com.lambda.pathing.search.expansion.stanceOf
@@ -51,6 +56,7 @@ import com.lambda.pathing.world.WaterCells
 import com.lambda.pathing.world.center
 import com.lambda.pathing.world.edit.DoorRules
 import com.lambda.pathing.world.snapshot.SnapshotSimulationEnvironment
+import net.minecraft.util.math.BlockPos
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -141,7 +147,30 @@ internal class Finisher(
 		}
 	}
 
-	fun brakeToStop(anchor: ValueAnchor): Solution? = (hoverBrake(anchor) ?: groundBrake(anchor) ?: floatBrake(anchor))?.takeUnless(::restsBeforeLongDive)
+	fun brakeToStop(anchor: ValueAnchor): Solution? =
+		(currentBrake(anchor) ?: hoverBrake(anchor) ?: groundBrake(anchor) ?: floatBrake(anchor) ?: climbBrake(anchor))?.takeUnless(::restsBeforeLongDive)
+
+	private fun climbBrake(anchor: ValueAnchor): Solution? {
+		val start = anchor.state
+		if (start.onGround || start.touchingWater || !environment.isClimbable(BlockPos.ofFloored(start.position))) return null
+		val hold = InputTape(List(CLIMB_HOLD_FRAMES) { MovementSimulationInput(sneak = true, rotation = start.rotation) })
+		val gated = gate.run(start, listOf(anchor.stance.center(environment)), hold, CLIMB_HOLD_FRAMES, world = anchor.worldOver(environment))
+		if (gated.failed) return null
+		val frames = gated.rollout.frames
+		var stable = 0
+		var previous = start
+		for ((index, frame) in frames.withIndex()) {
+			val state = frame.state
+			val still = !state.onGround && state.position == previous.position && state.velocity == previous.velocity &&
+					state.velocity.horizontalLength() <= MotionConstraints.STOPPED_SPEED
+			stable = if (still) stable + 1 else 0
+			previous = state
+			if (stable < config.stableStopFrames) continue
+			val resting = heldStanceOf(field.view, state)
+			return if (field.isStance(resting) && field.isMapped(resting)) Solution(anchor, frames.take(index + 1), closing) else null
+		}
+		return null
+	}
 
 	private fun restsBeforeLongDive(solution: Solution): Boolean {
 		val state = solution.tailFrames.lastOrNull()?.state ?: solution.anchor.state
@@ -159,8 +188,13 @@ internal class Finisher(
 		return false
 	}
 
-	fun treadTape(anchor: ValueAnchor): Solution? {
-		val gated = gate.run(anchor.state, listOf(anchor.stance.center(environment)), treadWater(anchor.state.rotation.yaw, config.turning), FLOAT_TAIL_FRAMES, world = anchor.worldOver(environment))
+	fun inCurrent(anchor: ValueAnchor): Boolean = inCurrent(anchor.worldOver(environment), anchor.state)
+
+	fun treadTape(anchor: ValueAnchor, holding: Boolean = false): Solution? {
+		val position = anchor.state.position
+		val program = if (holding) holdInCurrent(HorizontalPoint(position.x, position.y, position.z), anchor.state.rotation.yaw, config.turning)
+		else treadWater(anchor.state.rotation.yaw, config.turning)
+		val gated = gate.run(anchor.state, listOf(anchor.stance.center(environment)), program, FLOAT_TAIL_FRAMES, world = anchor.worldOver(environment))
 		if (gated.failed) return null
 		val frames = gated.rollout.frames
 		val settled = frames.indices.lastOrNull { settledAfloat(frames, it) && !frames[it].state.eyeInWater }?.takeIf { it >= FLOAT_TAIL_FRAMES - FLOAT_END_SLACK_FRAMES }
@@ -186,6 +220,17 @@ internal class Finisher(
 			if (held >= config.stableStopFrames) return Solution(anchor, gated.rollout.frames.take(index + 1), closing)
 		}
 		return null
+	}
+
+	private fun currentBrake(anchor: ValueAnchor): Solution? {
+		if (!inCurrent(anchor)) return null
+		val center = anchor.stance.center(environment)
+		val gated = gate.run(anchor.state, listOf(center), holdInCurrent(center, anchor.state.rotation.yaw, config.turning), FLOAT_TAIL_FRAMES, world = anchor.worldOver(environment))
+		if (gated.failed) return null
+		val frames = gated.rollout.frames
+		val end = frames.indices.lastOrNull { frames[it].state.touchingWater && !frames[it].state.eyeInWater } ?: return null
+		if (end < FLOAT_TAIL_FRAMES - FLOAT_END_SLACK_FRAMES || stanceOf(frames[end].state) != anchor.stance) return null
+		return Solution(anchor, frames.take(end + 1), closing)
 	}
 
 	private fun floatBrake(anchor: ValueAnchor): Solution? {
@@ -263,6 +308,8 @@ internal class Finisher(
 		const val LONG_DIVE_BLOCKS = 16.0
 
 		const val BRAKE_TAIL_FRAMES = 64
+
+		const val CLIMB_HOLD_FRAMES = 24
 
 		const val FLOAT_TAIL_FRAMES = 600
 

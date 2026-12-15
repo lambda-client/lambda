@@ -20,10 +20,15 @@ package com.lambda.pathing.movement.families.climb
 import com.lambda.pathing.coarse.CoarsePlanner
 import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.core.Stance
+import com.lambda.interaction.manager.managers.rotating.Rotation
+import com.lambda.pathing.fixtures.ProbeScenarios
 import com.lambda.pathing.fixtures.ProbeScenarios.moveLibrary
 import com.lambda.pathing.fixtures.resting
 import com.lambda.pathing.fixtures.walkFrom
+import com.lambda.pathing.movement.InputTape
 import com.lambda.pathing.movement.SimpleMoveOptions
+import com.lambda.pathing.physics.MovementSimulationInput
+import com.lambda.pathing.rollout.TrajectoryRolloutEngine
 import com.lambda.pathing.planning.PathPlanResult
 import com.lambda.pathing.world.CoarseVoxel
 import com.lambda.pathing.world.block.SnapshotBlockPhysics
@@ -211,6 +216,30 @@ class LadderExecutionTest {
             top, floor(landing.y + 1e-6).toInt(),
             "the tape must reach the top deck, at $landing",
         )
+    }
+
+    @Test
+    fun `a body holding still on the ladder with sneak plans the rest of the climb from there`() {
+        val environment = ladderEnvironment()
+        val climb = List(24) { MovementSimulationInput(forward = 1.0, rotation = Rotation(-90.0, 0.0)) }
+        val hold = List(12) { MovementSimulationInput(sneak = true, rotation = Rotation(-90.0, 0.0)) }
+        val rollout = TrajectoryRolloutEngine.rollout(
+            resting(Vec3d(-1.5, BOTTOM_STANCE.toDouble(), 0.5), -90.0), ProbeScenarios.PROFILE, environment, InputTape(climb + hold), climb.size + hold.size,
+        )
+        val held = rollout.frames.last().state
+        val before = rollout.frames[rollout.frames.size - 2].state
+        assertTrue(held.position.y > BOTTOM_STANCE + 2.0 && !held.onGround, "the climb must leave the floor before the hold, at ${held.position}")
+        assertEquals(before.position, held.position, "sneaking on the ladder must hold the body in place")
+
+        val start = Stance(floor(held.position.x).toInt(), floor(held.position.y).toInt(), floor(held.position.z).toInt())
+        val goal = Stance(-2, TOP_STANCE, 0)
+        val planner = CoarsePlanner(environment, library(), start, goal)
+        assertTrue(planner.repair().converged, "the rest of the shaft must converge")
+        planner.expandField(extraTicks = 60.0, maxExpansions = 40_000)
+        val route = assertNotNull(planner.routePlan(0L), "a route from the held rung must publish")
+
+        val path = assertNotNull((walkFrom(route, planner, held, environment) as? PathPlanResult.Planned)?.path, "the climb from the held rung must be certified")
+        assertEquals(TOP_STANCE, floor(path.plan.frames.last().state.position.y + 1e-6).toInt(), "the tape must reach the top deck")
     }
 
     /**

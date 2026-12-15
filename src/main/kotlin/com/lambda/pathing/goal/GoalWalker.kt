@@ -99,7 +99,7 @@ object GoalWalker : Loadable {
 				finish(
 					when {
 						goal.moves -> "Lost sight of ${goal.description}; stopped following."
-						goal.endless -> "Can't go any further ${goal.description}."
+						goal.endless -> "Can't go any further toward ${goal.description}."
 						else -> "Found no place to stand for ${goal.description}."
 					}
 				)

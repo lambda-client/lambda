@@ -36,7 +36,7 @@ import com.lambda.pathing.search.plan.PublishedPath
 import com.lambda.pathing.search.plan.TrajectoryPlan
 import com.lambda.pathing.search.plan.repairFrame
 import com.lambda.pathing.session.PathingSession
-import com.lambda.pathing.session.PathingSession.Companion.ALIGNMENT_INPUT
+import com.lambda.pathing.session.PathingSession.Companion.standingInput
 import com.lambda.pathing.session.PathingSession.Companion.PATHING_SOURCE
 import com.lambda.pathing.session.PathingSession.Companion.TREAD_WATER_INPUT
 import com.lambda.pathing.world.block.HazardRules
@@ -193,7 +193,7 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 			with(walk.launcher) { resumeAfterHold() }
 			return continueReplaced(replay)
 		}
-		walk.executing(path, replay.cursor.nextFrame, if (player.isTouchingWater) TREAD_WATER_INPUT else ALIGNMENT_INPUT)
+		walk.executing(path, replay.cursor.nextFrame, if (player.isTouchingWater) TREAD_WATER_INPUT else standingInput(player))
 		walk.launcher.current?.updateExecutionFrame(replay.cursor.nextFrame)
 		val terminal = path.plan.frames.last().state
 		walk.face(terminal.rotation.yaw, terminal.rotation.pitch.takeIf { terminal.touchingWater || path.plan.usesBlocks })

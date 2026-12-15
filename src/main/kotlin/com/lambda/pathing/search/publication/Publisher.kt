@@ -134,8 +134,10 @@ internal class Publisher(
 	}
 
 	fun publishAfloat(root: ValueAnchor) {
-		if (sink == null || publications.tip != null || !root.state.touchingWater || root.state.onGround) return
-		val treading = finisher.treadTape(root) ?: return refuse(Refusal.NO_BRAKE)
+		if (sink == null || publications.tip != null || !root.state.touchingWater) return
+		val holding = finisher.inCurrent(root)
+		if (root.state.onGround && !holding) return
+		val treading = finisher.treadTape(root, holding) ?: return refuse(Refusal.NO_BRAKE)
 		val certified = certifier.certify(treading) as? MotionPlanResult.Success ?: return refuse(Refusal.CERTIFY)
 		publish(root, tailAnchor(root, certified, root.collisionEvents), certified, arrives = false)
 	}

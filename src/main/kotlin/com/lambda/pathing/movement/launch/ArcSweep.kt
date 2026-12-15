@@ -108,10 +108,11 @@ internal class ArcSweep(
 		launchHeight: Double,
 		lateralOffset: Double = 0.0,
 		halfWidth: Double = CORE_HALF_WIDTH,
-	): Sweep = sweep(arc, path(launchOffset, lateralOffset), launchHeight, halfWidth, stoppers)
+		runUp: Double = 0.0,
+	): Sweep = sweep(arc, path(launchOffset, lateralOffset), launchHeight, halfWidth, stoppers, runUp)
 
-	fun clearOf(arc: ArcSample, path: ArcPath, launchHeight: Double, halfWidth: Double): Boolean =
-		!hitsAny(arc, path, launchHeight, halfWidth, stoppers) && sweep(arc, path, launchHeight, halfWidth, stoppers) == Sweep.Clear
+	fun clearOf(arc: ArcSample, path: ArcPath, launchHeight: Double, halfWidth: Double, runUp: Double = 0.0): Boolean =
+		!hitsAny(arc, path, launchHeight, halfWidth, stoppers, runUp) && sweep(arc, path, launchHeight, halfWidth, stoppers, runUp) == Sweep.Clear
 
 	private fun collisionClass(x: Int, y: Int, z: Int): CollisionClass {
 		val key = BlockPos.asLong(x, y, z)
@@ -124,8 +125,8 @@ internal class ArcSweep(
 		}
 	}
 
-	fun sweep(arc: ArcSample, path: ArcPath, launchHeight: Double, halfWidth: Double = CORE_HALF_WIDTH, culprits: DoubleArrayList? = null): Sweep {
-		forEachSweptCell(arc, path, launchHeight, halfWidth) { x, y, z, swept ->
+	fun sweep(arc: ArcSample, path: ArcPath, launchHeight: Double, halfWidth: Double = CORE_HALF_WIDTH, culprits: DoubleArrayList? = null, runUp: Double = 0.0): Sweep {
+		forEachSweptCell(arc, path, launchHeight, halfWidth, runUp) { x, y, z, swept ->
 			reads?.add(BlockPos.asLong(x, y, z))
 			when (collisionClass(x, y, z)) {
 				CollisionClass.EMPTY -> {}
@@ -153,11 +154,11 @@ internal class ArcSweep(
 		return if (grips(arc, path, launchHeight)) Sweep.Blocked else Sweep.Clear
 	}
 
-	fun hitsAny(arc: ArcSample, path: ArcPath, launchHeight: Double, halfWidth: Double, culprits: DoubleArrayList): Boolean {
+	fun hitsAny(arc: ArcSample, path: ArcPath, launchHeight: Double, halfWidth: Double, culprits: DoubleArrayList, runUp: Double = 0.0): Boolean {
 		if (culprits.isEmpty) return false
 		val boxes = culprits.elements()
 		val count = culprits.size / 6
-		forEachSweptBox(arc, path, launchHeight, halfWidth) { swept ->
+		forEachSweptBox(arc, path, launchHeight, halfWidth, runUp) { swept ->
 			for (index in 0 until count) {
 				val b = 6 * index
 				if (swept.intersects(boxes[b], boxes[b + 1], boxes[b + 2], boxes[b + 3], boxes[b + 4], boxes[b + 5])) return true
@@ -189,33 +190,39 @@ internal inline fun forEachSweptCell(
 	path: ArcPath,
 	launchHeight: Double,
 	halfWidth: Double,
+	runUp: Double,
 	visit: (x: Int, y: Int, z: Int, swept: Box) -> Unit,
-) = forEachSweptBox(arc, path, launchHeight, halfWidth) { swept -> visitSwept(swept, visit) }
+) = forEachSweptBox(arc, path, launchHeight, halfWidth, runUp) { swept -> visitSwept(swept, visit) }
 
 internal inline fun forEachSweptBox(
 	arc: ArcSample,
 	path: ArcPath,
 	launchHeight: Double,
 	halfWidth: Double,
+	runUp: Double,
 	visit: (swept: Box) -> Unit,
 ) {
+	if (runUp > 0.0) visit(coreBox(path.x(-runUp), launchHeight, path.z(-runUp), halfWidth).union(coreBox(path.x(0.0), launchHeight, path.z(0.0), halfWidth)))
 	val heights = arc.heights
 	val distances = arc.distances
-	var previous = coreBox(path.x(0.0), launchHeight, path.z(0.0), halfWidth)
+	val touchdown = heights.size - 1
 	var previousAlong = 0.0
 	var previousHeight = 0.0
 	for (index in heights.indices) {
 		val along = distances[index]
 		val height = heights[index]
+		val x = path.x(previousAlong)
+		val z = path.z(previousAlong)
+		val width = if (index == touchdown) maxOf(halfWidth, BODY_HALF_WIDTH) else halfWidth
+		visit(Box(x - width, launchHeight + minOf(previousHeight, height), z - width, x + width, launchHeight + maxOf(previousHeight, height) + BODY_HEIGHT, z + width))
+		if (index == touchdown) break
+		var start = coreBox(x, launchHeight + height, z, halfWidth)
 		if (previousAlong < path.bendAt && path.bendAt < along) {
-			val bendHeight = previousHeight + (height - previousHeight) * (path.bendAt - previousAlong) / (along - previousAlong)
-			val bend = coreBox(path.x(path.bendAt), launchHeight + bendHeight, path.z(path.bendAt), halfWidth)
-			visit(previous.union(bend))
-			previous = bend
+			val bend = coreBox(path.x(path.bendAt), launchHeight + height, path.z(path.bendAt), halfWidth)
+			visit(start.union(bend))
+			start = bend
 		}
-		val box = coreBox(path.x(along), launchHeight + height, path.z(along), halfWidth)
-		visit(previous.union(box))
-		previous = box
+		visit(start.union(coreBox(path.x(along), launchHeight + height, path.z(along), halfWidth)))
 		previousAlong = along
 		previousHeight = height
 	}

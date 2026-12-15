@@ -31,6 +31,7 @@ import kotlin.math.hypot
 internal class SwimProgram(private val decision: SwimDecision, context: ProgramContext) : ControlProgram {
 	private val turning = context.constraints.turning
 	private val pursuit = PursuitTracker(context.nodes)
+	private val current = CurrentSteering(context.world, context.profile)
 
 	override fun input(frame: Int, observed: MovementSimulationState): MovementSimulationInput {
 		pursuit.advance(observed)
@@ -38,9 +39,9 @@ internal class SwimProgram(private val decision: SwimDecision, context: ProgramC
 			forward = 1.0,
 			sprint = true,
 			sneak = !observed.swimming,
-			rotation = turning.turn(observed, Rotation(decision.yaw ?: observed.rotation.yaw, STROKE_PITCH)),
+			rotation = turning.turn(observed, Rotation(decision.yaw?.let { current.heading(it, observed) } ?: observed.rotation.yaw, STROKE_PITCH)),
 		)
-		val yaw = decision.yaw ?: yawTowards(pursuit.target(PursuitTracker.DEFAULT_LOOK_AHEAD_NODES), observed)
+		val yaw = current.heading(decision.yaw ?: yawTowards(pursuit.target(PursuitTracker.DEFAULT_LOOK_AHEAD_NODES), observed), observed)
 		if (observed.swimming) {
 			val climbing = decision.movement == MovementId.EXIT_WATER && decision.step.y - observed.position.y > EXIT_CLIMB
 			return MovementSimulationInput(

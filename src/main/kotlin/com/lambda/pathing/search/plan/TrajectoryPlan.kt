@@ -77,8 +77,11 @@ class TrajectoryPlan internal constructor(
 					a.position == b.position && a.velocity == b.velocity && a.onGround == b.onGround
 				}
 		val afloat = frames.last().state.touchingWater
-		require(afloat || slow && (grounded || cycleClosed)) {
-			"Published trajectory does not end in a stable grounded or floating stop: " +
+		val last = frames.last()
+		val held = last.input.sneak && !last.state.onGround &&
+				stopFrames.all { it.state.position == last.state.position && it.state.velocity == last.state.velocity }
+		require(afloat || slow && (grounded || cycleClosed || held)) {
+			"Published trajectory does not end in a stable grounded, floating or held stop: " +
 					stopFrames.joinToString(" | ") { frame ->
 						"f=${frame.index} ground=${frame.state.onGround} " +
 								"speed=%.4f vy=%.4f pos=%s".format(

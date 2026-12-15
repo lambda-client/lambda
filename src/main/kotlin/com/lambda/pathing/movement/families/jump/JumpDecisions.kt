@@ -74,31 +74,42 @@ internal object JumpDecisions {
 		landingShift: Double,
 		fallback: LaunchSolution?,
 	): List<LaunchSolution> {
+		val modes = context.launchModes
+		val aimed = fallback?.let { coarse ->
+			solved(SolveKey(context.edge.from, context.edge.to, null, via, landingShift, context.headroom, null, modes)).firstOrNull() ?: coarse
+		}
 		val ideal = onward?.let { window ->
-			solved(SolveKey(context.edge.from, context.edge.to, window, via, landingShift, context.headroom, null)).firstOrNull()
-		} ?: fallback ?: hopOver(context)
+			solved(SolveKey(context.edge.from, context.edge.to, window, via, landingShift, context.headroom, null, modes)).firstOrNull()
+		} ?: aimed ?: hopOver(context)
+		val fromEdge = fallback?.takeIf { coarse ->
+			coarse.edgeLaunch && solved(SolveKey(context.edge.from, context.edge.to, null, via, landingShift, context.headroom, null, modes, exact = true)).none { !it.edgeLaunch }
+		}
 		val asIs = LaunchSolver.solve(
 			context.edge.from, context.edge.to,
-			modes = JumpTemplates.MODES,
+			modes = modes,
 			maxEntrySpeed = { context.body.speed },
 			preferredEntrySpeed = { context.body.speed },
 			exitSpeedWindow = onward,
 			via = via,
 			landingShift = landingShift,
 			headroom = context.headroom,
+			exact = false,
+			touchdown = true,
 		).firstOrNull()
 		val slow = ideal != null && context.body.speed < ideal.speed - ideal.speedSlack
 		val cruising = if (!slow) emptyList() else LaunchSolver.solve(
 			context.edge.from, context.edge.to,
-			modes = JumpTemplates.MODES,
+			modes = modes,
 			maxEntrySpeed = { ballistics.cruiseSpeed(it.sprint) },
 			preferredEntrySpeed = { ballistics.cruiseSpeed(it.sprint) },
 			exitSpeedWindow = onward,
 			via = via,
 			landingShift = landingShift,
 			headroom = context.headroom,
+			exact = false,
+			touchdown = true,
 		)
-		return listOfNotNull(ideal) + cruising + listOfNotNull(asIs)
+		return listOfNotNull(ideal) + cruising + listOfNotNull(asIs, fromEdge)
 	}
 
 	private fun onwardEntryWindow(context: DecisionContext): ClosedFloatingPointRange<Double>? {
@@ -110,12 +121,13 @@ internal object JumpDecisions {
 		if (hypot((onward.x - context.edge.to.x).toDouble(), (onward.z - context.edge.to.z).toDouble()) <
 			CoarseMoveRates.MIN_JUMP_DISTANCE
 		) return null
-		val solutions = solved(SolveKey(context.edge.to, onward, null, null, 0.0, Double.POSITIVE_INFINITY, null))
+		val modes = context.launchModes
+		val solutions = solved(SolveKey(context.edge.to, onward, null, null, 0.0, Double.POSITIVE_INFINITY, null, modes))
 		if (solutions.isEmpty()) return null
 		val entry = solutions.minOf { it.speed - it.speedSlack }..
 				solutions.maxOf { it.speed + it.speedSlack }
 
-		return ballistics.groundReachable(entry, PAD_GROUND_TICKS, sprint = true)
+		return ballistics.groundReachable(entry, PAD_GROUND_TICKS, sprint = modes.any { it.sprint })
 	}
 
 	private fun hopOver(context: DecisionContext): LaunchSolution? {
@@ -123,9 +135,9 @@ internal object JumpDecisions {
 		if (edge.to.y < edge.from.y) return null
 		val reachable = reachableEntrySpeed(context)
 		if (reachable > CRUISE_ENTRY_SPEED) {
-			return LaunchSolver.solve(edge.from, edge.to, modes = JumpTemplates.MODES, maxEntrySpeed = { reachable }, headroom = context.headroom).firstOrNull()
+			return LaunchSolver.solve(edge.from, edge.to, modes = context.launchModes, maxEntrySpeed = { reachable }, headroom = context.headroom, exact = false, touchdown = true).firstOrNull()
 		}
-		return solved(SolveKey(edge.from, edge.to, null, null, 0.0, context.headroom, reachable)).firstOrNull()
+		return solved(SolveKey(edge.from, edge.to, null, null, 0.0, context.headroom, reachable, context.launchModes)).firstOrNull()
 	}
 
 	private data class SolveKey(
@@ -136,6 +148,8 @@ internal object JumpDecisions {
 		val landingShift: Double,
 		val headroom: Double,
 		val maxEntrySpeed: Double?,
+		val modes: List<LaunchMode>,
+		val exact: Boolean = false,
 	)
 
 	private val solutions = ConcurrentHashMap<SolveKey, List<LaunchSolution>>()
@@ -146,14 +160,16 @@ internal object JumpDecisions {
 		return solutions.computeIfAbsent(key) {
 			val maxEntrySpeed = key.maxEntrySpeed
 			if (maxEntrySpeed == null) {
-				LaunchSolver.solve(key.from, key.to, modes = JumpTemplates.MODES, exitSpeedWindow = key.exitSpeedWindow, via = key.via, landingShift = key.landingShift, headroom = key.headroom)
+				LaunchSolver.solve(key.from, key.to, modes = key.modes, exitSpeedWindow = key.exitSpeedWindow, via = key.via, landingShift = key.landingShift, headroom = key.headroom, exact = key.exact, touchdown = true)
 			} else {
-				LaunchSolver.solve(key.from, key.to, modes = JumpTemplates.MODES, maxEntrySpeed = { maxEntrySpeed }, exitSpeedWindow = key.exitSpeedWindow, via = key.via, landingShift = key.landingShift, headroom = key.headroom)
+				LaunchSolver.solve(key.from, key.to, modes = key.modes, maxEntrySpeed = { maxEntrySpeed }, exitSpeedWindow = key.exitSpeedWindow, via = key.via, landingShift = key.landingShift, headroom = key.headroom, exact = key.exact, touchdown = true)
 			}
 		}
 	}
 
 	private val DecisionContext.headroom: Double get() = edge.launch?.headroom ?: Double.POSITIVE_INFINITY
+
+	private val DecisionContext.launchModes: List<LaunchMode> get() = JumpTemplates.MODES.filter { it.sprint in constraints.sprintModes }
 
 	fun launchDelays(context: DecisionContext, solution: LaunchSolution): List<Int> {
 		val edge = context.edge
@@ -188,13 +204,12 @@ internal object JumpDecisions {
 				break
 			}
 			val speed = velocityX * unitX + velocityZ * unitZ
-			val speedError = minOf(
-				abs(speed - solution.speed),
-				abs(speed - solution.speed + (along - solution.launchOffset) / landingPerSpeed),
-			)
+			val compensated = speed + (along - solution.launchOffset) / landingPerSpeed
+			val speedError = minOf(abs(speed - solution.speed), abs(compensated - solution.speed))
 			val drift = lateral + (velocityX * -unitZ + velocityZ * unitX) * lateralCarry - solution.lateralOffset
 			val landsBeside = solution.via == null && abs(drift) > halfExtent + BODY_HALF_WIDTH
-			if (speedError <= solution.speedSlack && !landsBeside) {
+			val window = solution.minSpeed..solution.maxSpeed
+			if ((compensated in window || speed in window) && !landsBeside) {
 				val misplacement = abs(along - solution.launchOffset)
 				fitting += Fit(
 					delay,
@@ -216,11 +231,11 @@ internal object JumpDecisions {
 		}
 
 		val underCeiling = !context.view.voxel(edge.from.x, edge.from.y + 2, edge.from.z).fullyPassable
-		val offEdge = if (underCeiling && edgeDelay != null) listOf(edgeDelay, edgeDelay + 1) else emptyList()
+		val offEdge = if ((underCeiling || solution.edgeLaunch) && edgeDelay != null) listOf(edgeDelay, edgeDelay + 1) else emptyList()
 
 		if (fitting.isEmpty()) {
 			val nominal = nominalLaunchFrame(context, solution)
-			val needed = (solution.speed - solution.speedSlack)..(solution.speed + solution.speedSlack)
+			val needed = solution.minSpeed..solution.maxSpeed
 			return (LAUNCH_BRACKET.map { (nominal + it).coerceAtLeast(0) }
 				.distinct()
 				.filterNot { delay ->
@@ -245,11 +260,12 @@ internal object JumpDecisions {
 
 		val decisions = ArrayList<TrajectoryDecision>()
 		for (solution in solutions) {
+			val edgeAlong = if (solution.edgeLaunch) solution.supportAlong else null
 			val groundNeeded = ballistics.runUpDistanceFor(solution.speed, solution.sprint)
 			if (groundNeeded != null) {
 				val retreatAlong = solution.launchOffset - (groundNeeded + RUN_UP_MARGIN_BLOCKS)
 				if (clearBehind(context, -retreatAlong)) {
-					decisions += RunUpLaunchDecision(edge.to, solution, retreatAlong, hopAlong = null)
+					decisions += RunUpLaunchDecision(edge.to, solution, retreatAlong, hopAlong = null, edgeAlong = edgeAlong)
 				}
 				continue
 			}
@@ -264,7 +280,7 @@ internal object JumpDecisions {
 				val hopAlong = solution.launchOffset - hop.distance - gap
 				val retreatAlong = hopAlong - groundToCruise - RUN_UP_MARGIN_BLOCKS
 				if (!clearBehind(context, -retreatAlong)) continue
-				decisions += RunUpLaunchDecision(edge.to, solution, retreatAlong, hopAlong)
+				decisions += RunUpLaunchDecision(edge.to, solution, retreatAlong, hopAlong, edgeAlong = edgeAlong)
 			}
 		}
 		return decisions.take(MAX_RUN_UP_VARIANTS)
@@ -283,7 +299,7 @@ internal object JumpDecisions {
 			val velocity = body.velocity.x * unitX + body.velocity.z * unitZ
 			val furthest = at - supportedReach(context, body.position.x, body.position.z, -unitX, -unitZ) + RETREAT_MARGIN_BLOCKS
 			val edgeAlong = at + supportedReach(context, body.position.x, body.position.z, unitX, unitZ)
-			if (edgeAlong <= solution.launchOffset) continue
+			if (edgeAlong <= solution.launchOffset && !solution.edgeLaunch) continue
 			val target = (edge.to.center().x - from.x) * unitX + (edge.to.center().z - from.z) * unitZ
 			val rise = (edge.to.y - edge.from.y).toDouble()
 			val still = ballistics.fly(solution.mode, 0.0, rise, solution.holdForward, holdTicks = solution.holdTicks)?.distance ?: continue

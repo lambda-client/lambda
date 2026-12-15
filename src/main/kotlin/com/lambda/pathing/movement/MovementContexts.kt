@@ -20,6 +20,7 @@ package com.lambda.pathing.movement
 import com.lambda.pathing.core.HorizontalPoint
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.physics.MovementSimulationState
+import com.lambda.pathing.physics.PlayerPhysicsProfile
 import com.lambda.pathing.physics.SimulationEnvironment
 import com.lambda.pathing.world.CoarseVoxelView
 
@@ -80,6 +81,7 @@ class ProgramContext(
 	val launch: LaunchTrigger?,
 	val openLanding: Boolean,
 	val world: SimulationEnvironment,
+	val profile: PlayerPhysicsProfile,
 )
 
 class CompletionContext(
@@ -90,4 +92,5 @@ class CompletionContext(
 	val stance: Stance,
 	val airborne: Boolean,
 	val launch: LaunchTrigger?,
+	val view: CoarseVoxelView? = null,
 )

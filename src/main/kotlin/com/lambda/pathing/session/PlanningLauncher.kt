@@ -141,7 +141,8 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 			is PlanningPreparationResult.Ready -> prepared.preparation
 			is PlanningPreparationResult.Failed -> return with(walk) { fail(prepared.reason) }
 		}
-		walk.afloatStart = if (with(walk) { afloat() }) PathingSession.AfloatStart(preparation.initial, player.age) else null
+		val holding = with(walk) { inCurrent() }
+		walk.afloatStart = if (holding || with(walk) { afloat() }) PathingSession.AfloatStart(preparation.initial, player.age, holding) else null
 		with(walk) { tread() }
 		val currentJourney = walk.journey?.takeIf { it.compatibleWith(preparation) } ?: run {
 			walk.journey?.cancel()

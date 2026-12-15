@@ -218,6 +218,34 @@ class LadderCatchTest {
         assertTrue(terminal.y >= 13.0 && terminal.x > 1.0, "the tape must end on top of the backing, ended at $terminal")
     }
 
+    @Test
+    fun `a single rung hung over a gap one above the feet is caught and climbed onto its backing`() {
+        val blocks = HashMap<BlockPos, SnapshotBlockPhysics>()
+        for (x in -3..3) for (z in -3..6) blocks[BlockPos(x, 55, z)] = SnapshotBlockPhysics.FULL_CUBE
+        for (y in 56..63) blocks[BlockPos(0, y, 2)] = SnapshotBlockPhysics.FULL_CUBE
+        for (y in 56..65) blocks[BlockPos(0, y, 0)] = SnapshotBlockPhysics.FULL_CUBE
+        blocks[BlockPos(0, 65, 1)] = SnapshotBlockPhysics(collisionShape = VoxelShapes.cuboid(0.0, 0.0, 0.0, 1.0, 1.0, 3 / 16.0), coarseVoxel = CoarseVoxel.CLIMBABLE)
+        val environment = SnapshotSimulationEnvironment.synthetic(SimulationSnapshotBounds(-16, 40, -16, 16, 80, 16), blocks)
+        val planner = CoarsePlanner(environment, moves(), Stance(0, 64, 2), Stance(0, 66, 0))
+        assertTrue(planner.repair().converged)
+        planner.expandSearchField()
+        val route = checkNotNull(planner.routePlan(0L)) { planner.routeFailureReport() }
+        assertTrue(
+            route.edges.any { it.movement == MovementId.LADDER_CATCH && it.to == Stance(0, 65, 1) } &&
+                route.edges.any { it.movement == MovementId.CLIMB && it.from == Stance(0, 65, 1) && it.to == Stance(0, 66, 0) },
+            "the route must catch the rung and top out onto its backing; got ${route.edges.map { "${it.movement} ${it.from}->${it.to}" }}",
+        )
+        val outcome = walkHorizon(
+            route, planner, resting(Vec3d(0.5, 64.0, 2.5)), PROFILE, environment, MotionConstraints(),
+            publish = { _, _ -> },
+            started = System.currentTimeMillis(),
+        )
+        val path = checkNotNull((outcome as? PathPlanResult.Planned)?.path) { "no plan: $outcome" }
+        assertTrue(!path.partial, "the walk must arrive on the backing")
+        val terminal = path.plan.frames.last().state.position
+        assertTrue(terminal.y >= 66.0 && terminal.z < 1.0, "the tape must end on top of the backing, ended at $terminal")
+    }
+
     private companion object {
         val LADDER = SnapshotBlockPhysics(
             collisionShape = VoxelShapes.empty(),

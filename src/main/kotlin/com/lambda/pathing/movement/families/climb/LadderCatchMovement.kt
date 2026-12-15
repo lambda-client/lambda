@@ -19,10 +19,12 @@ package com.lambda.pathing.movement.families.climb
 
 import com.lambda.pathing.core.MovementId
 import com.lambda.pathing.movement.CellCondition
+import com.lambda.pathing.movement.CoarseMoveRates
 import com.lambda.pathing.movement.CellPredicate
 import com.lambda.pathing.movement.CompletionContext
 import com.lambda.pathing.movement.ControlProgram
 import com.lambda.pathing.movement.DecisionContext
+import com.lambda.pathing.movement.MotionConstraints
 import com.lambda.pathing.movement.MotionTemplate
 import com.lambda.pathing.movement.Movement
 import com.lambda.pathing.movement.MovementContext
@@ -49,13 +51,14 @@ object LadderCatchMovement : Movement {
 		val span = maxOf(options.maxJumpSpan, MIN_SPAN)
 		for (dx in -span..span) {
 			for (dz in -span..span) {
-				if (maxOf(abs(dx), abs(dz)) < MIN_SPAN) continue
+				if (dx == 0 && dz == 0) continue
 				if (dx != 0 && dz != 0 && !options.allowDiagonal) continue
 				if (abs(dx) != abs(dz) && dx != 0 && dz != 0 && !options.allowOffAxisJumps) continue
 				val gap = hypot((abs(dx) - 1).toDouble(), (abs(dz) - 1).toDouble())
 				for (rise in MIN_RISE..MAX_RISE) {
+					if (maxOf(abs(dx), abs(dz)) < if (rise >= 1) MIN_RISING_SPAN else MIN_SPAN) continue
 					if (gap > catchGap(rise, options.allowDeepDropJumps) + REACH_EPSILON) continue
-					val cost = context.costs.jumpCandidateCost(hypot(dx.toDouble(), dz.toDouble()), rise) ?: continue
+					val cost = context.costs.jumpCandidateCost(maxOf(hypot(dx.toDouble(), dz.toDouble()), CoarseMoveRates.MIN_JUMP_DISTANCE), rise) ?: continue
 					add(
 						TemplateSpec(
 							dx = dx,
@@ -99,7 +102,7 @@ object LadderCatchMovement : Movement {
 
 	private fun delays(context: DecisionContext, solution: LaunchSolution): List<Int> {
 		val nominal = nominalLaunchFrame(context, solution)
-		if (nominal == 0) return listOf(0)
+		if (nominal == 0) return listOf(0, 1, 2)
 		return listOf(nominal, nominal - 1, nominal + 1)
 	}
 
@@ -113,6 +116,7 @@ object LadderCatchMovement : Movement {
 			lookAheadNodes = 1,
 			launch = context.launch,
 			turning = context.constraints.turning,
+			easeTurns = context.body.speed <= MotionConstraints.STOPPED_SPEED,
 			airPlan = airPlan,
 			holdJumpInFlight = true,
 		)
@@ -132,6 +136,8 @@ object LadderCatchMovement : Movement {
 	}
 
 	private const val MIN_SPAN = 2
+
+	private const val MIN_RISING_SPAN = 1
 
 	private const val REACH_EPSILON = 1e-9
 

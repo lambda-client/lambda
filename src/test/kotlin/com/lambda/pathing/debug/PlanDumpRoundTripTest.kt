@@ -10,6 +10,7 @@
 package com.lambda.pathing.debug
 
 import com.lambda.interaction.manager.managers.rotating.Rotation
+import com.lambda.pathing.coarse.Heading
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.movement.MotionConstraints
 import com.lambda.pathing.movement.SimpleMoveOptions
@@ -51,6 +52,9 @@ import kotlin.test.assertTrue
  * Dumps now reference block states in the terrain store and derive physics on load, and the
  * dumps that embedded their physics must keep loading.
  */
+
+private val HEADING = Heading(12.5, -3.5, 0.6, 0.8, 1.0e5)
+
 class PlanDumpRoundTripTest {
     @Test
     fun `a version 5 dump still loads with identical physics, shapes and entry state`() {
@@ -172,12 +176,14 @@ class PlanDumpRoundTripTest {
         val options = SimpleMoveOptions(hazards = HazardRules(avoidFire = true, avoidCacti = false, sneakOnMagma = false), airReserve = 80)
         val path = PlanDump.write(
             directory.resolve("dumps"), store, sections.toLongArray(), bounds, Stance(0, 65, 0), Stance(7, 65, 3), initial, profile,
-            options, MotionConstraints(airReserve = 80), "terrain round trip",
+            options, MotionConstraints(airReserve = 80), "terrain round trip", heading = HEADING,
         )
         store.close()
 
         val loaded = PlanDump.read(path)
         assertEquals(bounds, loaded.bounds)
+        val heading = checkNotNull(loaded.heading) { "a walk along a heading keeps its potential" }
+        assertEquals(listOf(HEADING.originX, HEADING.originZ, HEADING.dirX, HEADING.dirZ, HEADING.reach), listOf(heading.originX, heading.originZ, heading.dirX, heading.dirZ, heading.reach))
         assertEquals(initial, loaded.initialState)
         assertEquals(sections.toSet(), loaded.sections.keys)
         assertEquals(options.hazards, loaded.moveOptions.hazards, "the hazard policy is part of the move options")

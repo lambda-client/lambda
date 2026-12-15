@@ -62,6 +62,7 @@ internal class ClimbProgram(private val decision: ClimbDecision, context: Progra
 		return MovementSimulationInput(
 			forward = forward,
 			jump = decision.climbWithJump,
+			sneak = decision.sneak && !observed.onGround,
 			rotation = decision.yaw?.let { turning.yawTo(observed, it) } ?: turning.turn(observed, observed.rotation),
 		)
 	}

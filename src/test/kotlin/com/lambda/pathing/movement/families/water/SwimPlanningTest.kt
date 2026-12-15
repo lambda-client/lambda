@@ -233,7 +233,99 @@ class SwimPlanningTest {
 		return SnapshotSimulationEnvironment.synthetic(SimulationSnapshotBounds(-10, 50, -halfWidth - 8, length + 10, 80, halfWidth + 8), blocks)
 	}
 
-	private fun pool(width: Int, roofOverBank: Boolean = false): SnapshotSimulationEnvironment {
+	@Test
+	fun `a river current is crossed to a landing straight across`() {
+		val environment = river(flow = Vec3d(1.0, 0.0, 0.0))
+		val planner = CoarsePlanner(environment, moveLibrary(SimpleMoveOptions()), Stance(LANDING_X, 64, -2), Stance(LANDING_X, 64, RIVER_WIDTH + 2))
+		assertTrue(planner.repair().converged, "the crossing must converge")
+		planner.expandSearchField()
+		val route = assertNotNull(planner.routePlan(0L), "the river must carry a route")
+		val outcome = walkFrom(route, planner, resting(Vec3d(LANDING_X + 0.5, 64.0, -1.5)), environment)
+		val path = assertNotNull((outcome as? PathPlanResult.Planned)?.path?.takeUnless { it.partial }, "the crossing must be certified, got $outcome")
+		val drift = path.plan.frames.maxOf { it.state.position.x } - (LANDING_X + 0.5)
+		assertTrue(drift < MAX_RIVER_DRIFT, "the swimmer must hold its line against the current: drifted %.2f blocks".format(drift))
+		val still = river(flow = Vec3d.ZERO)
+		val stillPlanner = CoarsePlanner(still, moveLibrary(SimpleMoveOptions()), Stance(LANDING_X, 64, -2), Stance(LANDING_X, 64, RIVER_WIDTH + 2))
+		assertTrue(stillPlanner.repair().converged)
+		stillPlanner.expandSearchField()
+		val stillPath = assertNotNull((walkFrom(stillPlanner.routePlan(0L)!!, stillPlanner, resting(Vec3d(LANDING_X + 0.5, 64.0, -1.5)), still) as? PathPlanResult.Planned)?.path)
+		assertTrue(path.plan.frames.size <= stillPath.plan.frames.size * MAX_RIVER_SLOWDOWN,
+			"crossing the current took ${path.plan.frames.size} frames against ${stillPath.plan.frames.size} in still water")
+	}
+
+	@Test
+	fun `a body standing in a stream holds its place against the current while the search starts`() {
+		val environment = stream(flow = Vec3d(1.0, 0.0, 0.0))
+		val simulator = MovementSimulator(ProbeScenarios.PROFILE, environment, resting(Vec3d(10.5, 64.0, 0.5), -90.0))
+		repeat(3) { simulator.tickMovement(MovementSimulationInput(rotation = Rotation(-90.0, 0.0))) }
+		val initial = simulator.state
+		assertTrue(initial.touchingWater && initial.onGround, "the body stands in the stream: $initial")
+		val planner = CoarsePlanner(environment, moveLibrary(SimpleMoveOptions()), Stance.of(initial.position, initial.onGround), Stance(STREAM_START + 2, 64, 0))
+		assertTrue(planner.repair().converged, "the stream must converge")
+		planner.expandSearchField()
+		val route = assertNotNull(planner.routePlan(0L), "the stream must carry a route")
+		val clock = VirtualSearchClock(microsPerExpansion = SLOW_SEARCH_MICROS)
+		val executor = VirtualExecutor(clock)
+		val published = ArrayList<TrajectoryPlan>()
+		val outcome = walkHorizon(
+			route, planner, initial, ProbeScenarios.PROFILE, environment, MotionConstraints(),
+			execution = executor, clock = clock, started = System.currentTimeMillis(),
+			publish = { path, _ ->
+				published += path.plan
+				executor.offer(path)
+			},
+			world = object : WorldLink {
+				override fun await(timeoutMillis: Long) = false
+				override fun loadable(chunkX: Int, chunkZ: Int) = true
+				override fun sync(route: CoarseRoutePlan, from: BodyState): WorldSyncResult = WorldSyncResult.Quiet
+			},
+		)
+		val hold = assertNotNull(published.firstOrNull(), "a tape must be published while the search starts")
+		val drift = hold.frames.maxOf { abs(it.state.position.x - initial.position.x) }
+		assertTrue(drift < MAX_HOLD_DRIFT, "the first tape holds the body against the current: drifted %.2f blocks over ${hold.frames.size} frames".format(drift))
+		assertNotNull((outcome as? PathPlanResult.Planned)?.path?.takeUnless { it.partial }, "the walk upstream must arrive, got $outcome")
+	}
+
+	@Test
+	fun `no exit climbs out under a block hanging over the water`() {
+		val width = 6
+		val environment = pool(width, overhang = BlockPos(width - 1, 64, 0))
+		val library = moveLibrary(SimpleMoveOptions())
+		val covered = library.edgesFrom(environment, Stance(width - 1, 63, 0))
+		assertTrue(covered.none { it.movement == MovementId.EXIT_WATER }, "the overhang blocks every exit: ${covered.map { "${it.movement}->${it.to}" }}")
+		val open = library.edgesFrom(environment, Stance(width - 1, 63, 1))
+		assertTrue(open.any { it.movement == MovementId.EXIT_WATER && it.to == Stance(width, 64, 1) }, "the open column still climbs out: ${open.map { "${it.movement}->${it.to}" }}")
+	}
+
+	private fun stream(flow: Vec3d): SnapshotSimulationEnvironment {
+		val blocks = HashMap<BlockPos, SnapshotBlockPhysics>()
+		for (x in STREAM_START - 3..STREAM_END + 3) for (z in -3..3) {
+			blocks[BlockPos(x, 63, z)] = SnapshotBlockPhysics.FULL_CUBE
+			if (x in STREAM_START..STREAM_END && z in -1..1) blocks[BlockPos(x, 64, z)] = SnapshotBlockPhysics.water(STREAM_DEPTH, flow)
+			else for (y in 64..66) blocks[BlockPos(x, y, z)] = SnapshotBlockPhysics.FULL_CUBE
+		}
+		return SnapshotSimulationEnvironment.synthetic(SimulationSnapshotBounds(STREAM_START - 6, 50, -6, STREAM_END + 6, 80, 6), blocks)
+	}
+
+	private fun river(flow: Vec3d): SnapshotSimulationEnvironment {
+		val blocks = HashMap<BlockPos, SnapshotBlockPhysics>()
+		for (x in RIVER_START - 2..RIVER_END + 2) for (z in -6..RIVER_WIDTH + 6) {
+			blocks[BlockPos(x, 59, z)] = SnapshotBlockPhysics.FULL_CUBE
+			val water = x in RIVER_START..RIVER_END && z in 0 until RIVER_WIDTH
+			for (y in 60..63) {
+				blocks[BlockPos(x, y, z)] = when {
+					!water -> SnapshotBlockPhysics.FULL_CUBE
+					y == 63 -> SnapshotBlockPhysics.water(flow = flow)
+					else -> SnapshotBlockPhysics.water(1.0f, flow)
+				}
+			}
+			val walled = (z == RIVER_WIDTH && x != LANDING_X) || x < RIVER_START || x > RIVER_END
+			if (walled) for (y in 64..66) blocks[BlockPos(x, y, z)] = SnapshotBlockPhysics.FULL_CUBE
+		}
+		return SnapshotSimulationEnvironment.synthetic(SimulationSnapshotBounds(RIVER_START - 4, 50, -8, RIVER_END + 4, 80, RIVER_WIDTH + 8), blocks)
+	}
+
+	private fun pool(width: Int, roofOverBank: Boolean = false, overhang: BlockPos? = null): SnapshotSimulationEnvironment {
 		val blocks = HashMap<BlockPos, SnapshotBlockPhysics>()
 		for (x in -6..width + 6) for (z in -4..4) {
 			if (roofOverBank && x < 0) blocks[BlockPos(x, 66, z)] = SnapshotBlockPhysics.FULL_CUBE
@@ -247,6 +339,7 @@ class SwimPlanningTest {
 				}
 			}
 		}
+		overhang?.let { blocks[it] = SnapshotBlockPhysics.FULL_CUBE }
 		return SnapshotSimulationEnvironment.synthetic(SimulationSnapshotBounds(-10, 50, -10, width + 10, 80, 10), blocks)
 	}
 
@@ -262,6 +355,16 @@ class SwimPlanningTest {
 		const val MAX_OPEN_WATER_STRETCH = 1.02
 
 		const val MAX_OPEN_WATER_HEADING_ERROR = 10.0
+		const val RIVER_START = -10
+		const val RIVER_END = 38
+		const val RIVER_WIDTH = 16
+		const val LANDING_X = 4
+		const val MAX_RIVER_DRIFT = 1.0
+		const val MAX_RIVER_SLOWDOWN = 1.15
+		const val STREAM_START = -10
+		const val STREAM_END = 20
+		const val STREAM_DEPTH = 0.44f
+		const val MAX_HOLD_DRIFT = 0.5
 
 		const val MIN_JUMP_ENTRY_BLOCKS = 2.5
 

@@ -23,14 +23,18 @@ import com.lambda.context.SafeContext
 import com.lambda.interaction.manager.managers.rotating.rotationRequest
 import com.lambda.interaction.manager.managers.rotating.RotationManager
 import com.lambda.interaction.manager.managers.rotating.RotationMode
+import com.lambda.pathing.core.HorizontalPoint
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.debug.GraphViewLimits
 import com.lambda.pathing.debug.PlanDump
 import com.lambda.pathing.debug.PlanningDiagnostics
 import com.lambda.pathing.execution.TrajectoryExecutionCursor
+import com.lambda.pathing.movement.control.holdInput
 import com.lambda.pathing.physics.MovementSimulationInput
 import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.pathing.physics.PlayerPhysicsProfile
+import com.lambda.pathing.physics.inCurrent
+import com.lambda.pathing.physics.live.LiveSimulationEnvironment
 import com.lambda.pathing.planning.PlanningJourney
 import com.lambda.pathing.planning.Rehearsal
 import com.lambda.pathing.planning.planned
@@ -44,6 +48,8 @@ import com.lambda.pathing.session.replay.TapeAdmission
 import com.lambda.threading.runSafeAutomated
 import com.lambda.util.CommunicationUtils.info
 import com.lambda.util.CommunicationUtils.warn
+import net.minecraft.block.Blocks
+import net.minecraft.client.network.ClientPlayerEntity
 import net.minecraft.util.math.Vec3d
 
 class PathingSession internal constructor(
@@ -117,7 +123,7 @@ class PathingSession internal constructor(
 		private set
 
 	internal fun stand() {
-		tickInput = ALIGNMENT_INPUT
+		tickInput = Lambda.mc.player?.let(::standingInput) ?: ALIGNMENT_INPUT
 	}
 
 	private fun settling() {
@@ -436,13 +442,20 @@ class PathingSession internal constructor(
 
 	internal fun SafeContext.airborne(): Boolean = !player.isOnGround && !player.isTouchingWater && !player.isClimbing
 
+	internal fun SafeContext.inCurrent(): Boolean =
+		player.isTouchingWater && inCurrent(LiveSimulationEnvironment(player.entityWorld, player), MovementSimulationState.from(player))
+
 	internal fun SafeContext.tread() {
-		val held = afloatStart?.state?.rotation ?: return
-		tickInput = MovementSimulationInput(jump = player.isTouchingWater, rotation = held)
+		val start = afloatStart ?: return
+		val held = start.state.rotation
+		tickInput = if (start.holding) {
+			val center = start.state.position
+			holdInput(HorizontalPoint(center.x, center.y, center.z), MovementSimulationState.from(player), held)
+		} else MovementSimulationInput(jump = player.isTouchingWater, rotation = held)
 		face(held.yaw, held.pitch)
 	}
 
-	internal class AfloatStart(val state: MovementSimulationState, val age: Int)
+	internal class AfloatStart(val state: MovementSimulationState, val age: Int, val holding: Boolean)
 
 	internal companion object {
 		const val MAX_RECOVERY_STREAK = 8
@@ -460,6 +473,16 @@ class PathingSession internal constructor(
 		val ALIGNMENT_INPUT = MovementSimulationInput()
 
 		val TREAD_WATER_INPUT = MovementSimulationInput(jump = true)
+
+		val HOLD_CLIMB_INPUT = MovementSimulationInput(sneak = true)
+
+		fun holdsClimb(player: ClientPlayerEntity): Boolean =
+			player.isClimbing && !player.isOnGround && !player.isTouchingWater && !player.blockStateAtPos.isOf(Blocks.SCAFFOLDING)
+
+		fun standingInput(player: ClientPlayerEntity): MovementSimulationInput = when {
+			holdsClimb(player) -> HOLD_CLIMB_INPUT
+			else -> ALIGNMENT_INPUT
+		}
 
 		const val FIELD_CELLS = 8192
 	}

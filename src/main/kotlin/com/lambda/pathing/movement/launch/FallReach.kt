@@ -80,6 +80,18 @@ internal object FallReach {
 		}
 	}
 
+	fun sink(velocity: Double): Double {
+		var vertical = velocity
+		var depth = 0.0
+		repeat(MAX_PLUNGE_TICKS) {
+			vertical += Vanilla.SWIM_UP_SPEED
+			if (vertical >= 0.0) return depth
+			depth -= vertical
+			vertical = vertical * WATER_DRAG - WATER_GRAVITY
+		}
+		return depth
+	}
+
 	private fun computePlunge(impactSpeed: Double, waterCells: Int): Plunge {
 		val floor = -(waterCells - WATER_SURFACE_GAP)
 		var height = 0.0

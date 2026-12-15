@@ -126,6 +126,7 @@ internal class AnchorRollout(
 				launch = launch,
 				openLanding = openLanding(action.step),
 				world = anchor.worldOver(environment),
+				profile = profile,
 			)
 		)
 		return PreparedRollout(
@@ -203,6 +204,7 @@ internal class AnchorRollout(
 								stance = stance,
 								airborne = airborne,
 								launch = prepared.launch,
+								view = field.view,
 							)
 						)
 

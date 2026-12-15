@@ -63,7 +63,7 @@ internal class JobDumps(
 			PlanDump.write(
 				directory, terrain.store, terrain.recordedSections(), snapshot.bounds, start, goal, preparation.initial,
 				preparation.profile, preparation.moveOptions, preparation.seedConfig, note = note, execution = execution,
-				bodies = snapshot.entityBodies.all(),
+				bodies = snapshot.entityBodies.all(), heading = preparation.heading.takeIf { goal == preparation.finalGoal },
 			)
 		}.onFailure { LOG.error("Could not write the $kind dump", it) }
 			.onSuccess { LOG.info("Wrote the {} dump: {}", kind, it) }

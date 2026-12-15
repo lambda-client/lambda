@@ -24,6 +24,7 @@ import com.lambda.pathing.goal.ColumnStances.heights
 import com.lambda.pathing.goal.ColumnStances.loaded
 import com.lambda.pathing.goal.GoalScene.Companion.scaleAlpha
 import net.minecraft.client.MinecraftClient
+import net.minecraft.util.math.MathHelper
 import net.minecraft.util.math.Vec3d
 import kotlin.math.abs
 import kotlin.math.floor
@@ -34,7 +35,10 @@ class DirectionGoal(private val origin: Vec3d, val yaw: Float, val distance: Int
 	override var heading: Heading? = null
 		private set
 
-	override val description: String get() = (distance?.let { "$it blocks " } ?: "") + "toward yaw ${"%.0f".format(yaw)}"
+	override val description: String get() {
+		val bearing = "yaw ${"%.0f".format(MathHelper.wrapDegrees(yaw))}"
+		return distance?.let { "a point $it blocks out at $bearing" } ?: "the horizon at $bearing"
+	}
 
 	override val endless: Boolean get() = distance == null
 

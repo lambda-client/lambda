@@ -116,7 +116,7 @@ class MotionTemplate internal constructor(
 		val probed = JumpArcProbe.probe(view, origin, dx, dz, riseHeight, spec.modes, launchHeight = origin.y + launchOffset, everyLaunch = !momentum)
 			?: return if (ledges) ledgeEdge(view, origin) else null
 		if (harms(view, origin, probed.solution, riseHeight)) return null
-		if (probed.solution.mode.jumps && Footing.involvesPartial(view, origin.x, origin.y, origin.z) && !launchesFromFooting(view, origin, probed.solution)) return if (ledges) ledgeEdge(view, origin) else null
+		if (probed.solution.mode.jumps && Footing.partialUnderfoot(view, origin.x, origin.y, origin.z) && !launchesFromFooting(view, origin, probed.solution)) return if (ledges) ledgeEdge(view, origin) else null
 		val detour = probed.solution.via?.detour(dx, dz, probed.solution.lateralOffset) ?: 0.0
 		val runUp = if (momentum) standingRunUpTicks(view, origin, probed.solution) ?: return null else null
 		return edgeOf(
@@ -135,10 +135,38 @@ class MotionTemplate internal constructor(
 	}
 
 	private fun standingRunUpTicks(view: CoarseVoxelView, origin: Stance, solution: LaunchSolution): Int? {
-		if (Footing.involvesPartial(view, origin.x, origin.y, origin.z) && !view.canStandAt(origin.x - Integer.signum(dx), origin.y, origin.z - Integer.signum(dz))) return null
+		val runUp = if (Footing.partialUnderfoot(view, origin.x, origin.y, origin.z) && !view.canStandAt(origin.x - Integer.signum(dx), origin.y, origin.z - Integer.signum(dz))) {
+			supportedRunUp(view, origin, solution).takeIf { it >= IN_CELL_RUN_UP } ?: return null
+		} else IN_CELL_RUN_UP
 		val profile = BallisticProfile.VANILLA
-		val ticks = profile.groundRunUpTicks(0.0, IN_CELL_RUN_UP, solution.mode.sprint, STANDING_RUN_UP_TICKS)
+		val ticks = profile.groundRunUpTicks(0.0, runUp, solution.mode.sprint, STANDING_RUN_UP_TICKS)
 		return ticks.takeIf { profile.runUpSpeed(0.0, it, solution.mode.sprint) >= solution.speed - solution.speedSlack }
+	}
+
+	private fun supportedRunUp(view: CoarseVoxelView, origin: Stance, solution: LaunchSolution): Double {
+		val holds = Footing.holds(view, origin)
+		if (holds.isEmpty) return 0.0
+		val towardX = solution.via?.x ?: dx.toDouble()
+		val towardZ = solution.via?.z ?: dz.toDouble()
+		val length = kotlin.math.hypot(towardX, towardZ)
+		if (length == 0.0) return 0.0
+		val unitX = towardX / length
+		val unitZ = towardZ / length
+		fun height(along: Double) = holds.heightAt(
+			origin.x + 0.5 + unitX * along - unitZ * solution.lateralOffset,
+			origin.z + 0.5 + unitZ * along + unitX * solution.lateralOffset,
+		)
+		val end = solution.supportAlong.let { if (height(it).isNaN()) it - RUN_UP_STEP else it }
+		val launchHeight = height(end)
+		if (launchHeight.isNaN()) return 0.0
+		var run = 0.0
+		while (run < MAX_MEASURED_RUN_UP) {
+			val next = run + RUN_UP_STEP
+			val supported = height(end - next)
+			if (supported.isNaN() || abs(supported - launchHeight) >= RUN_UP_HEIGHT_TOLERANCE) break
+			run = next
+		}
+		return run + (solution.supportAlong - end)
 	}
 
 	private fun undecided(view: CoarseVoxelView, origin: Stance): Boolean = conditions.all { condition ->
@@ -155,8 +183,8 @@ class MotionTemplate internal constructor(
 		if (length == 0.0) return true
 		val unitX = towardX / length
 		val unitZ = towardZ / length
-		val x = origin.x + 0.5 + unitX * solution.launchOffset - unitZ * solution.lateralOffset
-		val z = origin.z + 0.5 + unitZ * solution.launchOffset + unitX * solution.lateralOffset
+		val x = origin.x + 0.5 + unitX * solution.supportAlong - unitZ * solution.lateralOffset
+		val z = origin.z + 0.5 + unitZ * solution.supportAlong + unitX * solution.lateralOffset
 		return !holds.heightAt(x, z).isNaN()
 	}
 
@@ -164,9 +192,12 @@ class MotionTemplate internal constructor(
 		val spec = arc?.takeIf { it.bounceDrop == null } ?: return null
 		val target = target(origin)
 		if (!Footing.involvesPartial(view, origin.x, origin.y, origin.z) && !Footing.involvesPartial(view, target.x, target.y, target.z)) return null
-		val probed = JumpArcProbe.ledge(view, origin, target, spec.modes, spec.riseAdmission ?: { true }) ?: return null
+		val momentum = spec.runUpNeeded?.invoke(realRise(view, origin)) == true
+		val probed = JumpArcProbe.ledge(view, origin, target, spec.modes, spec.riseAdmission ?: { true }) { solution ->
+			!momentum || standingRunUpTicks(view, origin, solution) != null
+		} ?: return null
 		if (harms(view, origin, probed.solution, realRise(view, origin))) return null
-		val runUp = if (spec.runUpNeeded?.invoke(realRise(view, origin)) == true) standingRunUpTicks(view, origin, probed.solution) ?: return null else null
+		val runUp = if (momentum) standingRunUpTicks(view, origin, probed.solution) ?: return null else null
 		return edgeOf(
 			origin, lowerBoundTicks + (runUp ?: 0), probed.reads,
 			launch = probed.solution,
@@ -272,7 +303,7 @@ class MotionTemplate internal constructor(
 
 		val free = JumpArcProbe.footprints(dx, dz, rise, spec.modes)
 		val capped = if (free.isEmpty()) emptyList() else JumpArcProbe.cappedFootprints(dx, dz, rise, spec.modes)
-		val candidates = (free + capped + JumpArcProbe.alternativeFootprints(dx, dz, rise, spec.modes)).map(::candidateOf)
+		val candidates = (free + capped + JumpArcProbe.alternativeFootprints(dx, dz, rise, spec.modes) + JumpArcProbe.shiftFootprints(dx, dz, rise, spec.modes)).map(::candidateOf)
 		val clipCells = free.firstOrNull()?.clipCells.orEmpty()
 		val columns = LinkedHashMap<Pair<Int, Int>, Int>()
 		val bendColumns = IntArray(clipCells.size) { columns.getOrPut(clipCells[it].x to clipCells[it].z) { columns.size } }
@@ -409,6 +440,12 @@ class MotionTemplate internal constructor(
 		const val BODY_HALF = 0.3
 
 		const val IN_CELL_RUN_UP = 0.7
+
+		private const val RUN_UP_STEP = 1.0 / 16
+
+		private const val MAX_MEASURED_RUN_UP = 1.5
+
+		private const val RUN_UP_HEIGHT_TOLERANCE = 0.01
 
 		const val STANDING_RUN_UP_TICKS = 24
 

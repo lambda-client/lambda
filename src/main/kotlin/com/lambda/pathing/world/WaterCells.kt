@@ -52,6 +52,9 @@ object WaterCells {
 		stance.x == goal.x && stance.z == goal.z && stance.y >= goal.y &&
 				stance.y < aboveOpenWater(view, goal).y && breathableWithin(view, goal, AIR_REACH_BLOCKS)
 
+	fun sideEntry(view: CoarseVoxelView, fromY: Int, to: Stance): Boolean =
+		view.medium(to.x, to.y, to.z) == Medium.WATER && (to.y > fromY || to.y == fromY && view.medium(to.x, to.y + 1, to.z) == Medium.WATER)
+
 	fun submerged(view: CoarseVoxelView, x: Int, y: Int, z: Int): Boolean =
 		view.medium(x, y, z) == Medium.WATER && (view.medium(x, y + 1, z) == Medium.WATER || !view.voxel(x, y + 1, z).fullyPassable)
 

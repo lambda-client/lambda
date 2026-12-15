@@ -61,7 +61,7 @@ internal class FallProgram(decision: FallDecision, context: ProgramContext) : Co
 		}
 
 		val along = alongEdge(origin, aim, observed.position.x, observed.position.z)
-		val jump = solution.jumps && !airborne && reachesLip(origin, aim, observed, along, solution.launchOffset)
+		val jump = solution.jumps && !airborne && if (solution.edgeLaunch) along > solution.supportAlong else reachesLip(origin, aim, observed, along, solution.launchOffset)
 		return MovementSimulationInput(
 			forward = if (airborne) 0.0 else 1.0,
 			sprint = solution.sprint && !airborne,

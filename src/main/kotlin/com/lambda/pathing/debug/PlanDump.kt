@@ -22,6 +22,7 @@ import com.lambda.pathing.physics.EntityBody
 import com.lambda.interaction.manager.managers.rotating.MouseHand
 import com.lambda.interaction.manager.managers.rotating.MouseLook
 import com.lambda.interaction.manager.managers.rotating.Rotation
+import com.lambda.pathing.coarse.Heading
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.movement.MotionConstraints
 import com.lambda.pathing.movement.SimpleMoveOptions
@@ -111,6 +112,7 @@ internal object PlanDump {
 		val note: String,
 		val execution: ExecutionTrace? = null,
 		val bodies: List<EntityBody> = emptyList(),
+		val heading: Heading? = null,
 	) {
 		fun environment(): SnapshotSimulationEnvironment =
 			SnapshotSimulationEnvironment(bounds, sections, SnapshotBlockPhysics.AIR).also { it.entityBodies(EntityBodies(bodies.toTypedArray())) }
@@ -130,6 +132,7 @@ internal object PlanDump {
 		note: String,
 		execution: ExecutionTrace? = null,
 		bodies: List<EntityBody> = emptyList(),
+		heading: Heading? = null,
 	): Path {
 		Files.createDirectories(directory)
 		val at = System.currentTimeMillis()
@@ -142,6 +145,7 @@ internal object PlanDump {
 			with(bounds) { line("bounds $minX $minY $minZ $maxX $maxY $maxZ") }
 			line("start ${start.x} ${start.y} ${start.z}")
 			line("goal ${goal.x} ${goal.y} ${goal.z}")
+			heading?.let { line("heading ${it.originX} ${it.originZ} ${it.dirX} ${it.dirZ} ${it.reach}") }
 			line(profile.dump())
 			line(moveOptions.dump())
 			line(searchConfig.dump())
@@ -175,6 +179,7 @@ internal object PlanDump {
 		var bounds: SimulationSnapshotBounds? = null
 		var start: Stance? = null
 		var goal: Stance? = null
+		var heading: Heading? = null
 		var profile: PlayerPhysicsProfile? = null
 		var moveOptions = SimpleMoveOptions()
 		var optionsFallLimits = false
@@ -205,6 +210,7 @@ internal object PlanDump {
 
 				"start" -> start = Stance(parts[1].toInt(), parts[2].toInt(), parts[3].toInt())
 				"goal" -> goal = Stance(parts[1].toInt(), parts[2].toInt(), parts[3].toInt())
+				"heading" -> heading = Heading(parts[1].toDouble(), parts[2].toDouble(), parts[3].toDouble(), parts[4].toDouble(), parts[5].toDouble())
 				"profile" -> profile = readProfile(parts)
 				"options" -> {
 					moveOptions = readOptions(parts)
@@ -249,6 +255,7 @@ internal object PlanDump {
 				ExecutionTrace(parts[1].toInt(), parts[2].toBoolean(), checkNotNull(executedState) { "an executed trace needs its start state" }, inputs, predicted, observed)
 			},
 			bodies = bodies,
+			heading = heading,
 		)
 	}
 

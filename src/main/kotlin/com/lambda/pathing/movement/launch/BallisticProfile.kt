@@ -61,6 +61,8 @@ class ArcSample(
 
 	val distance: Double get() = distances[distances.size - 1]
 
+	val touchdownDistance: Double get() = distances[maxOf(distances.size - 2, 0)]
+
 	val apex: Double get() = heights.max()
 }
 

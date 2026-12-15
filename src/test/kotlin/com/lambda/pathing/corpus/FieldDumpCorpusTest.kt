@@ -18,6 +18,7 @@
 package com.lambda.pathing.corpus
 
 import com.lambda.pathing.coarse.CoarsePlanner
+import com.lambda.pathing.coarse.Heading
 import com.lambda.pathing.debug.PlanDump
 import com.lambda.pathing.fixtures.ProbeScenarios.moveLibrary
 import com.lambda.pathing.fixtures.VirtualExecutor
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.Tag
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.name
+import kotlin.math.hypot
 import kotlin.test.Test
 import kotlin.time.Duration
 
@@ -81,7 +83,7 @@ class FieldDumpCorpusTest {
         MinecraftBootstrap.ensure()
         val loaded = PlanDump.read(dump)
         val environment = loaded.environment()
-        val planner = CoarsePlanner(environment, moveLibrary(loaded.moveOptions), loaded.start, loaded.goal)
+        val planner = CoarsePlanner(environment, moveLibrary(loaded.moveOptions), loaded.start, loaded.goal, heading = loaded.heading ?: inferredHeading(loaded))
         if (!planner.repair(maxExpansions = COARSE_EXPANSIONS).converged) return Replay.NoRoute
         planner.expandField(extraTicks = FIELD_TICKS, timeBudget = Duration.INFINITE, maxExpansions = FIELD_NODES)
         val route = planner.routePlan(0L) ?: return Replay.NoRoute
@@ -108,6 +110,14 @@ class FieldDumpCorpusTest {
             solutions = last?.solutionsFound ?: 0,
             expansions = exhaustions.sumOf { it.expansions.toLong() },
         )
+    }
+
+    private fun inferredHeading(loaded: PlanDump.Loaded): Heading? {
+        if (System.getenv("PATHING_DUMP_HEADING") != "infer") return null
+        val dx = (loaded.goal.x - loaded.start.x).toDouble()
+        val dz = (loaded.goal.z - loaded.start.z).toDouble()
+        val length = hypot(dx, dz)
+        return Heading(loaded.goal.x + 0.5, loaded.goal.z + 0.5, dx / length, dz / length, 0.0)
     }
 
     private fun newestPerCase(directory: Path): List<Path> {

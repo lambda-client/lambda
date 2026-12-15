@@ -57,6 +57,16 @@ object ClimbMovement : Movement {
 			for ((dx, dz) in StanceRules.CARDINALS) {
 				add(spec(dx, 0, dz, CellCondition(dx, 0, dz, CellPredicate.CLIMBABLE), CellCondition(dx, 1, dz, CellPredicate.CENTER_HEAD)))
 				add(spec(dx, 0, dz, CellCondition(0, 0, 0, CellPredicate.CLIMBABLE), *StanceRules.stanceConditions(dx, 0, dz).toTypedArray()))
+				add(
+					spec(
+						dx, 1, dz,
+						CellCondition(0, 0, 0, CellPredicate.CLIMBABLE),
+						CellCondition(0, -1, 0, CellPredicate.FULL_HEAD),
+						CellCondition(0, -1, 0, CellPredicate.LAUNCHABLE),
+						CellCondition(0, 1, 0, CellPredicate.CENTER_HEAD),
+						*StanceRules.stanceConditions(dx, 1, dz).toTypedArray(),
+					)
+				)
 			}
 		}
 	}
@@ -78,15 +88,15 @@ object ClimbMovement : Movement {
 		if (!vertical) {
 			val enteringOverLip = edge.to.y < edge.from.y
 			val yaw = bearingBetween(edge.from.center(), edge.to.center())
-			return listOf(
-				ClimbDecision(
-					step = edge.to,
-					holdForward = true,
-					holdWhileClimbing = !enteringOverLip,
-					climbWithJump = false,
-					yaw = yaw,
-				)
+			val along = ClimbDecision(
+				step = edge.to,
+				holdForward = true,
+				holdWhileClimbing = !enteringOverLip,
+				climbWithJump = false,
+				yaw = yaw,
 			)
+			if (edge.to.y != edge.from.y || context.view.medium(edge.to.x, edge.to.y, edge.to.z) != Medium.CLIMBABLE) return listOf(along)
+			return listOf(along, along.copy(climbWithJump = true), along.copy(sneak = true))
 		}
 
 		val hold = supportBearing(context.view, edge.from, edge.to)
@@ -130,4 +140,5 @@ data class ClimbDecision(
 	val climbWithJump: Boolean,
 	val yaw: Double?,
 	override val movement: MovementId = MovementId.CLIMB,
+	val sneak: Boolean = false,
 ) : TrajectoryDecision

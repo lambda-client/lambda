@@ -39,12 +39,17 @@ data class LaunchSolution(
 	val holdTicks: Int = Int.MAX_VALUE,
 	val via: Via? = null,
 	val headroom: Double = Double.POSITIVE_INFINITY,
+	val edgeLaunch: Boolean = false,
+	val minSpeed: Double = speed - speedSlack,
+	val maxSpeed: Double = speed + speedSlack,
 ) {
 	val sprint: Boolean get() = mode.sprint
 	val jumps: Boolean get() = mode.jumps
 	val airTicks: Int get() = arc.airTicks
 	val heldForwardTicks: Int get() = if (holdForward) holdTicks else 0
 	val aimDistance: Double get() = launchOffset + arc.distance
+	val supportAlong: Double get() = if (edgeLaunch) launchOffset - speed / BallisticProfile.VANILLA.groundFriction else launchOffset
+	val groundRun: Double get() = if (edgeLaunch) launchOffset else 0.0
 
 	fun fallDistance(rise: Double): Double = (arc.apex - rise).coerceAtLeast(0.0)
 
@@ -113,25 +118,32 @@ object LaunchSolver {
 		maxTicks: Int = BallisticProfile.MAX_ARC_TICKS,
 		everyLaunch: Boolean = false,
 		partialHold: Boolean = false,
+		exact: Boolean = true,
+		shift: Double = 0.0,
+		touchdown: Boolean = exact,
 	): List<LaunchSolution> {
-		val dx = (to.x - from.x).toDouble()
-		val dz = (to.z - from.z).toDouble()
+		val spanX = (to.x - from.x).toDouble()
+		val spanZ = (to.z - from.z).toDouble()
+		val span = hypot(spanX, spanZ)
+		if (span <= DEGENERATE_LENGTH) return emptyList()
+		val dx = spanX - spanZ / span * shift
+		val dz = spanZ + spanX / span * shift
 		val length = hypot(dx, dz)
-		if (length <= DEGENERATE_LENGTH) return emptyList()
 		val unitX = dx / length
 		val unitZ = dz / length
 
-		val lateral = lateralSlack(unitX, unitZ)
+		val lateral = max(lateralSlack(unitX, unitZ) - abs(shift), 0.0)
+		val target = Stance(to.x - from.x, to.y - from.y, to.z - from.z)
 		val landing = landingRange
-			?: (if (via == null) landingWindow(from.x + 0.5, from.z + 0.5, unitX, unitZ, to) else bentLandingWindow(from, to, unitX, unitZ, via, landingShift))
+			?: (if (via == null) landingWindow(0.5, 0.5, unitX, unitZ, target) else bentLandingWindow(ORIGIN, target, unitX, unitZ, via, landingShift))
 			?: return emptyList()
 		val window = if (catch) landing.start..Double.POSITIVE_INFINITY else landing
-		val nearEdge = window.start + if (rise > 0.0) RISING_NEAR_EDGE_INSET else 0.0
+		val edge = if (!exact || catch) Double.NaN else if (via == null) edgeAlong(unitX, unitZ) else edgeAlong(via.x, via.z)
 
 		return modes.filter { it.supports(rise) }.flatMap { mode ->
-			val solve = ModeSolve(mode, rise, lateral, window, nearEdge, maxEntrySpeed(mode), preferredEntrySpeed(mode), exitSpeedWindow, headroom, launchable, maxTicks, partialHold)
-			val solutions = if (everyLaunch) solve.every(catch) else listOfNotNull(solve.solve(catch))
-			solutions.map { if (via == null) it else it.copy(via = via, lateralOffset = landingShift) }
+			val solve = ModeSolve(mode, rise, lateral, window, catch, maxEntrySpeed(mode), preferredEntrySpeed(mode), exitSpeedWindow, headroom, launchable, maxTicks, partialHold, edge, touchdown && !catch)
+			val solutions = if (everyLaunch) solve.every(catch) else solve.solve(catch)
+			solutions.map { if (via != null) it.copy(via = via, lateralOffset = landingShift) else if (shift != 0.0) it.copy(lateralOffset = shift) else it }
 		}.sortedWith(LaunchSolution.BEST_FIRST)
 	}
 
@@ -140,7 +152,7 @@ object LaunchSolver {
 		private val rise: Double,
 		private val lateral: Double,
 		private val window: ClosedFloatingPointRange<Double>,
-		private val nearEdge: Double,
+		private val catch: Boolean,
 		private val maxEntrySpeed: Double,
 		private val preferredEntrySpeed: Double,
 		private val exitSpeedWindow: ClosedFloatingPointRange<Double>?,
@@ -148,14 +160,21 @@ object LaunchSolver {
 		private val launchable: (Double) -> Boolean,
 		private val maxTicks: Int,
 		private val partialHold: Boolean,
+		private val edge: Double,
+		private val touchdown: Boolean,
 	) {
-		fun solve(catch: Boolean): LaunchSolution? {
-			var best: LaunchSolution? = null
+		private val nearEdge = window.start + if (!touchdown && rise > 0.0) RISING_NEAR_EDGE_INSET else 0.0
+
+		fun solve(catch: Boolean): List<LaunchSolution> {
+			var standing: LaunchSolution? = null
+			var fromEdge: LaunchSolution? = null
 			forEachCandidate(catch) { candidate ->
-				val current = best
-				if (current == null || candidate.outranks(current, exitSpeedWindow)) best = candidate
+				val current = if (candidate.edgeLaunch) fromEdge else standing
+				if (current == null || candidate.outranks(current, exitSpeedWindow)) {
+					if (candidate.edgeLaunch) fromEdge = candidate else standing = candidate
+				}
 			}
-			return best?.let { released(it) }
+			return listOfNotNull(standing, fromEdge).map { released(it) }
 		}
 
 		fun every(catch: Boolean): List<LaunchSolution> = buildList { forEachCandidate(catch) { add(released(it)) } }
@@ -164,10 +183,16 @@ object LaunchSolver {
 			val policies = if (mode.drops || exitSpeedWindow != null) listOf(true, false) else listOf(true)
 			var found = false
 			for (holdForward in policies) {
-				val line = speedLine(mode, rise, holdForward, Int.MAX_VALUE, headroom, maxTicks) ?: continue
+				val line = speedLine(mode, rise, holdForward, Int.MAX_VALUE, headroom, maxTicks, touchdown) ?: continue
 				for (offset in launchOffsets(mode)) {
 					if (!launchable(offset)) continue
 					candidate(line, holdForward, Int.MAX_VALUE, offset, catch)?.let {
+						found = true
+						visit(it)
+					}
+				}
+				if (mode.jumps && !edge.isNaN() && launchable(edge)) {
+					candidate(line, holdForward, Int.MAX_VALUE, edge, catch, fromEdge = true)?.let {
 						found = true
 						visit(it)
 					}
@@ -180,39 +205,58 @@ object LaunchSolver {
 		}
 
 		private fun partlyHeld(offset: Double, catch: Boolean): LaunchSolution? {
-			val held = speedLine(mode, rise, true, Int.MAX_VALUE, headroom, maxTicks) ?: return null
-			if (held.speedFor(window.endInclusive, offset) >= 0.0) return null
+			val held = speedLine(mode, rise, true, Int.MAX_VALUE, headroom, maxTicks, touchdown) ?: return null
+			if (held.highest(window.endInclusive, offset) >= 0.0) return null
 			var low = 0
 			var high = ballistics.fly(mode, 0.0, rise, true, holdTicks = Int.MAX_VALUE, headroom = headroom, maxTicks = maxTicks)?.airTicks ?: return null
 			while (low <= high) {
 				val hold = (low + high) ushr 1
-				val line = speedLine(mode, rise, true, hold, headroom, maxTicks) ?: return null
-				if (line.speedFor(nearEdge, offset) > maxEntrySpeed) low = hold + 1
-				else if (line.speedFor(window.endInclusive, offset) < 0.0) high = hold - 1
+				val line = speedLine(mode, rise, true, hold, headroom, maxTicks, touchdown) ?: return null
+				if (line.lowest(nearEdge, offset) > maxEntrySpeed) low = hold + 1
+				else if (line.highest(window.endInclusive, offset) < 0.0) high = hold - 1
 				else return candidate(line, true, hold, offset, catch)
 			}
 			return null
 		}
 
-		private fun candidate(line: SpeedLine, holdForward: Boolean, holdTicks: Int, offset: Double, catch: Boolean): LaunchSolution? {
-			val low = max(line.speedFor(nearEdge, offset), 0.0)
-			val high = min(line.speedFor(window.endInclusive, offset), maxEntrySpeed)
+		private fun candidate(
+			straight: SpeedLine,
+			holdForward: Boolean,
+			holdTicks: Int,
+			offset: Double,
+			catch: Boolean,
+			fromEdge: Boolean = false,
+		): LaunchSolution? {
+			val carry = if (fromEdge) 1.0 / ballistics.groundFriction else 0.0
+			val line = straight.carried(carry)
+			val low = max(line.lowest(nearEdge, offset), 0.0)
+			val overshoot = line.highest(window.endInclusive, offset)
+			val face = line.belowLip(window.start, offset)
+			val high = minOf(overshoot, face, maxEntrySpeed)
 			if (high < low) return null
-			val speed = if (catch) high else preferredSpeed(preferredEntrySpeed, low, high, line.slope)
+			val settled = max(line.highest(nearEdge, offset), 0.0)
+			val aimed = preferredSpeed(preferredEntrySpeed, min(settled, high), high, line.endSlope)
+			val speed = when {
+				catch -> high
+				aimed in low..high -> aimed
+				else -> preferredSpeed(preferredEntrySpeed, low, high, line.touchdownSlope)
+			}
 			val arc = ballistics.fly(mode, speed, rise, holdForward, holdTicks = holdTicks, headroom = headroom, maxTicks = maxTicks) ?: return null
-			val slack = min(speed - low, high - speed)
 			return LaunchSolution(
 				mode = mode,
-				launchOffset = offset,
+				launchOffset = offset + carry * speed,
 				speed = speed,
-				speedSlack = slack,
-				landingSlack = slack * line.slope,
+				speedSlack = min(speed - low, high - speed),
+				landingSlack = min((speed - low) * line.touchdownSlope, (high - speed) * if (face < overshoot) line.faceSlope else line.endSlope),
 				speedReserve = if (maxEntrySpeed > 0.0) (maxEntrySpeed - speed) / maxEntrySpeed else 0.0,
 				lateralSlack = lateral,
 				holdForward = holdForward,
 				arc = arc,
 				holdTicks = holdTicks,
 				headroom = headroom,
+				edgeLaunch = fromEdge,
+				minSpeed = low,
+				maxSpeed = high,
 			)
 		}
 
@@ -221,8 +265,9 @@ object LaunchSolver {
 			if (solution.arc.exitSpeed <= exitSpeedWindow.endInclusive) return solution
 
 			fun solveAt(hold: Int): LaunchSolution? {
-				val line = speedLine(mode, rise, solution.holdForward, hold, headroom, maxTicks) ?: return null
-				return candidate(line, solution.holdForward, hold, solution.launchOffset, catch = false)
+				val line = speedLine(mode, rise, solution.holdForward, hold, headroom, maxTicks, touchdown) ?: return null
+				val offset = if (solution.edgeLaunch) edge else solution.launchOffset
+				return candidate(line, solution.holdForward, hold, offset, catch = false, fromEdge = solution.edgeLaunch)
 					?.copy(speedReserve = solution.speedReserve)
 			}
 
@@ -243,15 +288,35 @@ object LaunchSolver {
 		}
 	}
 
-	private class SpeedLine(private val base: Double, val slope: Double) {
-		fun speedFor(distance: Double, offset: Double): Double = (distance - offset - base) / slope
+	private class SpeedLine(
+		private val touchdownBase: Double,
+		val touchdownSlope: Double,
+		private val endBase: Double,
+		val endSlope: Double,
+		private val faceBase: Double,
+		val faceSlope: Double,
+	) {
+		fun carried(carry: Double): SpeedLine =
+			if (carry == 0.0) this else SpeedLine(touchdownBase, touchdownSlope + carry, endBase, endSlope + carry, faceBase, faceSlope + carry)
+
+		fun lowest(near: Double, offset: Double): Double = (near - offset - touchdownBase) / touchdownSlope
+
+		fun highest(far: Double, offset: Double): Double = (far - offset - endBase) / endSlope
+
+		fun belowLip(near: Double, offset: Double): Double = if (faceBase.isNaN()) Double.POSITIVE_INFINITY else (near - offset - faceBase) / faceSlope
 	}
 
-	private fun speedLine(mode: LaunchMode, rise: Double, holdForward: Boolean, holdTicks: Int, headroom: Double, maxTicks: Int): SpeedLine? {
+	private fun speedLine(mode: LaunchMode, rise: Double, holdForward: Boolean, holdTicks: Int, headroom: Double, maxTicks: Int, touchdown: Boolean): SpeedLine? {
 		val base = ballistics.fly(mode, 0.0, rise, holdForward, holdTicks = holdTicks, headroom = headroom, maxTicks = maxTicks) ?: return null
 		val unit = ballistics.fly(mode, 1.0, rise, holdForward, holdTicks = holdTicks, headroom = headroom, maxTicks = maxTicks) ?: return null
-		val slope = unit.distance - base.distance
-		return if (slope <= MIN_SPEED_SLOPE) null else SpeedLine(base.distance, slope)
+		val endSlope = unit.distance - base.distance
+		val touchdownBase = if (touchdown) base.touchdownDistance else base.distance
+		val touchdownSlope = if (touchdown) unit.touchdownDistance - base.touchdownDistance else endSlope
+		if (endSlope <= MIN_SPEED_SLOPE || touchdownSlope <= MIN_SPEED_SLOPE) return null
+		val lastBelowLip = if (!touchdown) -1 else (base.heights.size - 2 downTo 0).firstOrNull { base.heights[it] < rise } ?: -1
+		val faceBase = if (lastBelowLip < 0) Double.NaN else base.distances[lastBelowLip]
+		val faceSlope = if (lastBelowLip < 0) 1.0 else unit.distances[lastBelowLip] - faceBase
+		return SpeedLine(touchdownBase, touchdownSlope, base.distance, endSlope, faceBase, faceSlope)
 	}
 
 	private fun preferredSpeed(preferred: Double, low: Double, high: Double, slope: Double): Double {
@@ -307,6 +372,9 @@ object LaunchSolver {
 		return if (far - near > 0.0) near..far else null
 	}
 
+	private fun edgeAlong(directionX: Double, directionZ: Double): Double =
+		(0.5 + BODY_HALF_WIDTH) * hypot(directionX, directionZ) / max(abs(directionX), abs(directionZ))
+
 	private fun lateralSlack(unitX: Double, unitZ: Double): Double {
 		val halfExtent = (abs(unitZ) + abs(unitX)) * 0.5
 		return halfExtent - BODY_HALF_WIDTH
@@ -320,6 +388,8 @@ object LaunchSolver {
 	private val DROP_OFFSETS = listOf(0.5 + BODY_HALF_WIDTH)
 
 	internal const val LANDING_SAFETY_BLOCKS = 0.2
+
+	private val ORIGIN = Stance(0, 0, 0)
 
 	private const val RISING_NEAR_EDGE_INSET = 0.15
 

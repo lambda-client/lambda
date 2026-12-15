@@ -59,8 +59,8 @@ internal fun SnapshotBlockPhysics.Companion.of(
 )
 
 /** A still water cell as capture records it; a surface cell is 8/9 full, one under water is full. */
-internal fun SnapshotBlockPhysics.Companion.water(height: Float = SURFACE_WATER_HEIGHT) =
-    SnapshotBlockPhysics(VoxelShapes.empty(), coarseVoxel = CoarseVoxel.WATER, water = WaterPhysics(height, Vec3d.ZERO))
+internal fun SnapshotBlockPhysics.Companion.water(height: Float = SURFACE_WATER_HEIGHT, flow: Vec3d = Vec3d.ZERO) =
+    SnapshotBlockPhysics(VoxelShapes.empty(), coarseVoxel = CoarseVoxel.WATER, water = WaterPhysics(height, flow))
 
 internal const val SURFACE_WATER_HEIGHT = 0.8888889f
 

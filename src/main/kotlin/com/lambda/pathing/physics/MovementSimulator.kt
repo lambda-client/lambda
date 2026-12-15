@@ -58,6 +58,7 @@ class MovementSimulator(
 	private var hadForwardMovement = initialState.hadForwardMovement
 	private var forceUpdateSupportingBlockPos = initialState.supportingBlockPos == null && initialState.onGround
 	private var touchingWater = initialState.touchingWater
+	private val water = WaterContact()
 	private var waterHeight = initialState.waterHeight
 	private var eyeInWater = initialState.eyeInWater
 	private var submergedInWater = initialState.submergedInWater
@@ -291,44 +292,10 @@ class MovementSimulator(
 	}
 
 	private fun updateWaterState() {
-		val bottom = boundingBox.minY + Vanilla.FLUID_BOX_CONTRACTION
-		val x0 = MathHelper.floor(boundingBox.minX + Vanilla.FLUID_BOX_CONTRACTION)
-		val x1 = MathHelper.ceil(boundingBox.maxX - Vanilla.FLUID_BOX_CONTRACTION)
-		val y0 = MathHelper.floor(bottom)
-		val y1 = MathHelper.ceil(boundingBox.maxY - Vanilla.FLUID_BOX_CONTRACTION)
-		val z0 = MathHelper.floor(boundingBox.minZ + Vanilla.FLUID_BOX_CONTRACTION)
-		val z1 = MathHelper.ceil(boundingBox.maxZ - Vanilla.FLUID_BOX_CONTRACTION)
-		waterHeight = 0.0
-		touchingWater = false
-		if (!environment.mayContainWater(x0, y0, z0, x1 - 1, y1 - 1, z1 - 1)) return
-
-		var depth = 0.0
-		var touching = false
-		var push = Vec3d.ZERO
-		var cells = 0
-		for (x in x0 until x1) {
-			for (y in y0 until y1) {
-				for (z in z0 until z1) {
-					val water = environment.water(cell.set(x, y, z)) ?: continue
-					val surface = (y + water.height).toDouble()
-					if (surface < bottom) continue
-					touching = true
-					depth = maxOf(surface - bottom, depth)
-					push = push.add(if (depth < Vanilla.SHALLOW_PUSH_DEPTH) water.flow.multiply(depth) else water.flow)
-					cells++
-				}
-			}
-		}
-		if (push.length() > 0.0) {
-			if (cells > 0) push = push.multiply(1.0 / cells)
-			push = push.multiply(Vanilla.WATER_PUSH_SPEED)
-			if (abs(velocity.x) < Vanilla.WATER_MIN_PUSH_SPEED && abs(velocity.z) < Vanilla.WATER_MIN_PUSH_SPEED && push.length() < Vanilla.WATER_MIN_PUSH) {
-				push = push.normalize().multiply(Vanilla.WATER_MIN_PUSH)
-			}
-			velocity = velocity.add(push)
-		}
-		waterHeight = depth
-		touchingWater = touching
+		water.measure(environment, boundingBox, velocity)
+		if (water.pushed) velocity = velocity.add(water.push)
+		waterHeight = water.depth
+		touchingWater = water.touching
 	}
 
 	private fun isEyeInWater(): Boolean {
@@ -373,13 +340,10 @@ class MovementSimulator(
 		val startY = position.y
 		val gravity = effectiveGravity()
 		var drag = if (isSprinting) Vanilla.SPRINT_WATER_DRAG else Vanilla.WATER_DRAG
-		var acceleration = Vanilla.WATER_ACCELERATION
+		val acceleration = waterAcceleration(profile, onGround, isSprinting)
 		var efficiency = profile.waterMovementEfficiency.toFloat()
 		if (!onGround) efficiency *= Vanilla.AIRBORNE_WATER_EFFICIENCY
-		if (efficiency > 0.0F) {
-			drag += (Vanilla.DEPTH_STRIDER_WATER_DRAG - drag) * efficiency
-			acceleration += (movementSpeed() - acceleration) * efficiency
-		}
+		if (efficiency > 0.0F) drag += (Vanilla.DEPTH_STRIDER_WATER_DRAG - drag) * efficiency
 		if (profile.dolphinsGrace) drag = Vanilla.DOLPHINS_GRACE_WATER_DRAG
 
 		velocity += movementInputToVelocity(travelVec, acceleration, rotation.yawF)
@@ -443,8 +407,7 @@ class MovementSimulator(
 		velocity += movementInputToVelocity(travelVec, speed, rotation.yawF)
 	}
 
-	private fun movementSpeed(): Float =
-		(if (isSprinting) profile.movementSpeed * Vanilla.SPRINT_SPEED_MULTIPLIER else profile.movementSpeed).toFloat()
+	private fun movementSpeed(): Float = movementSpeed(profile, isSprinting)
 
 	private fun move(movementInput: Vec3d) {
 		val requested = adjustMovementForSneaking(velocity)

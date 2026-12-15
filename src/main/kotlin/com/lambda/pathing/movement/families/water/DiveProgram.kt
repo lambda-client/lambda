@@ -43,6 +43,7 @@ internal class DiveProgram(decision: DiveDecision, context: ProgramContext) : Co
 	private val pocketZ = (if (detour) decision.step.z else context.body.stance.z) + 0.5
 	private val nodes = context.nodes
 	private val world = context.world
+	private val current = CurrentSteering(context.world, context.profile)
 
 	override fun input(frame: Int, observed: MovementSimulationState): MovementSimulationInput {
 		if (detour) {
@@ -54,16 +55,17 @@ internal class DiveProgram(decision: DiveDecision, context: ProgramContext) : Co
 		val dy = targetY - (observed.position.y + BODY_CENTER)
 		val shaft = abs(dy) > SHAFT_DEPTH
 		val yaw = when {
-			hypot(dx, dz) > COLUMN_RADIUS || shaft && hypot(dx, dz) > CENTERED -> Math.toDegrees(atan2(dz, dx)) - 90.0
+			hypot(dx, dz) > COLUMN_RADIUS || shaft && hypot(dx, dz) > CENTERED -> current.heading(Math.toDegrees(atan2(dz, dx)) - 90.0, observed)
 			shaft -> observed.rotation.yaw
-			else -> aheadYaw(observed)
+			else -> current.heading(aheadYaw(observed), observed)
 		}
 		val pitch = (-Math.toDegrees(atan2(dy, maxOf(hypot(dx, dz), MIN_HORIZONTAL)))).coerceIn(-MAX_PITCH, MAX_PITCH)
 		val coast = COAST_TICKS * observed.velocity.y
+		val falling = dy > 0.0 && current.pullsDown(observed)
 		return MovementSimulationInput(
 			forward = 1.0,
 			sprint = sprint,
-			jump = if (observed.swimming) (!surface || shaft) && dy > maxOf(SWIM_MARGIN, coast) else dy > RISE_WITH_JUMP,
+			jump = if (observed.swimming) (!surface || shaft) && dy > (if (falling) 0.0 else maxOf(SWIM_MARGIN, coast)) else dy > (if (falling) 0.0 else RISE_WITH_JUMP),
 			sneak = (if (observed.swimming) dy < minOf(-SWIM_MARGIN, coast) else sprint && dy <= 0.0 && !observed.onGround) && !clippedOverDrop(observed),
 			rotation = turning.turn(observed, Rotation(yaw, pitch)),
 		)

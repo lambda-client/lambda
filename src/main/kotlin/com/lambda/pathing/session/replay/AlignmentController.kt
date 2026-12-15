@@ -65,7 +65,8 @@ internal class AlignmentController(private val walk: PathingSession) {
 	}
 
 	fun SafeContext.settle() {
-		if (with(walk) { afloat() }) return with(walk.launcher) { capturePlan() }
+		if (with(walk) { afloat() || inCurrent() }) return with(walk.launcher) { capturePlan() }
+		walk.stand()
 		if (atRest()) return with(walk) { startAtRest() }
 		val falling = with(walk) { airborne() }
 		if (falling && (player.velocity.y < 0.0 || ++fallingTicks <= MAX_FALLING_TICKS)) return
@@ -143,7 +144,8 @@ internal class AlignmentController(private val walk: PathingSession) {
 		}
 		val current = restSample ?: return false
 		val previous = previousRestSample ?: return false
-		return current.velocity.horizontalLength() <= SETTLED_SPEED && current.onGround && current.restsLike(previous)
+		val supported = current.onGround || current.isSneaking && PathingSession.holdsClimb(player)
+		return current.velocity.horizontalLength() <= SETTLED_SPEED && supported && current.restsLike(previous)
 	}
 
 	private fun MovementSimulationState.restsLike(other: MovementSimulationState): Boolean =

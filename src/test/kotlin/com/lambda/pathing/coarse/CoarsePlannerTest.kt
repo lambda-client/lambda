@@ -232,21 +232,43 @@ class CoarsePlannerTest {
     }
 
     @Test
-    fun `a wide diagonal drop that lands short of a corner walled at the landing level is not proposed`() {
-        fun pit(walled: Boolean) = SyntheticView().apply {
+    fun `a diagonal drop into a two-high pocket is not proposed while the head is still above its ceiling at touchdown`() {
+        fun pit(walled: Boolean, ceiling: Boolean, corner: Boolean = true) = SyntheticView().apply {
             this[VoxelPos(0, 0, 0)] = CoarseVoxel.FULL_BLOCK
             this[VoxelPos(1, 0, 0)] = CoarseVoxel.FULL_BLOCK
             this[VoxelPos(0, -1, -1)] = CoarseVoxel.FULL_BLOCK
             this[VoxelPos(1, -1, -1)] = CoarseVoxel.FULL_BLOCK
             this[VoxelPos(2, -1, -2)] = CoarseVoxel.FULL_BLOCK
             if (walled) this[VoxelPos(1, 0, -2)] = CoarseVoxel.FULL_BLOCK
-            this[VoxelPos(2, 0, -1)] = CoarseVoxel.FULL_BLOCK
-            this[VoxelPos(1, 2, -2)] = CoarseVoxel.FULL_BLOCK
-            this[VoxelPos(2, 2, -2)] = CoarseVoxel.FULL_BLOCK
+            if (corner) this[VoxelPos(2, 0, -1)] = CoarseVoxel.FULL_BLOCK
+            if (ceiling) {
+                this[VoxelPos(1, 2, -2)] = CoarseVoxel.FULL_BLOCK
+                this[VoxelPos(2, 2, -2)] = CoarseVoxel.FULL_BLOCK
+            }
         }
-        fun drops(walled: Boolean) = library().edgesFrom(pit(walled), Stance(0, 1, 0)).filter { it.to == Stance(2, 0, -2) && it.movement == MovementId.DROP }
-        assertTrue(drops(walled = false).isNotEmpty(), "with one landing-level corner open the drop stays offered")
-        assertTrue(drops(walled = true).isEmpty(), "the body lands in the pit beside the target and cannot pass the walled corner")
+        fun drops(walled: Boolean, ceiling: Boolean, corner: Boolean = true) =
+            library().edgesFrom(pit(walled, ceiling, corner), Stance(0, 1, 0)).filter { it.to == Stance(2, 0, -2) && it.movement == MovementId.DROP }
+        for (walled in listOf(false, true)) {
+            assertTrue(drops(walled, ceiling = true).isEmpty(), "walled=$walled: a tick before touchdown the head is 0.03 above the pocket's ceiling")
+        }
+        assertTrue(drops(walled = true, ceiling = false).isEmpty(), "the body lands in the pit beside the target and cannot pass the walled corner")
+        assertTrue(drops(walled = false, ceiling = false, corner = false).isNotEmpty(), "with the corners open the drop lands on the target")
+    }
+
+    @Test
+    fun `a pillar under an overhang two above its top is not landed on from a ledge three higher`() {
+        fun landings(dx: Int, dz: Int, headroom: Int): List<CoarseEdge> {
+            val niche = SyntheticView().apply {
+                this[VoxelPos(0, 10, 0)] = CoarseVoxel.FULL_BLOCK
+                this[VoxelPos(dx, 7, dz)] = CoarseVoxel.FULL_BLOCK
+                this[VoxelPos(dx, 8 + headroom, dz)] = CoarseVoxel.FULL_BLOCK
+            }
+            return library().edgesFrom(niche, Stance(0, 11, 0)).filter { it.to == Stance(dx, 8, dz) }
+        }
+        for ((dx, dz) in listOf(4 to 1, 3 to 2, 3 to 0)) {
+            assertTrue(landings(dx, dz, headroom = 2).isEmpty(), "($dx, $dz): a tick before touchdown the head is still 0.1 inside the overhang")
+        }
+        assertTrue(landings(3, 1, headroom = 3).isNotEmpty(), "a block more headroom lets the fall land")
     }
 
     @Test
