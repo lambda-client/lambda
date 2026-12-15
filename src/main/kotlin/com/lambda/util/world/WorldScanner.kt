@@ -44,10 +44,10 @@ class WorldScanner<T : Any>(
 	private val muted: () -> Boolean = { false },
 	private val isRelevant: (oldState: BlockState, newState: BlockState) -> Boolean = { _, _ -> true },
 	private val onUpdate: (key: Long, result: T) -> Unit = { _, _ -> },
-	private val onRemove: (key: Long, result: T) -> Unit = { _, _ -> },
+	private val onRemove: (key: Long) -> Unit = {},
+	private val onClear: () -> Unit = {},
 	private val scan: SafeContext.(ScanRegion) -> T?
 ) : Muteable {
-	private val storedResults = ConcurrentHashMap<Long, T>()
 	private val dirtyKeys = ConcurrentHashMap.newKeySet<Long>()
 	private val activeKeys = ConcurrentHashMap.newKeySet<Long>()
 	private val generation = AtomicInteger()
@@ -55,8 +55,6 @@ class WorldScanner<T : Any>(
 	private var wasMuted = false
 
 	override val isMuted get() = muted()
-
-	val results: Map<Long, T> get() = storedResults
 
 	init {
 		listenUnsafe<WorldEvent.BlockUpdate.Client>(alwaysListen = true) { event ->
@@ -75,7 +73,7 @@ class WorldScanner<T : Any>(
 		listenUnsafe<WorldEvent.ChunkEvent.Unload>(alwaysListen = true) { event ->
 			keysOf(event.chunk).forEach { key ->
 				dirtyKeys.remove(key)
-				remove(key)
+				onRemove(key)
 			}
 		}
 
@@ -87,8 +85,11 @@ class WorldScanner<T : Any>(
 		}
 
 		listenUnsafe<TickEvent.Pre>(alwaysListen = true) {
-			if (isMuted && !wasMuted) release()
+			val isMuted = isMuted
+			if (isMuted == wasMuted) return@listenUnsafe
 			wasMuted = isMuted
+			if (isMuted) clear()
+			else rescan()
 		}
 
 		listenConcurrently<TickEvent.Pre> {
@@ -111,14 +112,6 @@ class WorldScanner<T : Any>(
 				}
 		}
 	}
-
-	operator fun get(key: Long) = storedResults[key]
-
-	operator fun get(
-		sectionX: Int,
-		sectionY: Int,
-		sectionZ: Int
-	) = storedResults[unit.key(sectionX, sectionY, sectionZ)]
 
 	fun keyOf(pos: BlockPos) =
 		unit.key(
@@ -149,14 +142,7 @@ class WorldScanner<T : Any>(
 	fun clear() {
 		generation.incrementAndGet()
 		dirtyKeys.clear()
-		storedResults.keys.toList().forEach { remove(it) }
-	}
-
-	private fun release() {
-		generation.incrementAndGet()
-		val keys = storedResults.keys.toList()
-		dirtyKeys.addAll(keys)
-		keys.forEach { remove(it) }
+		onClear()
 	}
 
 	private fun keysOf(chunk: WorldChunk) =
@@ -172,10 +158,6 @@ class WorldScanner<T : Any>(
 				}
 			}
 		}
-
-	private fun remove(key: Long) {
-		storedResults.remove(key)?.let { onRemove(key, it) }
-	}
 
 	private fun SafeContext.regionOf(key: Long): ScanRegion? {
 		val chunk = world.chunkManager.getWorldChunk(unit.chunkX(key), unit.chunkZ(key)) ?: return null
@@ -194,14 +176,10 @@ class WorldScanner<T : Any>(
 		val region = regionOf(key) ?: return
 		val result = scan(region)
 
-		if (startGeneration != generation.get()) {
-			dirtyKeys.add(key)
-			return
-		}
+		if (startGeneration != generation.get()) return
 		if (world.chunkManager.getWorldChunk(unit.chunkX(key), unit.chunkZ(key)) !== region.chunk) return
-		if (result == null) return remove(key)
+		if (result == null) return onRemove(key)
 
-		storedResults[key] = result
 		onUpdate(key, result)
 	}
 }

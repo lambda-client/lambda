@@ -53,7 +53,8 @@ class ChunkedRenderer(
 	override val isMuted get() = muted()
 
 	private val meshes = ConcurrentHashMap<Long, ChunkMesh>()
-	private val uploadQueue = ConcurrentLinkedDeque<() -> Unit>()
+	private val pendingBuilds = ConcurrentHashMap<Long, ChunkBuild>()
+	private val uploadQueue = ConcurrentLinkedDeque<Long>()
 
 	private val scanner =
 		WorldScanner(
@@ -62,17 +63,18 @@ class ChunkedRenderer(
 			neighborLoads = true,
 			scansPerTick = { ClientConfig.chunkRebuildsPerTick },
 			muted = muted,
-			onUpdate = { key, build -> uploadQueue.add { upload(key, build) } },
-			onRemove = { key, build ->
-				preChunkClear(build.pos)
-				meshes.remove(key)?.renderer?.clearData()
-			}
+			onUpdate = { key, build ->
+				pendingBuilds[key] = build
+				uploadQueue.add(key)
+			},
+			onRemove = ::remove,
+			onClear = ::removeAll
 		) { region -> build(region, depthTest()) }
 
 	init {
 		listenUnsafe<TickEvent.Pre> {
 			val polls = minOf(ClientConfig.chunkUploadsPerTick, uploadQueue.size)
-			repeat(polls) { uploadQueue.poll()?.invoke() }
+			repeat(polls) { uploadQueue.poll()?.let { upload(it) } }
 		}
 
 		listenUnsafe<RenderEvent.RenderWorld> { render() }
@@ -82,10 +84,7 @@ class ChunkedRenderer(
 
 	fun rebuild() = scanner.rescan()
 
-	fun clear() {
-		scanner.clear()
-		uploadQueue.clear()
-	}
+	fun clear() = scanner.clear()
 
 	override fun getRendererTransforms(): List<Pair<RegionRenderer, GpuBufferSlice>> {
 		val cameraPos = mc.gameRenderer?.camera?.pos ?: return emptyList()
@@ -122,17 +121,26 @@ class ChunkedRenderer(
 		preChunkBuild(region.chunk.pos)
 		region.forEachPos { x, y, z -> update(scope, fastVectorOf(x, y, z)) }
 
-		return ChunkBuild(region.chunk.pos, origin, scope)
+		return ChunkBuild(origin, scope)
 	}
 
-	private fun upload(key: Long, build: ChunkBuild) {
-		if (scanner[key] !== build) return
-		val scope = build.scope ?: return
-		meshes.getOrPut(key) { ChunkMesh(build.origin) }.renderer.upload(scope.collector)
-		build.scope = null
+	private fun upload(key: Long) {
+		val build = pendingBuilds.remove(key) ?: return
+		meshes.getOrPut(key) { ChunkMesh(build.origin) }.renderer.upload(build.scope.collector)
 	}
 
-	private class ChunkBuild(val pos: ChunkPos, val origin: Vec3d, var scope: RenderBuilder?)
+	private fun remove(key: Long) {
+		pendingBuilds.remove(key)
+		preChunkClear(ChunkPos(key))
+		meshes.remove(key)?.renderer?.clearData()
+	}
+
+	private fun removeAll() {
+		uploadQueue.clear()
+		(meshes.keys + pendingBuilds.keys).forEach { remove(it) }
+	}
+
+	private class ChunkBuild(val origin: Vec3d, val scope: RenderBuilder)
 
 	private class ChunkMesh(val origin: Vec3d) {
 		val renderer = RegionRenderer()
