@@ -91,6 +91,7 @@ internal class Publisher(
 		val adopted: Long,
 		val along: ValueAnchor?,
 		val target: ValueAnchor,
+		val proven: Boolean,
 	)
 
 	private var refusedCommit: CommitInputs? = null
@@ -98,6 +99,8 @@ internal class Publisher(
 	private var deferredPlunge: ValueAnchor? = null
 
 	private var firstOffered: Solution? = null
+
+	var leadAnchor: ValueAnchor? = null
 
 	fun forgetRefusedCommit() {
 		refusedCommit = null
@@ -108,15 +111,16 @@ internal class Publisher(
 		refusedCommit = null
 	}
 
-	fun publishPrefix(anchor: ValueAnchor) {
+	fun publishPrefix(landed: ValueAnchor) {
 		if (sink == null) return
+		val cursor = publications.cursor()
+		val anchor = provenAncestor(landed, cursor ?: -1) ?: return
 		val remaining = field.guide(anchor.stance)
 		if (!remaining.isFinite() || remaining <= FINISH_VALUE_TICKS) return
-		val cursor = publications.cursor()
 		val tip = publications.tip
 		if (anchor.elapsed > publicationCap(cursor ?: -1) && !plungesFromWithin(anchor, cursor ?: -1)) return refuse(Refusal.CAP)
 		if (!field.guide(anchor.stance, SpeedClass.STOPPED).isFinite()) return refuse(Refusal.UNSTOPPABLE)
-		if (incumbent.best?.anchor?.descendsFrom(anchor) == false) return refuse(Refusal.OFF_INCUMBENT)
+		if ((incumbent.best?.anchor ?: leadAnchor)?.descendsFrom(anchor) == false) return refuse(Refusal.OFF_INCUMBENT)
 		if (tip == null) {
 			if (anchor.elapsed < searchConfig.horizonCommitFrames && anchor.decision?.entersWater != true) return
 			if (!firstPublicationDue()) return deferPlunge(anchor)
@@ -130,7 +134,32 @@ internal class Publisher(
 			if (tip.elapsed - executing > searchConfig.horizonRunwayFrames) return
 			if (!publishableOver(tip, anchor, executing)) return refuse(Refusal.UNPUBLISHABLE)
 		}
-		publishBraked(anchor)?.let(::refuse)
+		publishBraked(anchor)?.let {
+			unprovable = anchor
+			refuse(it)
+		}
+	}
+
+	private var unprovable: ValueAnchor? = null
+
+	private fun provenAncestor(landed: ValueAnchor, executing: Int): ValueAnchor? {
+		val starved = publications.tip == null && clock.elapsedMillis() >= searchConfig.safePrefixDelayMillis * STARVED_PREFIX_DELAYS
+		val cap = publicationCap(executing)
+		var beyond: ValueAnchor? = null
+		var node = landed.parent
+		while (node != null && node !== frontier.root) {
+			if (crossesNext(node, landed)) {
+				if (!starved || node.elapsed <= cap || plungesFromWithin(node, executing)) return node.takeUnless { it === unprovable }
+				if (beyond == null) beyond = node
+			}
+			node = node.parent
+		}
+		return beyond
+	}
+
+	private fun crossesNext(candidate: ValueAnchor, descendant: ValueAnchor): Boolean {
+		val next = field.chain(candidate.stance, null, 1).getOrNull(1) ?: return true
+		return field.guide(descendant.stance) <= field.guide(next) + CROSSING_SLACK_TICKS
 	}
 
 	fun publishAfloat(root: ValueAnchor) {
@@ -169,7 +198,7 @@ internal class Publisher(
 		if (held == null || arrivalEstimate(anchor) < arrivalEstimate(held)) deferredPlunge = anchor
 	}
 
-	fun commit(urgent: Boolean, along: ValueAnchor? = null): Boolean {
+	fun commit(urgent: Boolean, along: ValueAnchor? = null, proven: Boolean = true): Boolean {
 		if (sink == null) return false
 		val tip = publications.tip
 		if (!urgent && budget.count - expansionsAtPublish < searchConfig.minCommitExpansions) return false
@@ -180,12 +209,12 @@ internal class Publisher(
 		val target = leaf
 			?: (if (frontier.hasParked) frontier.parkedEntries.minByOrNull { it.order } else frontier.bestLiveEntryDeeperThan(floor))?.anchor
 			?: return false
-		val inputs = CommitInputs(tip, frontier.root, publications.adopted(), leaf, target)
+		val inputs = CommitInputs(tip, frontier.root, publications.adopted(), leaf, target, proven)
 		if (inputs == refusedCommit) return false
 		commitAttempts++
 		if (tip != null && field.guideFor(tip) - field.guideFor(target) < MIN_COMMIT_PROGRESS_TICKS) return refuseCommit(inputs, Refusal.NO_PROGRESS)
 		val cap = publicationCap(executing)
-		val (withinCap, beyondCap) = target.lineFrom(frontier.root).filter { it.elapsed > floor }.partition { it.elapsed <= cap }
+		val (withinCap, beyondCap) = target.lineFrom(frontier.root).filter { it.elapsed > floor && (!proven || crossesNext(it, target)) }.partition { it.elapsed <= cap }
 		for (candidate in withinCap.asReversed() + beyondCap) {
 			if (tip == null && field.guide(candidate.stance) <= FINISH_VALUE_TICKS) continue
 			if (tip != null && !publishableOver(tip, candidate, executing)) {
@@ -227,8 +256,11 @@ internal class Publisher(
 		return false
 	}
 
-	private fun publicationCap(executing: Int): Int =
-		maxOf(executing, 0) + searchConfig.horizonCommitFrames * PUBLISH_RUNWAY_CHUNKS
+	private fun publicationCap(executing: Int): Int {
+		val running = publications.running
+		val inTail = frontier.root?.takeIf { running != null && it.elapsed > running.anchor.elapsed }?.elapsed ?: 0
+		return maxOf(executing, inTail, 0) + searchConfig.horizonCommitFrames * PUBLISH_RUNWAY_CHUNKS
+	}
 
 	private fun plungesFromWithin(anchor: ValueAnchor, executing: Int): Boolean =
 		anchor.decision?.movement == MovementId.FALL && (anchor.parent?.elapsed ?: Int.MAX_VALUE) <= publicationCap(executing)
@@ -313,5 +345,9 @@ internal class Publisher(
 		const val PUBLISH_RUNWAY_CHUNKS = 3
 
 		const val HOLD_LINK_FRAMES = 10
+
+		const val CROSSING_SLACK_TICKS = 1.0E-6
+
+		const val STARVED_PREFIX_DELAYS = 4
 	}
 }

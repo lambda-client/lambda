@@ -36,6 +36,7 @@ import net.minecraft.util.math.Vec3d
 import kotlin.math.hypot
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class RetargetWalkTest {
@@ -56,6 +57,25 @@ class RetargetWalkTest {
 		val frame = checkNotNull(coarse.frame(0))
 		assertEquals(second, frame.goal)
 		assertEquals(second, frame.route.goal)
+	}
+
+	@Test
+	fun `a retarget never hands out the arrived route to the old goal`() {
+		val environment = flat()
+		val start = Stance(0, 64, 0)
+		val first = Stance(0, 64, 40)
+		val second = Stance(0, 64, 60)
+		val coarse = CoarseService(world = null, legs = listOf(CoarsePlanningState(environment, SimpleMoveOptions(), start, first)), starts = listOf(start), expansionBudget = 200_000)
+		coarse.follow(0, first, SpeedClass.STOPPED)
+		coarse.settle()
+		assertEquals(first, checkNotNull(coarse.frame(0)).start)
+		coarse.retarget(0, second)
+		assertNull(coarse.awaitFrame(0, 0) { it.start == first }, "the frame of the old goal must not start the new walk")
+		coarse.follow(0, first, SpeedClass.STOPPED)
+		coarse.settle()
+		val frame = checkNotNull(coarse.awaitFrame(0, 0) { it.start == first })
+		assertEquals(second, frame.route.goal)
+		assertTrue(frame.route.nodes.size > 1, "the new route must lead somewhere: ${frame.route.nodes}")
 	}
 
 	@Test

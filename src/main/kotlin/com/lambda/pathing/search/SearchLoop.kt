@@ -144,6 +144,7 @@ internal class SearchLoop(
 			if (cancelled()) return MotionPlanResult.Cancelled
 			execution.cursorFrame()?.let { executing -> horizon.followCursor(executing)?.let { return finish(it) } }
 			horizon.followPublication()
+			if (legHandoffDue()) expansion.handoffLeg()
 			if (!frontier.hasOpen && expansion.idle) {
 				publishCandidates()
 				val drained = stalls.recoverFromDrain() ?: continue
@@ -152,6 +153,13 @@ internal class SearchLoop(
 			periodicMaintenance()
 			if (!expansion.step()) return finish(checkNotNull(incumbent.best))
 		}
+	}
+
+	private fun legHandoffDue(): Boolean {
+		val arrival = tree.legArrival ?: return false
+		if (!frontier.canReach(arrival) || !frontier.hasOpen && expansion.idle) return true
+		val executing = execution.cursorFrame() ?: return false
+		return arrival.elapsed - executing <= searchConfig.horizonRunwayFrames + searchConfig.horizonCommitFrames * HANDOFF_COMMITS
 	}
 
 	private fun probeLines(root: ValueAnchor) {
@@ -330,6 +338,7 @@ internal class SearchLoop(
 
 	private companion object {
 		const val CANDIDATE_PUBLISH_INTERVAL = 32
+		const val HANDOFF_COMMITS = 3
 		const val WORLD_SYNC_INTERVAL = 64
 		const val VIEW_INTERVAL_MILLIS = 100L
 		const val SPINE_ATTEMPTS_PER_EDGE = 8

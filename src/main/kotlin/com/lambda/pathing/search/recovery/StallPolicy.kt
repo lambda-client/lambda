@@ -77,7 +77,7 @@ internal class StallPolicy(
 		if (frontier.extend()) return null
 		val toward = incumbent.best?.takeIf { !incumbent.ready(it) }?.anchor
 		if (!frontier.hasParked && toward == null) return SearchExit.DRAINED.takeUnless { refine() || idleUntilArrival() || widen() }
-		if (publisher.commit(urgent = true, along = toward)) return null
+		if (publisher.commit(urgent = true, along = toward) || publisher.commit(urgent = true, along = toward, proven = false)) return null
 		return SearchExit.COMMIT_REFUSED.takeUnless { idleUntilArrival() || widen() }
 	}
 

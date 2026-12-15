@@ -28,6 +28,7 @@ data class MouseLook(val factor: Double, val invertX: Boolean = false, val inver
 		val y = dy * factor
 		val yaw = rotation.yawF + (if (invertX) -x else x).toFloat() * TURN_SCALE
 		val pitch = ((rotation.pitchF + (if (invertY) -y else y).toFloat() * TURN_SCALE) % 360f).coerceIn(-90f, 90f)
+		if (yaw.toDouble().toRawBits() == rotation.yaw.toRawBits() && pitch.toDouble().toRawBits() == rotation.pitch.toRawBits()) return rotation
 		return Rotation(yaw, pitch)
 	}
 

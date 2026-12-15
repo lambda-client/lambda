@@ -388,8 +388,9 @@ data class BallisticProfile(
 		floors: DoubleArray?,
 	): ArcSample? {
 		require(maxTicks in 0 until Int.MAX_VALUE) { "invalid arc tick limit: $maxTicks" }
-		val heights = DoubleArray(maxTicks + 1)
-		val distances = DoubleArray(maxTicks + 1)
+		val scratch = SCRATCH.get().fit(maxTicks + 1)
+		val heights = scratch.heights
+		val distances = scratch.distances
 		var velocity = entrySpeed
 		var verticalVelocity = 0.0
 		var height = 0.0
@@ -478,7 +479,22 @@ data class BallisticProfile(
 		return ArcSample(heights.copyOf(tick + 1), distances.copyOf(tick + 1), velocity * HORIZONTAL_DRAG, contacts)
 	}
 
+	private class Scratch {
+		var heights = DoubleArray(0)
+		var distances = DoubleArray(0)
+
+		fun fit(size: Int): Scratch {
+			if (heights.size < size) {
+				heights = DoubleArray(size)
+				distances = DoubleArray(size)
+			}
+			return this
+		}
+	}
+
 	companion object {
+
+		private val SCRATCH = ThreadLocal.withInitial(::Scratch)
 
 		private const val PROBE_ARC_LIMIT = 1 shl 15
 

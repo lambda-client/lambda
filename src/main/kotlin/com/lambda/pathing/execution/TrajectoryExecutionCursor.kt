@@ -97,6 +97,33 @@ class TrajectoryExecutionCursor(
 	fun startsFrom(observed: MovementSimulationState): Boolean =
 		stateDeviation(plan.initialState, observed.copy(rotation = plan.initialState.rotation)) == null
 
+	fun continuesFrom(observed: MovementSimulationState): Boolean =
+		interchangeable(plan.initialState, observed.copy(rotation = plan.initialState.rotation))
+
+	fun stillUntil(observed: MovementSimulationState): Int {
+		if (rejection != null || awaitingObservation || nextFrame < 1) return nextFrame
+		var reach = nextFrame
+		while (reach < plan.tape.frameCount) {
+			if (plan.tape[reach].use != null || !interchangeable(plan.frames[reach].state, observed)) break
+			reach++
+		}
+		while (reach > nextFrame && plan.edits.any { it.frame in nextFrame until reach }) reach--
+		return reach
+	}
+
+	fun skipTo(frame: Int) {
+		require(!awaitingObservation && rejection == null && frame in nextFrame..plan.tape.frameCount) { "Cannot skip to frame $frame from $nextFrame" }
+		nextFrame = frame
+		poseLagFrames = 0
+	}
+
+	private fun interchangeable(expected: MovementSimulationState, observed: MovementSimulationState): Boolean =
+		stateDeviation(expected, observed, speculative = true) == null &&
+				expected.touchingWater == observed.touchingWater && expected.eyeInWater == observed.eyeInWater &&
+				expected.submergedInWater == observed.submergedInWater && expected.swimming == observed.swimming &&
+				expected.isSprinting == observed.isSprinting && observed.air >= expected.air &&
+				observed.fallDistance <= expected.fallDistance + FALL_DISTANCE_TOLERANCE
+
 	fun observeAfterTick(observed: MovementSimulationState): ExecutionObservationResult {
 		rejection?.let { return ExecutionObservationResult.Rejected(nextFrame, it) }
 		if (!awaitingObservation) return rejectObservation(ExecutionDeviation.Protocol("No input is awaiting observation"))
@@ -112,6 +139,7 @@ class TrajectoryExecutionCursor(
 	private fun stateDeviation(
 		expected: MovementSimulationState,
 		actual: MovementSimulationState,
+		speculative: Boolean = false,
 	): ExecutionDeviation? {
 		val positionTolerance = POSITION_TOLERANCE + POSITION_TOLERANCE_PER_FRAME * nextFrame
 		componentDeviation("x", expected.position.x, actual.position.x, positionTolerance)?.let { return it }
@@ -126,7 +154,9 @@ class TrajectoryExecutionCursor(
 		componentDeviation("box.maxX", expected.boundingBox.maxX, actual.boundingBox.maxX, positionTolerance)?.let { return it }
 
 		val boxHeight = componentDeviation("box.maxY", expected.boundingBox.maxY, actual.boundingBox.maxY, positionTolerance)
-		if (boxHeight != null) {
+		if (speculative) {
+			if (boxHeight != null) return boxHeight
+		} else if (boxHeight != null) {
 			if (!isPoseHeightLag(expected, actual) || poseLagFrames >= MAX_POSE_LAG_FRAMES) return boxHeight
 			poseLagFrames++
 		} else {
@@ -206,5 +236,6 @@ class TrajectoryExecutionCursor(
 		const val ROTATION_TOLERANCE_DEGREES = 1e-3
 		const val POSE_HEIGHT_TOLERANCE = 1e-6
 		const val MAX_POSE_LAG_FRAMES = 3
+		const val FALL_DISTANCE_TOLERANCE = 1e-6
 	}
 }

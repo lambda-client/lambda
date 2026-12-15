@@ -76,7 +76,7 @@ object TrajectoryRolloutEngine {
 
 		var simulator: MovementSimulator? = null
 		var shared = siblings
-		val frames = ArrayList<SimulatedTrajectoryFrame>(frameCount)
+		val frames = ArrayList<SimulatedTrajectoryFrame>(minOf(frameCount, INITIAL_FRAME_CAPACITY))
 		var current = initialState
 		var world = environment
 		val edits = ArrayList<FrameEdit>()
@@ -142,6 +142,8 @@ object TrajectoryRolloutEngine {
 			edits = edits,
 		)
 	}
+
+	private const val INITIAL_FRAME_CAPACITY = 64
 
 	private fun physicallyEqual(a: MovementSimulationInput, b: MovementSimulationInput): Boolean {
 		if (a.forward.toRawBits() != b.forward.toRawBits() || a.strafe.toRawBits() != b.strafe.toRawBits()) return false

@@ -417,6 +417,8 @@ object JumpArcProbe {
 		val unitZ = dz / length
 		val arcs = ArcSweep(view, from, dx, dz, reads)
 		val culprits = DoubleArrayList()
+		var ceilingFeet = Double.NaN
+		var ceilings = DoubleArray(0)
 		for (lateral in LEDGE_LATERALS) {
 			fun feet(holds: Footing.Holds, along: Double) =
 				holds.heightAt(from.x + 0.5 + unitX * along - unitZ * lateral, from.z + 0.5 + unitZ * along + unitX * lateral)
@@ -437,7 +439,11 @@ object JumpArcProbe {
 				if (supported) launchable = launchable or (1 shl index)
 			}
 			if (launchable == 0) continue
-			val headrooms = doubleArrayOf(Double.POSITIVE_INFINITY) + ceilingLevels(view, from, dx, dz, launchFeet, reads)
+			if (launchFeet.toRawBits() != ceilingFeet.toRawBits()) {
+				ceilingFeet = launchFeet
+				ceilings = doubleArrayOf(Double.POSITIVE_INFINITY) + ceilingLevels(view, from, dx, dz, launchFeet, reads)
+			}
+			val headrooms = ceilings
 			for (headroom in headrooms) {
 				for (solution in ledgeSolutions(LedgeKey(dx, dz, modes, rise.toRawBits(), near.toRawBits(), far.toRawBits(), launchable, headroom.toRawBits()))) {
 					val path = ArcPath(

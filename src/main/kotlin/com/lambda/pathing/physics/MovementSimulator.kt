@@ -18,7 +18,7 @@
 package com.lambda.pathing.physics
 
 import com.lambda.util.math.DOWN
-import com.lambda.util.math.blockPos
+import com.lambda.util.math.MathUtils.floorToInt
 import com.lambda.util.math.plus
 import com.lambda.util.math.times
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
@@ -66,11 +66,14 @@ class MovementSimulator(
 	private var air = initialState.air
 	private var fallDistance = initialState.fallDistance
 	private val cell = BlockPos.Mutable()
+	private val probe = BlockPos.Mutable()
 	private var tickStartBox = initialState.boundingBox
+	private var inputX = 0.0
+	private var inputZ = 0.0
 	private var sweepFrom: Vec3d? = null
 	private var sweepDelta = Vec3d.ZERO
 	private var sweepOrder = Vec3d.ZERO
-	private val collided = LongOpenHashSet()
+	private val collided by lazy(LazyThreadSafetyMode.NONE) { LongOpenHashSet() }
 
 	val state: MovementSimulationState
 		get() = MovementSimulationState(
@@ -320,9 +323,10 @@ class MovementSimulator(
 		forwardSpeed: Double,
 		strafeSpeed: Double,
 	) {
-		val travelVec = Vec3d(strafeSpeed, 0.0, forwardSpeed)
+		inputX = strafeSpeed
+		inputZ = forwardSpeed
 		if (swimming) steerSwimming()
-		if (touchingWater) travelInWater(travelVec) else travelMidAir(travelVec)
+		if (touchingWater) travelInWater() else travelMidAir()
 	}
 
 	private fun effectiveGravity(): Double = when {
@@ -338,7 +342,7 @@ class MovementSimulator(
 		}
 	}
 
-	private fun travelInWater(travelVec: Vec3d) {
+	private fun travelInWater() {
 		val falling = velocity.y <= 0.0
 		val startY = position.y
 		val gravity = effectiveGravity()
@@ -349,8 +353,8 @@ class MovementSimulator(
 		if (efficiency > 0.0F) drag += (Vanilla.DEPTH_STRIDER_WATER_DRAG - drag) * efficiency
 		if (profile.dolphinsGrace) drag = Vanilla.DOLPHINS_GRACE_WATER_DRAG
 
-		velocity += movementInputToVelocity(travelVec, acceleration, rotation.yawF)
-		move(travelVec)
+		addInputVelocity(acceleration, rotation.yawF)
+		move()
 
 		var motion = velocity
 		if (horizontalCollision && isClimbing()) motion = Vec3d(motion.x, Vanilla.WATER_CLIMB_SPEED, motion.z)
@@ -369,29 +373,32 @@ class MovementSimulator(
 		}
 	}
 
-	private fun travelMidAir(travelVec: Vec3d) {
+	private fun travelMidAir() {
 		val gravity = effectiveGravity()
 
 		val slipperiness = environment.slipperiness(velocityAffectingPos).toFloat()
 		val friction = ((if (onGround) slipperiness else 1.0F) * Vanilla.HORIZONTAL_DRAG).toDouble()
 
-		applyMovementInput(travelVec, slipperiness)
+		applyMovementInput(slipperiness)
 		if (isClimbing()) {
 			fallDistance = 0.0
 			velocity = applyClimbingSpeed(velocity)
 		}
 
-		move(travelVec)
+		move()
 
 		if (isClimbing() && (horizontalCollision || isJumping)) {
 			velocity = Vec3d(velocity.x, Vanilla.CLIMB_RISE_SPEED, velocity.z)
 		}
 
-		velocity += DOWN * gravity
-		velocity *= Vec3d(friction, Vanilla.VERTICAL_DRAG.toDouble(), friction)
+		velocity = Vec3d(
+			(velocity.x + DOWN.x * gravity) * friction,
+			(velocity.y + DOWN.y * gravity) * Vanilla.VERTICAL_DRAG.toDouble(),
+			(velocity.z + DOWN.z * gravity) * friction,
+		)
 	}
 
-	private fun isClimbing(): Boolean = environment.isClimbable(position.blockPos)
+	private fun isClimbing(): Boolean = environment.isClimbable(probe.set(position.x.floorToInt(), position.y.floorToInt(), position.z.floorToInt()))
 
 	private fun applyClimbingSpeed(motion: Vec3d): Vec3d {
 		val cap = Vanilla.CLIMB_SPEED_CAP.toDouble()
@@ -403,19 +410,19 @@ class MovementSimulator(
 		)
 	}
 
-	private fun applyMovementInput(travelVec: Vec3d, slipperiness: Float) {
+	private fun applyMovementInput(slipperiness: Float) {
 		val speed = when {
 			onGround -> movementSpeed() *
 					(Vanilla.GROUND_ACCELERATION_SCALE / (slipperiness * slipperiness * slipperiness))
 			isSprinting -> Vanilla.SPRINT_AIR_ACCELERATION
 			else -> Vanilla.AIR_ACCELERATION
 		}
-		velocity += movementInputToVelocity(travelVec, speed, rotation.yawF)
+		addInputVelocity(speed, rotation.yawF)
 	}
 
 	private fun movementSpeed(): Float = movementSpeed(profile, isSprinting)
 
-	private fun move(movementInput: Vec3d) {
+	private fun move() {
 		val requested = adjustMovementForSneaking(velocity)
 		val movement = adjustMovementForCollisions(requested)
 
@@ -432,7 +439,7 @@ class MovementSimulator(
 		val zCollide = !MathHelper.approximatelyEquals(movement.z, requested.z)
 
 		horizontalCollision = xCollide || zCollide
-		collidedSoftly = horizontalCollision && hasCollidedSoftly(movementInput, movement)
+		collidedSoftly = horizontalCollision && hasCollidedSoftly(movement)
 		verticalCollision = yCollide
 		onGround = yCollide && requested.y < 0.0
 		if (!touchingWater && movement.y < 0.0) fallDistance -= movement.y.toFloat()
@@ -454,7 +461,7 @@ class MovementSimulator(
 
 		velocityAffectingPos = posWithYOffset(Vanilla.VELOCITY_AFFECTING_POS_OFFSET.toDouble())
 		val velocityMultiplier = blockMultiplier(environment::velocityMultiplier)
-		velocity *= Vec3d(velocityMultiplier, 1.0, velocityMultiplier)
+		if (velocityMultiplier != 1.0) velocity = velocity.multiply(velocityMultiplier, 1.0, velocityMultiplier)
 	}
 
 	private fun onEntityLand() {
@@ -594,12 +601,12 @@ class MovementSimulator(
 	private fun eyeInBubbles(): Boolean =
 		environment.water(cell.set(position.x, position.y + pose.eyeHeight(), position.z))?.bubbles != null
 
-	private fun hasCollidedSoftly(input: Vec3d, adjustedMovement: Vec3d): Boolean {
+	private fun hasCollidedSoftly(adjustedMovement: Vec3d): Boolean {
 		val yawRadians = rotation.yawF * MathHelper.RADIANS_PER_DEGREE
 		val sin = MathHelper.sin(yawRadians.toDouble()).toDouble()
 		val cos = MathHelper.cos(yawRadians.toDouble()).toDouble()
-		val intendedX = input.x * cos - input.z * sin
-		val intendedZ = input.z * cos + input.x * sin
+		val intendedX = inputX * cos - inputZ * sin
+		val intendedZ = inputZ * cos + inputX * sin
 		val intendedSquared = intendedX * intendedX + intendedZ * intendedZ
 		val adjustedSquared = adjustedMovement.x * adjustedMovement.x + adjustedMovement.z * adjustedMovement.z
 		if (intendedSquared < Vanilla.SOFT_COLLISION_MIN_SQUARED || adjustedSquared < Vanilla.SOFT_COLLISION_MIN_SQUARED) {
@@ -634,19 +641,26 @@ class MovementSimulator(
 	}
 
 	private inline fun blockMultiplier(read: (BlockPos) -> Double): Double {
-		val underfoot = read(position.blockPos)
+		val underfoot = read(probe.set(position.x.floorToInt(), position.y.floorToInt(), position.z.floorToInt()))
 		val affecting = read(velocityAffectingPos)
 		return if (underfoot == 1.0) affecting else underfoot
 	}
 
 	private fun posWithYOffset(offset: Double): BlockPos {
 		val supporting = supportingBlockPos
-			?: return (position + DOWN * offset).blockPos
+			?: return reused((position.x + DOWN.x * offset).floorToInt(), (position.y + DOWN.y * offset).floorToInt(), (position.z + DOWN.z * offset).floorToInt())
 
 		if (offset <= Vanilla.MIN_POS_OFFSET) return supporting
 		if (environment.isFenceLike(supporting)) return supporting
-		return supporting.withY(MathHelper.floor(position.y - offset))
+		return reused(supporting.x, MathHelper.floor(position.y - offset), supporting.z)
 	}
+
+	private fun reused(x: Int, y: Int, z: Int): BlockPos {
+		val previous = velocityAffectingPos
+		return if (previous.x == x && previous.y == y && previous.z == z) previous else BlockPos(x, y, z)
+	}
+
+	private fun negativeZero(value: Double): Boolean = value == 0.0 && 1.0 / value < 0.0
 
 	private fun jump() {
 		val multiplier = blockMultiplier(environment::jumpVelocityMultiplier).toFloat()
@@ -658,7 +672,7 @@ class MovementSimulator(
 
 		if (isSprinting) {
 			val yawRad = rotation.yawF * MathHelper.RADIANS_PER_DEGREE
-			velocity += Vec3d(
+			velocity = velocity.add(
 				-MathHelper.sin(yawRad.toDouble()).toDouble() * Vanilla.SPRINT_JUMP_BOOST,
 				0.0,
 				MathHelper.cos(yawRad.toDouble()).toDouble() * Vanilla.SPRINT_JUMP_BOOST,
@@ -721,22 +735,39 @@ class MovementSimulator(
 		)
 	}
 
-	private fun movementInputToVelocity(input: Vec3d, speed: Float, yaw: Float): Vec3d {
-		val lengthSquared = input.lengthSquared()
-		if (lengthSquared < Vanilla.MIN_INPUT_LENGTH_SQUARED) return Vec3d.ZERO
-
-		val scaled = (if (lengthSquared > 1.0) input.normalize() else input).multiply(speed.toDouble())
+	private fun addInputVelocity(speed: Float, yaw: Float) {
+		var x = inputX
+		var y = 0.0
+		var z = inputZ
+		val lengthSquared = x * x + y * y + z * z
+		if (lengthSquared < Vanilla.MIN_INPUT_LENGTH_SQUARED) {
+			if (negativeZero(velocity.x) || negativeZero(velocity.y) || negativeZero(velocity.z)) velocity = velocity.add(0.0, 0.0, 0.0)
+			return
+		}
+		if (lengthSquared > 1.0) {
+			val length = sqrt(x * x + y * y + z * z)
+			if (length < NORMALIZE_EPSILON) {
+				x = 0.0
+				y = 0.0
+				z = 0.0
+			} else {
+				x /= length
+				y /= length
+				z /= length
+			}
+		}
+		val scale = speed.toDouble()
+		x *= scale
+		y *= scale
+		z *= scale
 		val radians = yaw * MathHelper.RADIANS_PER_DEGREE
 		val sin = MathHelper.sin(radians.toDouble())
 		val cos = MathHelper.cos(radians.toDouble())
-		return Vec3d(
-			scaled.x * cos - scaled.z * sin,
-			scaled.y,
-			scaled.z * cos + scaled.x * sin,
-		)
+		velocity = velocity.add(x * cos - z * sin, y, z * cos + x * sin)
 	}
 
 	private companion object {
+		const val NORMALIZE_EPSILON = 1.0E-5F
 		val SWEEP_YZX = listOf(Direction.Axis.Y, Direction.Axis.Z, Direction.Axis.X)
 		val SWEEP_YXZ = listOf(Direction.Axis.Y, Direction.Axis.X, Direction.Axis.Z)
 	}

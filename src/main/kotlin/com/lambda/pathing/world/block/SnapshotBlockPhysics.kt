@@ -84,13 +84,30 @@ data class SnapshotBlockPhysics(
 
 	override fun hashCode(): Int = hash
 
-	internal fun intersectsCollisionBox(query: Box, x: Int, y: Int, z: Int): Boolean =
-		collisionBoxes.any { local ->
-
-			query.minX < local.maxX + x && query.maxX > local.minX + x &&
-					query.minY < local.maxY + y && query.maxY > local.minY + y &&
-					query.minZ < local.maxZ + z && query.maxZ > local.minZ + z
+	private val boxBounds = DoubleArray(collisionBoxes.size * 6).also { bounds ->
+		for ((index, box) in collisionBoxes.withIndex()) {
+			val at = index * 6
+			bounds[at] = box.minX
+			bounds[at + 1] = box.minY
+			bounds[at + 2] = box.minZ
+			bounds[at + 3] = box.maxX
+			bounds[at + 4] = box.maxY
+			bounds[at + 5] = box.maxZ
 		}
+	}
+
+	internal fun intersectsCollisionBox(query: Box, x: Int, y: Int, z: Int): Boolean {
+		val bounds = boxBounds
+		var at = 0
+		while (at < bounds.size) {
+			if (query.minX < bounds[at + 3] + x && query.maxX > bounds[at] + x &&
+				query.minY < bounds[at + 4] + y && query.maxY > bounds[at + 1] + y &&
+				query.minZ < bounds[at + 5] + z && query.maxZ > bounds[at + 2] + z
+			) return true
+			at += 6
+		}
+		return false
+	}
 
 	companion object {
 		const val DEFAULT_SLIPPERINESS = Vanilla.DEFAULT_SLIPPERINESS.toDouble()

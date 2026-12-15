@@ -76,6 +76,7 @@ internal class CoarseFollower(
 
 	init {
 		walked[leg] = arrayListOf(first)
+		edges.prefetch(first.route.nodes)
 		planBreaths(first.route, first.route.nodes.first(), startAir)
 	}
 
@@ -131,6 +132,8 @@ internal class CoarseFollower(
 		return active != null && (targets.isNotEmpty() || active.goal != coarse.goal(leg)) || !abandoned && leg + 1 < coarse.legCount
 	}
 
+	override fun defers(touched: Stance): Boolean = hasNext() && breath == null && touched == coarse.goal(leg)
+
 	override fun handoff(touched: Stance): CoarseRoutePlan? {
 		if (!hasNext()) return null
 		val active = breath
@@ -150,6 +153,7 @@ internal class CoarseFollower(
 			LOG.debug("Breathing stops done at {}: back on the route toward {}", touched, rejoined.goal)
 			return rejoined.route
 		}
+		if (touched != coarse.goal(leg)) return null
 		val began = System.nanoTime()
 		val next = coarse.awaitLeg(leg + 1)
 		if (next == null) {
@@ -243,6 +247,7 @@ internal class CoarseFollower(
 			frames += next
 		}
 		field.current = edges.field(next.goal, next.labels, next.sequence, headingFor(next.goal))
+		edges.prefetch(next.route.nodes)
 		adopted++
 		onRoute(next.route)
 	}

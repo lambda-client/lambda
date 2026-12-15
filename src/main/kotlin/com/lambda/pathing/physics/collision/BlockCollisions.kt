@@ -50,6 +50,27 @@ internal class BlockCollisions {
 		size++
 	}
 
+	fun maxOffset(axis: Direction.Axis, base: Box, shiftX: Double, shiftY: Double, shiftZ: Double, shifted: Boolean, maxDist: Double): Double {
+		var distance = maxDist
+		var box: Box? = if (shifted) null else base
+		for (index in 0 until size) {
+			if (abs(distance) < Vanilla.COLLISION_EPSILON) return 0.0
+			val shape = shapes[index]
+			distance = if (shape != null) {
+				val at = box ?: base.offset(shiftX, shiftY, shiftZ).also { box = it }
+				shape.calculateMaxDistance(axis, at, distance)
+			} else if (box != null) {
+				fullCubeMaxDistance(axis, box!!, distance, positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2])
+			} else {
+				fullCubeMaxDistance(
+					axis, base.minX + shiftX, base.minY + shiftY, base.minZ + shiftZ, base.maxX + shiftX, base.maxY + shiftY, base.maxZ + shiftZ,
+					distance, positions[index * 3], positions[index * 3 + 1], positions[index * 3 + 2],
+				)
+			}
+		}
+		return distance
+	}
+
 	fun maxOffset(axis: Direction.Axis, box: Box, maxDist: Double): Double {
 		var distance = maxDist
 		for (index in 0 until size) {
@@ -86,22 +107,28 @@ internal class BlockCollisions {
 		return heights.sorted().toFloatArray()
 	}
 
-	private fun fullCubeMaxDistance(axis: Direction.Axis, box: Box, maxDist: Double, x: Int, y: Int, z: Int): Double {
+	private fun fullCubeMaxDistance(axis: Direction.Axis, box: Box, maxDist: Double, x: Int, y: Int, z: Int): Double =
+		fullCubeMaxDistance(axis, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, maxDist, x, y, z)
+
+	private fun fullCubeMaxDistance(
+		axis: Direction.Axis, minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double,
+		maxDist: Double, x: Int, y: Int, z: Int,
+	): Double {
 		val overlaps = when (axis) {
-			Direction.Axis.X -> spans(box.minY, box.maxY, y) && spans(box.minZ, box.maxZ, z)
-			Direction.Axis.Y -> spans(box.minX, box.maxX, x) && spans(box.minZ, box.maxZ, z)
-			Direction.Axis.Z -> spans(box.minX, box.maxX, x) && spans(box.minY, box.maxY, y)
+			Direction.Axis.X -> spans(minY, maxY, y) && spans(minZ, maxZ, z)
+			Direction.Axis.Y -> spans(minX, maxX, x) && spans(minZ, maxZ, z)
+			Direction.Axis.Z -> spans(minX, maxX, x) && spans(minY, maxY, y)
 		}
 		if (!overlaps) return maxDist
 		val low = axis.choose(x, y, z).toDouble()
 		if (maxDist > 0.0) {
-			val front = box.getMax(axis)
+			val front = axis.choose(maxX, maxY, maxZ)
 			if (!(front - Vanilla.COLLISION_EPSILON < low)) return maxDist
 			val gap = low - front
 			return if (gap >= -Vanilla.COLLISION_EPSILON) min(maxDist, gap) else maxDist
 		}
 		if (maxDist < 0.0) {
-			val back = box.getMin(axis)
+			val back = axis.choose(minX, minY, minZ)
 			if (back + Vanilla.COLLISION_EPSILON < low + 1.0) return maxDist
 			val gap = low + 1.0 - back
 			return if (gap <= Vanilla.COLLISION_EPSILON) max(maxDist, gap) else maxDist

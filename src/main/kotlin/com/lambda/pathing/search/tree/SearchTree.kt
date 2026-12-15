@@ -47,7 +47,25 @@ internal class SearchTree(
 	private val legRoots = ArrayDeque<ValueAnchor>()
 	private var deepestLeg = 0
 
+	var legArrival: ValueAnchor? = null
+		private set
+
+	fun offerLegArrival(anchor: ValueAnchor) {
+		val held = legArrival
+		if (held != null && frontier.canReach(held) && held.elapsed <= anchor.elapsed) return
+		legArrival = anchor
+		publisher.leadAnchor = anchor
+	}
+
+	fun takeLegArrival(): ValueAnchor? = legArrival?.takeIf { frontier.canReach(it) }.also { clearLegArrival() }
+
+	private fun clearLegArrival() {
+		legArrival = null
+		publisher.leadAnchor = null
+	}
+
 	fun repairAt(cut: ValueAnchor) {
+		if (legArrival?.let { it !== cut && it.descendsFrom(cut) } == true) clearLegArrival()
 		frontier.dropDescendants(cut)
 		frontier.reRoot(cut)
 		rewindLegs()
@@ -59,6 +77,7 @@ internal class SearchTree(
 	}
 
 	fun retarget() {
+		clearLegArrival()
 		incumbent.clear()
 		publisher.abandonTip()
 		val cut = publications.retargetCut()
@@ -86,6 +105,7 @@ internal class SearchTree(
 	}
 
 	fun enterLeg(anchor: ValueAnchor, next: CoarseRoutePlan) {
+		clearLegArrival()
 		route.replace(next)
 		anchor.legRoot = true
 		legRoots.addLast(anchor)
@@ -93,9 +113,8 @@ internal class SearchTree(
 		if (!keepsIncumbent) incumbent.clear()
 		escalation.clearSpent()
 		restartWindow(anchor.stance)
-		frontier.clear()
 		frontier.updateRoute(route.index)
-		frontier.reRoot(anchor)
+		frontier.seed(anchor)
 		if (legRoots.size > deepestLeg) {
 			deepestLeg = legRoots.size
 			recovery.beginLeg()
@@ -103,10 +122,12 @@ internal class SearchTree(
 		publisher.forgetRefusedCommit()
 	}
 
-	fun rewindLegs() {
+	fun rewindLegs(keepAhead: Boolean = false) {
 		val root = frontier.root ?: return
 		val chain = legs ?: return
-		while (legRoots.isNotEmpty() && !root.descendsFrom(legRoots.last())) {
+		while (legRoots.isNotEmpty() && !root.descendsFrom(legRoots.last()) && !(keepAhead && legRoots.last().descendsFrom(root))) {
+			clearLegArrival()
+			frontier.unseed()
 			legRoots.removeLast().legRoot = false
 			visits.invalidate()
 			route.replace(chain.rewind())

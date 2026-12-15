@@ -61,6 +61,7 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 		}
 
 		val replay = walk.replay ?: return
+		with(walk.launcher) { retryFailedSuccessor() }
 		if (walk.launcher.joinsAhead(replay) && with(walk.launcher) { joinBridge(replay) }) return continueReplaced(replay)
 		val current = replay.path
 		val running = replay.cursor
@@ -72,6 +73,7 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 		if (running.nextFrame == 0 && current.plan.initialState.velocity.horizontalLengthSquared() == 0.0 && with(walk.alignment) { realignBeforeLaunch(current) }) return
 
 		val observed = observe(current.plan, running.nextFrame)
+		if (replay.repairDeadline == null && skipStill(replay, observed)) return continueReplaced(replay)
 		announcePassedWaypoints(current, running.nextFrame)
 		replay.repairDeadline?.let { deadline ->
 			if (running.nextFrame >= deadline) {
@@ -100,6 +102,22 @@ internal class ExecutionDriver(private val walk: PathingSession) {
 				continueReplaced(replay)
 			}
 		}
+	}
+
+	private fun SafeContext.skipStill(replay: Replay, observed: MovementSimulationState): Boolean {
+		val running = replay.cursor
+		val from = running.nextFrame
+		val still = running.stillUntil(observed)
+		if (still == from) return false
+		val frames = replay.path.plan.tape.frameCount
+		if (still < frames) {
+			running.skipTo(still)
+			walk.launcher.current?.updateExecutionFrame(still)
+			walk.telemetry.countSkipped(still - from)
+			LOG.debug("Skipped {} still frames ({} to {}) of a {}-frame tape", still - from, from, still, frames)
+			return false
+		}
+		return replay.path.partial && with(walk.launcher) { takeSuccessorEarly(replay, observed) }
 	}
 
 	fun SafeContext.use(replay: Replay, frame: Int, use: BlockUse) {

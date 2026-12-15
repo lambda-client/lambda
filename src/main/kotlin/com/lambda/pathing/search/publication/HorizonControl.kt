@@ -42,7 +42,7 @@ internal class HorizonControl(
 
 	fun followCursor(executing: Int): Solution? {
 		frontier.follow(publications)
-		tree.rewindLegs()
+		tree.rewindLegs(keepAhead = true)
 		escalation.rewindOnNewRoot()
 		incumbent.dropUnadoptable()
 		incumbent.arrival?.let { tape -> if (executing >= tape.frames - ARRIVAL_RETURN_FRAMES) return tape }
@@ -54,7 +54,7 @@ internal class HorizonControl(
 		val tip = publications.tip ?: return null
 		val urgent = tip.elapsed - executing <= searchConfig.horizonCommitFrames
 		if (!urgent) budget.restartWindow()
-		val extended = publisher.commit(urgent = urgent, along = incumbent.best?.anchor)
+		val extended = publisher.commit(urgent = urgent, along = incumbent.best?.anchor ?: tree.legArrival)
 		if (!extended && urgent) {
 			incumbent.best?.takeIf { tree.routeReachesFinalGoal() && incumbent.ready(it) }
 				?.let { solution -> publisher.seal(solution)?.let { return it } }

@@ -51,6 +51,7 @@ import net.minecraft.util.math.Vec3d
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
+import com.lambda.pathing.search.SearchClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -111,7 +112,7 @@ class SwimPlanningTest {
 
 	@Test
 	fun `a stalled search leaves the body treading water and resumes from the float`() {
-		val crossing = crossLongPool(stallTicks = 120)
+		val crossing = crossLongPool(stallTicks = 100)
 		assertTrue(crossing.floating in 20..120, "the body must tread water through the stall and resume within it: $crossing")
 		assertTrue(crossing.plan.frames.indices.none { crossing.plan.tape[it].forward == 0.0 && crossing.plan.frames[it].state.eyeInWater }, "treading water keeps the eyes above the surface")
 	}
@@ -148,12 +149,28 @@ class SwimPlanningTest {
 		val clock = VirtualSearchClock(microsPerExpansion = SLOW_SEARCH_MICROS)
 		val executor = VirtualExecutor(clock)
 		var afloat = 0
+		var tailStart = -1
+		var starved = false
+		val starving = object : SearchClock {
+			override fun elapsedMillis() = clock.elapsedMillis()
+
+			override fun onExpansion() {
+				clock.onExpansion()
+				if (!starved && tailStart >= 0 && executor.executedFrames > 0) {
+					clock.stall(maxOf(0, tailStart - executor.executedFrames) + stallTicks)
+					starved = true
+				}
+			}
+		}
 		val outcome = walkHorizon(
 			route, planner, initial, ProbeScenarios.PROFILE, environment, MotionConstraints(),
-			execution = executor, clock = clock, started = System.currentTimeMillis(),
+			execution = executor, clock = starving, started = System.currentTimeMillis(),
 			publish = { path, _ ->
 				executor.offer(path)
-				if (path.partial && path.plan.frames.last().state.touchingWater && ++afloat == STALL_AFTER_AFLOAT_TAPES) clock.stall(stallTicks)
+				if (path.partial && path.plan.frames.last().state.touchingWater) {
+					afloat++
+					if (stallTicks > 0 && !starved) tailStart = path.plan.segments.last().startFrame
+				}
 			},
 			world = object : WorldLink {
 				override fun await(timeoutMillis: Long) = false
@@ -346,7 +363,6 @@ class SwimPlanningTest {
 	private companion object {
 		const val SLOW_SEARCH_MICROS = 20_000L
 
-		const val STALL_AFTER_AFLOAT_TAPES = 2
 
 		const val PLUNGE_SEARCH_TICKS = 80
 

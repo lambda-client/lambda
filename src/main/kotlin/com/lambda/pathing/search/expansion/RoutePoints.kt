@@ -46,6 +46,7 @@ internal class RoutePoints(private val environment: SnapshotSimulationEnvironmen
 			val current = environment.revision
 			if (current !== revision) {
 				cache.clear()
+				segments.clear()
 				revision = current
 			}
 			cache[chain]?.let { return it }
@@ -61,9 +62,7 @@ internal class RoutePoints(private val environment: SnapshotSimulationEnvironmen
 		points += previous
 		for (i in 1 until chain.size) {
 			val stance = chain[i]
-			val path = if (partial(chain[i - 1]) || partial(stance)) {
-				Footing.route(environment, previous, stance, if (stance.y > chain[i - 1].y) Footing.JUMP_RISE else Footing.WALK_RISE)
-			} else null
+			val path = if (partial(chain[i - 1]) || partial(stance)) segment(previous, stance, if (stance.y > chain[i - 1].y) Footing.JUMP_RISE else Footing.WALK_RISE) else null
 			if (path != null && path.size >= 2) {
 				points += path.subList(1, path.size)
 				previous = path.last()
@@ -73,6 +72,24 @@ internal class RoutePoints(private val environment: SnapshotSimulationEnvironmen
 			}
 		}
 		return points
+	}
+
+	private class Segment(val from: HorizontalPoint, val to: Stance, val rise: Double) {
+		override fun equals(other: Any?): Boolean = other is Segment && from == other.from && to == other.to && rise.toRawBits() == other.rise.toRawBits()
+
+		override fun hashCode(): Int = (from.hashCode() * 31 + to.hashCode()) * 31 + rise.hashCode()
+	}
+
+	private val segments = object : LinkedHashMap<Segment, List<HorizontalPoint>>(256, 0.75f, true) {
+		override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Segment, List<HorizontalPoint>>) = size > CAPACITY
+	}
+
+	private fun segment(from: HorizontalPoint, to: Stance, rise: Double): List<HorizontalPoint>? {
+		val key = Segment(from, to, rise)
+		synchronized(cache) { segments[key]?.let { return it.takeIf { path -> path.isNotEmpty() } } }
+		val path = Footing.route(environment, from, to, rise)
+		synchronized(cache) { segments[key] = path ?: emptyList() }
+		return path
 	}
 
 	private fun partial(stance: Stance): Boolean = Footing.involvesPartial(environment, stance.x, stance.y, stance.z)

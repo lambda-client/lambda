@@ -27,6 +27,7 @@ import com.lambda.pathing.physics.UnsupportedPhysics
 import com.lambda.pathing.physics.UnsupportedPhysicsKind
 import com.lambda.pathing.physics.Vanilla
 import com.lambda.pathing.physics.WaterPhysics
+import com.lambda.pathing.physics.collision.BlockCollisions
 import com.lambda.pathing.physics.collision.VanillaBlockCollisionResolver
 import com.lambda.pathing.physics.collisionCandidateRange
 import com.lambda.pathing.physics.forEachCollisionCandidate
@@ -203,23 +204,37 @@ class SnapshotSimulationEnvironment internal constructor(
 		boundingBox: Box,
 		onGround: Boolean,
 		stepHeight: Double,
-	): Vec3d = VanillaBlockCollisionResolver.adjust(movement, boundingBox, onGround, stepHeight) { query, collisions ->
+	): Vec3d = VanillaBlockCollisionResolver.adjust(movement, boundingBox, onGround, stepHeight, collector)
+		.also { moved -> rejectUnsupportedContact(boundingBox, moved) }
+
+	private val collector: (Box, BlockCollisions) -> Unit = { query, collisions ->
 		forEachCollisionShape(query) { pos, shape -> collisions.add(pos.x, pos.y, pos.z, shape) }
-	}.also { moved -> rejectUnsupportedContact(boundingBox, moved) }
+	}
 
 	override fun findSupportingBlockPos(box: Box, entityPos: Vec3d): BlockPos? {
-		var best: BlockPos? = null
+		var found = false
+		var bestX = 0
+		var bestY = 0
+		var bestZ = 0
 		var bestDistance = Double.MAX_VALUE
 		forEachNearBlock(box, maxMargins = 3) { pos, _, block ->
 			if (!block.collides || !block.intersectsCollisionBox(box, pos.x, pos.y, pos.z)) return@forEachNearBlock
-			val candidate = pos.toImmutable()
-			val distance = candidate.getSquaredDistance(entityPos)
-			if (distance < bestDistance || (distance == bestDistance && (best == null || best < candidate))) {
-				best = candidate
+			val distance = pos.getSquaredDistance(entityPos)
+			if (distance < bestDistance || (distance == bestDistance && (!found || precedes(bestX, bestY, bestZ, pos)))) {
+				found = true
+				bestX = pos.x
+				bestY = pos.y
+				bestZ = pos.z
 				bestDistance = distance
 			}
 		}
-		return best
+		return if (found) BlockPos(bestX, bestY, bestZ) else null
+	}
+
+	private fun precedes(x: Int, y: Int, z: Int, other: BlockPos): Boolean = when {
+		y != other.y -> y < other.y
+		z != other.z -> z < other.z
+		else -> x < other.x
 	}
 
 	override fun isSpaceEmpty(box: Box): Boolean {

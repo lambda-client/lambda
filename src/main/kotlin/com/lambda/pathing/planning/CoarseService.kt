@@ -225,7 +225,7 @@ internal class CoarseService(
 		frame
 	}
 
-	private fun standing(leg: Int): Frame? = frames[leg]?.takeUnless { failures[leg]?.start == it.start }
+	private fun standing(leg: Int): Frame? = frames[leg]?.takeUnless { failures[leg]?.start == it.start || it.goal != goals[leg] }
 
 	fun awaitLeg(leg: Int): Frame? = lock.withLock {
 		var frame = standing(leg)

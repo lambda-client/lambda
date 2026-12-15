@@ -179,7 +179,7 @@ internal class Finisher(
 		var underwater = 0.0
 		for ((from, to) in field.chain(stanceOf(state), null, DIVE_LOOKAHEAD).zipWithNext()) {
 			if (!WaterCells.submerged(view, to.x, to.y, to.z)) {
-				if (underwater > 0.0) return false
+				if (underwater > 0.0 || view.medium(to.x, to.y, to.z) != Medium.WATER) return false
 				continue
 			}
 			underwater += hypot(hypot((to.x - from.x).toDouble(), (to.y - from.y).toDouble()), (to.z - from.z).toDouble())

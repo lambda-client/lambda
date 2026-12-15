@@ -33,6 +33,12 @@ import com.lambda.pathing.world.WaterCells
 import com.lambda.pathing.world.streaming.WorldEventBatch
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap
 import kotlin.math.floor
+import com.lambda.pathing.core.CellBox
+import com.lambda.pathing.core.PlannerThreads
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
 
 class CoarseValueField(
 	override val view: CoarseVoxelView,
@@ -46,7 +52,11 @@ class CoarseValueField(
 	private val chains = HashMap<ChainKey, List<Stance>>()
 	private var chainsRevision = labelRevision()
 
-	private class Options(val edges: List<CoarseEdge>, val costs: DoubleArray)
+	private class Options(val edges: List<CoarseEdge>, val costs: DoubleArray) {
+		val ranked = ArrayList<RankedSteps>(2)
+	}
+
+	private class RankedSteps(val count: Int, val margin: Double, val steps: List<CoarseEdge>)
 
 	private val options = HashMap<Stance, Options>()
 	private var optionsRevision = labelRevision()
@@ -88,6 +98,11 @@ class CoarseValueField(
 	override fun steps(stance: Stance, count: Int, marginTicks: Double): List<CoarseEdge> {
 		val options = optionsFrom(stance)
 		if (options.edges.isEmpty()) return emptyList()
+		for (memo in options.ranked) if (memo.count == count && memo.margin.toRawBits() == marginTicks.toRawBits()) return memo.steps
+		return rankSteps(stance, options, count, marginTicks).also { options.ranked += RankedSteps(count, marginTicks, it) }
+	}
+
+	private fun rankSteps(stance: Stance, options: Options, count: Int, marginTicks: Double): List<CoarseEdge> {
 		val reference = towardGoal(stance)
 		val ranked = ArrayList<RankedStep>(options.edges.size)
 		for (index in options.edges.indices) {
@@ -252,15 +267,78 @@ class FieldLabels internal constructor(private val labels: Long2DoubleOpenHashMa
 	}
 }
 
-class FieldEdges(private val view: CoarseVoxelView, private val moves: SimpleMoveLibrary, goals: List<Stance> = emptyList()) {
+class FieldEdges(private val view: CoarseVoxelView, private val moves: SimpleMoveLibrary, private val goals: List<Stance> = emptyList()) {
 	private val cache = CoarseEdgeCache(view.cursor(), moves, goals)
+
+	private class Prefetched(val generation: Int, val edges: List<CoarseEdge>)
+
+	private val prefetched = ConcurrentHashMap<Long, Prefetched>()
+
+	private val tasks = LinkedBlockingQueue<Any>()
+
+	@Volatile
+	private var generation = 0
+
+	private val running = AtomicBoolean(false)
 
 	fun field(goal: Stance, labels: FieldLabels, revision: Long, heading: Heading? = null): CoarseValueField =
 		CoarseValueField(view, moves, goal, heading, labels::label, ::edgesFrom) { revision }
 
 	fun invalidate(batch: WorldEventBatch) {
-		cache.invalidate(batch.changed + batch.arrived)
+		val changed = batch.changed + batch.arrived
+		if (changed.isEmpty()) return
+		generation++
+		prefetched.clear()
+		tasks.clear()
+		tasks.add(changed)
+		cache.invalidate(changed)
 	}
 
-	private fun edgesFrom(stance: Stance): List<CoarseEdge> = cache.edgesFrom(stance)
+	fun prefetch(stances: List<Stance>) {
+		if (stances.isEmpty()) return
+		tasks.add(Prefetch(generation, stances))
+		if (running.compareAndSet(false, true)) PlannerThreads.thread("PathPlanner-field-edges", ::work).start()
+	}
+
+	private class Prefetch(val generation: Int, val stances: List<Stance>)
+
+	private fun work() {
+		val local = CoarseEdgeCache(view.cursor(), moves, goals)
+		try {
+			while (true) {
+				val task = tasks.poll(IDLE_SECONDS, TimeUnit.SECONDS) ?: return
+				if (task !is Prefetch) {
+					@Suppress("UNCHECKED_CAST")
+					local.invalidate(task as List<CellBox>)
+					continue
+				}
+				fun fetch(stance: Stance): List<CoarseEdge>? {
+					if (task.generation != generation || prefetched.size >= MAX_PREFETCHED) return null
+					val key = PackedStance.pack(stance, SpeedClass.STOPPED)
+					prefetched[key]?.let { return it.edges }
+					val edges = local.edgesFrom(stance)
+					prefetched.putIfAbsent(key, Prefetched(task.generation, edges))
+					return edges
+				}
+				for (stance in task.stances) {
+					val edges = fetch(stance) ?: break
+					for (edge in edges) fetch(edge.to) ?: break
+				}
+			}
+		} finally {
+			running.set(false)
+			if (tasks.isNotEmpty() && running.compareAndSet(false, true)) PlannerThreads.thread("PathPlanner-field-edges", ::work).start()
+		}
+	}
+
+	private fun edgesFrom(stance: Stance): List<CoarseEdge> {
+		cache.cachedEdgesFrom(stance)?.let { return it }
+		prefetched[PackedStance.pack(stance, SpeedClass.STOPPED)]?.takeIf { it.generation == generation }?.let { return it.edges }
+		return cache.edgesFrom(stance)
+	}
+
+	private companion object {
+		const val IDLE_SECONDS = 5L
+		const val MAX_PREFETCHED = 1 shl 15
+	}
 }

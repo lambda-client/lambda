@@ -114,6 +114,7 @@ internal class Expansion(
 			frontier.park(entry)
 			return Verdict.SKIP
 		}
+		tree.legArrival?.let { arrival -> if (entry.bound >= arrival.elapsed) return Verdict.SKIP }
 		val best = incumbent.best ?: return Verdict.EXPAND
 		if (!tree.routeReachesFinalGoal() && !refining) return Verdict.EXPAND
 		val finishable = !live && incumbent.ready(best) && incumbent.nearEnd(best)
@@ -169,10 +170,15 @@ internal class Expansion(
 				val landed = outcome.anchor
 				escalation.noteGuide(landed.stance)
 				val atGoal = landed.stance == route.goal && pressesCell(landed.state, route.goal)
+				if (atGoal && legs?.defers(route.goal) == true) {
+					tree.offerLegArrival(landed)
+					publisher.publishPrefix(landed)
+					return outcome
+				}
 				val next = if (atGoal) legs?.handoff(route.goal) else null
 				if (next != null) tree.enterLeg(landed, next) else {
 					if (atGoal) offerGoalStop(landed)
-					frontier.admit(landed, incumbent.best?.score)
+					frontier.admit(landed, incumbent.best?.score ?: tree.legArrival?.elapsed)
 					graft?.graft(landed)?.let(incumbent::offer)
 				}
 				publisher.publishPrefix(landed)
@@ -192,6 +198,16 @@ internal class Expansion(
 			}
 		}
 		return outcome
+	}
+
+	fun handoffLeg() {
+		val arrival = tree.takeLegArrival() ?: return
+		val next = legs?.handoff(route.goal)
+		if (next != null) tree.enterLeg(arrival, next) else {
+			offerGoalStop(arrival)
+			frontier.admit(arrival, incumbent.best?.score)
+		}
+		publisher.publishPrefix(arrival)
 	}
 
 	private fun offerGoalStop(landed: ValueAnchor) {

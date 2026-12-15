@@ -33,6 +33,8 @@ import com.lambda.pathing.planning.resolveGoalStance
 import com.lambda.pathing.search.plan.PublishedPath
 import com.lambda.pathing.session.PathingSession.Companion.PATHING_SOURCE
 import com.lambda.pathing.session.replay.Replay
+import com.lambda.pathing.execution.TrajectoryExecutionCursor
+import com.lambda.pathing.physics.MovementSimulationState
 import com.lambda.util.CommunicationUtils.info
 import com.lambda.util.player.MovementUtils.moveYaw
 import kotlin.math.abs
@@ -52,6 +54,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 
 	private var deadEnd: String? = null
 	private var successor: Successor? = null
+	private var successorFailedAt: Long? = null
 
 	fun cancel() {
 		val planning = current
@@ -114,6 +117,7 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 	fun reset() {
 		cancel()
 		deadEnd = null
+		successorFailedAt = null
 	}
 
 	fun progressed() {
@@ -282,6 +286,27 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		}
 	}
 
+	fun SafeContext.takeSuccessorEarly(replay: Replay, observed: MovementSimulationState): Boolean {
+		val next = successor?.takeUnless { it.joins } ?: return false
+		val path = next.path ?: return false
+		if (!TrajectoryExecutionCursor(path.plan).continuesFrom(observed)) return false
+		LOG.debug(
+			"Took the successor at frame {} of {} instead of waiting out the still tail",
+			replay.cursor.nextFrame, replay.path.plan.tape.frameCount,
+		)
+		resumeAfterHold()
+		return true
+	}
+
+	fun SafeContext.retryFailedSuccessor() {
+		val failed = successorFailedAt ?: return
+		if (successor != null || deadEnd == null || walk.replay?.path?.partial != true) return
+		if (walk.journey?.world?.revision == failed) return
+		successorFailedAt = null
+		LOG.debug("Retrying the successor search after the world changed")
+		planSuccessor()
+	}
+
 	val repairs: Boolean get() = current?.job?.improving == false
 
 	fun SafeContext.retargeted() {
@@ -332,6 +357,12 @@ internal class PlanningLauncher(private val walk: PathingSession) {
 		val next = successor?.takeIf { it.session === session } ?: return completePlanning(session, result, failure)
 		if (failure == null && result is PathPlanResult.Planned) next.path = result.path
 		next.searching = false
+		if (!next.joins && (failure != null || result is PathPlanResult.Failed) && (next.path?.safeAnchorFrame ?: 0) == 0) {
+			successor = null
+			successorFailedAt = session.launchRevision
+			LOG.debug("The successor search ended without a route ({}); dropping its tape", (result as? PathPlanResult.Failed)?.reason ?: failure?.message)
+			return
+		}
 		if (!next.pending && !next.joins) successor = null
 	}
 

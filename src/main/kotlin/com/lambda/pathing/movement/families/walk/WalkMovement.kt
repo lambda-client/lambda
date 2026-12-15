@@ -187,6 +187,9 @@ object WalkMovement : Movement {
 		val proposals = ArrayList<TrajectoryDecision>()
 
 		val climbing = context.view.medium(body.stance.x, body.stance.y, body.stance.z) == Medium.CLIMBABLE
+		val leading = steps.first()
+		val chain = context.steering.chain(body.stance, leading.to, BEARING_LOOKAHEAD + 1)
+		val reach = GroundReach(context.view, body.state, body.stance, GroundReach.lowestAlong(chain, body.stance), context.constraints.maxYawDegreesPerFrame)
 		for (step in steps) {
 			if (!walkable(step)) continue
 
@@ -194,10 +197,8 @@ object WalkMovement : Movement {
 			proposals += walks(step, context)
 		}
 
-		val leading = steps.first()
 		if (climbing || !walkable(leading)) return proposals
 		val target = leading.to
-		val chain = context.steering.chain(body.stance, target, BEARING_LOOKAHEAD + 1)
 		val bearing = routeBearing(body, chain)
 		val stepBearing = yawTowards(target.center(), body.state).takeIf { abs(Rotation.wrap(it - bearing)) > HEADING_FAN_DEGREES.max() }
 
@@ -208,7 +209,17 @@ object WalkMovement : Movement {
 		val atRest = body.state.onGround && body.state.velocity.horizontalLength() <= MotionConstraints.STOPPED_SPEED
 
 		fun heading(sprint: Boolean, yaw: Double, delay: Int?, keys: MovementKeys = MovementKeys.FORWARD, air: MovementKeys = keys) {
-			proposals += TrajectoryDecision.Heading(sprint, target, yaw, delay, keys, air)
+			val doubtful = delay == null && reach.along(yaw, keys, sprint, HEADING_COMMIT_FRAMES).hitsWall(HEADING_COMMIT_FRAMES)
+			proposals += TrajectoryDecision.Heading(sprint, target, yaw, delay, keys, air, doubtful = doubtful)
+		}
+
+		fun edgeLaunch(sprint: Boolean, yaw: Double) {
+			if (leading.movement != MovementId.JUMP) return
+			val ahead = reach.along(yaw, MovementKeys.FORWARD, sprint, EDGE_LOOKAHEAD_FRAMES)
+			if (!ahead.judged || ahead.supported >= EDGE_LOOKAHEAD_FRAMES || ahead.blocked <= ahead.supported + 1) return
+			for (delay in (ahead.supported - EDGE_LAUNCH_SLACK).coerceAtLeast(0)..ahead.supported) {
+				if (delay !in OFF_AXIS_LAUNCH_DELAYS) proposals += TrajectoryDecision.Heading(sprint, target, yaw, delay)
+			}
 		}
 
 		fun pivot(sprint: Boolean, yaw: Double, delay: Int?) {
@@ -226,6 +237,9 @@ object WalkMovement : Movement {
 		}
 
 		for (sprint in context.constraints.sprintModes) {
+			edgeLaunch(sprint, bearing)
+			stepBearing?.let { edgeLaunch(sprint, it) }
+			if (fanned) for (offset in HEADING_FAN_DEGREES) edgeLaunch(sprint, bearing + offset)
 			for (delay in OFF_AXIS_LAUNCH_DELAYS) if (delay == 0 || hazardous) {
 				heading(sprint, bearing, delay)
 				stepBearing?.let { heading(sprint, it, delay) }
@@ -252,6 +266,7 @@ object WalkMovement : Movement {
 			else -> DecisionPrice(difficulty = GROUNDED_ON_AIR_EDGE_DIFFICULTY)
 		}
 		val heading = decision as? TrajectoryDecision.Heading ?: return grounded
+		if (heading.doubtful) return grounded + DecisionPrice(difficulty = DOUBTFUL_HEADING_DIFFICULTY)
 		if (heading.delayFrames == null) return grounded
 		val landable = context.landableAlong(heading.yaw) { landableAlong(context, it) }
 		return grounded + DecisionPrice(
@@ -328,6 +343,13 @@ object WalkMovement : Movement {
 	private val HEADING_FAN_DEGREES = listOf(-12.0, 12.0)
 
 	private const val HEADING_COMMIT_FRAMES = 12
+
+	private const val DOUBTFUL_HEADING_DIFFICULTY = 1.0
+
+	private const val EDGE_LOOKAHEAD_FRAMES = 20
+
+	private const val EDGE_LAUNCH_SLACK = 1
+
 
 	private val OFF_AXIS_LAUNCH_DELAYS = listOf(0, 2, 4)
 

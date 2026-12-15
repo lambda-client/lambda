@@ -24,6 +24,7 @@ import com.lambda.pathing.search.ExecutionFeedback
 import com.lambda.pathing.search.MotionPlanResult
 import com.lambda.pathing.search.plan.repairFrame
 import com.lambda.pathing.search.tree.ValueAnchor
+import kotlin.math.abs
 
 internal class Publication(
 	val sequence: Long,
@@ -31,6 +32,20 @@ internal class Publication(
 	val brake: ValueAnchor,
 	val plan: MotionPlanResult.Success,
 ) {
+	fun settledFrom(frame: Int): Boolean {
+		val frames = plan.plan.frames
+		if (frame >= frames.size) return true
+		val end = frames.last().state
+		return (maxOf(frame, 0) until frames.size).all { stillAs(frames[it].state, end) }
+	}
+
+	private fun stillAs(state: MovementSimulationState, end: MovementSimulationState): Boolean =
+		abs(state.position.x - end.position.x) <= SETTLED_BLOCKS && abs(state.position.y - end.position.y) <= SETTLED_BLOCKS &&
+				abs(state.position.z - end.position.z) <= SETTLED_BLOCKS && abs(state.velocity.x - end.velocity.x) <= SETTLED_SPEED &&
+				abs(state.velocity.y - end.velocity.y) <= SETTLED_SPEED && abs(state.velocity.z - end.velocity.z) <= SETTLED_SPEED &&
+				state.onGround == end.onGround && state.touchingWater == end.touchingWater && state.eyeInWater == end.eyeInWater &&
+				state.swimming == end.swimming && state.isSneaking == end.isSneaking && state.air >= end.air
+
 	fun holdAnchor(frame: Int): ValueAnchor {
 		var link = brake
 		while (true) {
@@ -134,3 +149,7 @@ internal class Publications(
 
 private val MovementSimulationState.resting: Boolean
 	get() = onGround && jumpingCooldown == 0 && velocity.x == 0.0 && velocity.z == 0.0
+
+private const val SETTLED_BLOCKS = 2e-6
+
+private const val SETTLED_SPEED = 1e-5

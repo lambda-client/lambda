@@ -35,6 +35,7 @@ import net.minecraft.util.math.Vec3d
 import kotlin.math.hypot
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -118,5 +119,25 @@ class WalkThroughWaypointTest {
         println(
             "[legs] frames=${frames.size} touch@${touch.frame} executed=${executor.executedFrames} adoptions=${executor.adoptions} ${path.movementProfile()} ${exhaustions.lastOrNull()}",
         )
+    }
+
+    @Test
+    fun `the end of a route that stops short of the waypoint is not a leg handoff`() {
+        val blocks = HashMap<BlockPos, SnapshotBlockPhysics>()
+        for (z in -6..100) for (x in -6..6) blocks[BlockPos(x, 63, z)] = SnapshotBlockPhysics.FULL_CUBE
+        val environment = SnapshotSimulationEnvironment.synthetic(SimulationSnapshotBounds(-10, 58, -10, 10, 90, 104), blocks)
+        val options = SimpleMoveOptions(maxJumpDrop = 2)
+        val start = Stance(0, 64, 0)
+        val waypoint = Stance(0, 64, 45)
+        val goal = Stance(0, 64, 90)
+        val first = CoarsePlanningState(environment, options, start, waypoint)
+        val second = CoarsePlanningState(environment, options, waypoint, goal)
+        val coarse = CoarseService(world = null, legs = listOf(first, second), starts = listOf(start, waypoint), expansionBudget = 200_000)
+        coarse.follow(0, start, SpeedClass.STOPPED)
+        coarse.settle()
+        val chain = CoarseFollower(coarse, world = null, environment, leg = 0, checkNotNull(coarse.frame(0)))
+
+        assertNull(chain.handoff(Stance(0, 64, 20)), "a stance short of the waypoint must not switch legs")
+        assertEquals(goal, chain.handoff(waypoint)?.goal, "the waypoint itself switches to the next leg")
     }
 }

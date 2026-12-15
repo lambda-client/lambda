@@ -68,8 +68,10 @@ interface CoarseVoxelView {
 	val simulableStanceY: IntRange get() = Int.MIN_VALUE..Int.MAX_VALUE
 
 	fun standingSurface(x: Int, y: Int, z: Int): Double? {
-		voxel(x, y, z).standingSurface?.let { return it }
-		return voxel(x, y - 1, z).intrusionHeight.takeIf { it > 0.0 && it < 1.0 }
+		val surface = voxel(x, y, z).standingSurface
+		if (surface != null) return surface
+		val intrusion = voxel(x, y - 1, z).intrusionHeight
+		return if (intrusion > 0.0 && intrusion < 1.0) intrusion else null
 	}
 
 	fun surfaceOffset(x: Int, y: Int, z: Int): Double = (standingSurface(x, y, z) ?: 1.0) - 1.0

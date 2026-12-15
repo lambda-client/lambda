@@ -18,7 +18,11 @@ import com.lambda.pathing.fixtures.CoarseKinematicEnvelope
 import com.lambda.pathing.fixtures.ProbeScenarios.PROFILE
 import com.lambda.pathing.movement.MotionConstraints
 import com.lambda.pathing.movement.SimpleMoveOptions
+import com.lambda.pathing.physics.MovementSimulationInput
 import com.lambda.pathing.physics.MovementSimulationState
+import com.lambda.pathing.movement.InputTape
+import com.lambda.pathing.rollout.TrajectoryRolloutEngine
+import com.lambda.pathing.search.plan.PlanSegment
 import com.lambda.pathing.physics.MovementSimulator
 import com.lambda.pathing.search.MotionPlanResult
 import com.lambda.pathing.search.SearchLoop
@@ -182,6 +186,49 @@ class TrajectoryExecutionCursorTest {
         assertTrue(plan.dependencyChunksBetween(plan.tape.frameCount, plan.tape.frameCount).isEmpty())
     }
 
+    @Test
+    fun `cursor skips a still stretch that the body already matches but never into less air`() {
+        val environment = flatEnvironment(minX = -3, maxX = 12)
+        val initial = MovementSimulationState.synthetic(
+            profile = PROFILE,
+            position = Vec3d(0.5, 0.0, 0.5),
+            rotation = Rotation(-90.0, 0.0),
+            velocity = Vec3d(0.0, -0.0784, 0.0),
+            onGround = true,
+        )
+        val still = MovementSimulationInput(rotation = Rotation(-90.0, 0.0))
+        val inputs = List(STILL_FRAMES) { still } + List(WALK_FRAMES) { still.copy(forward = 1.0) } + List(STILL_FRAMES) { still }
+        val rollout = TrajectoryRolloutEngine.rollout(initial, PROFILE, environment, InputTape(inputs), inputs.size)
+        val frames = rollout.frames
+        val plan = TrajectoryPlan(
+            snapshotRevision = REVISION,
+            physicsProfile = PROFILE,
+            initialState = initial,
+            frameDependencies = List(frames.size) { emptySet() },
+            tape = InputTape(inputs),
+            frames = frames,
+            segments = listOf(PlanSegment.Terminal(initial, frames.last().state, inputs, startFrame = 0)),
+        )
+        val simulator = MovementSimulator(PROFILE, environment, initial)
+        val cursor = TrajectoryExecutionCursor(plan)
+        val first = assertIs<ExecutionInputResult.Apply>(cursor.nextInput(simulator.state))
+        simulator.tickMovement(first.input)
+        assertIs<ExecutionObservationResult.Accepted>(cursor.observeAfterTick(simulator.state))
+
+        val reach = cursor.stillUntil(simulator.state)
+        assertTrue(reach in STILL_FRAMES - 2..STILL_FRAMES, "the still stretch reaches the first walking input: $reach")
+        assertEquals(1, cursor.stillUntil(simulator.state.copy(air = simulator.state.air - 1)), "a body with less air than planned keeps every frame")
+
+        cursor.skipTo(reach)
+        repeat(plan.tape.frameCount - reach) {
+            val apply = assertIs<ExecutionInputResult.Apply>(cursor.nextInput(simulator.state))
+            simulator.tickMovement(apply.input)
+            cursor.observeAfterTick(simulator.state)
+        }
+        assertEquals(plan.tape.frameCount, cursor.nextFrame)
+        assertTrue(simulator.state.position.x > initial.position.x + 1.0, "the walk after the skip still ran")
+    }
+
     private fun fixture(
         initialSprinting: Boolean = false,
         sprintModes: List<Boolean> = listOf(true, false),
@@ -235,5 +282,7 @@ class TrajectoryExecutionCursorTest {
 
     private companion object {
         const val REVISION = 44L
+        const val STILL_FRAMES = 40
+        const val WALK_FRAMES = 20
     }
 }

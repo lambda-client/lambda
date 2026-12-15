@@ -131,6 +131,12 @@ internal class WalkTelemetry {
 
 	fun countAbsorbed() = update { absorbed++ }
 
+	@Volatile
+	var skippedFrames: Int = 0
+		private set
+
+	fun countSkipped(frames: Int) = update { skippedFrames += frames }
+
 	fun countRepair() = update { repairs++ }
 
 	fun countRecovery() = update { recoveries++ }

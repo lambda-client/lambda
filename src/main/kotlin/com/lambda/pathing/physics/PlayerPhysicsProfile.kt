@@ -58,7 +58,7 @@ data class PlayerPhysicsProfile(
 
 	fun turn(from: Rotation, requested: Rotation?): Rotation = requested?.let { look?.nearest(from, it) ?: it } ?: from
 
-	fun turnBetween(from: Rotation, to: Rotation) = Rotation(Rotation.wrap(to.yaw - from.yaw), to.pitch - from.pitch)
+	fun turnBetween(from: Rotation, to: Rotation) = if (to === from) STILL_TURN else Rotation(Rotation.wrap(to.yaw - from.yaw), to.pitch - from.pitch)
 
 	fun isCompatibleWith(other: PlayerPhysicsProfile): Boolean =
 		movementSpeed.closeTo(other.movementSpeed) &&
@@ -89,6 +89,8 @@ data class PlayerPhysicsProfile(
 
 	companion object {
 		private const val PROFILE_EPSILON = 1e-7
+
+		private val STILL_TURN = Rotation(Rotation.wrap(0.0), 0.0)
 
 		private val SPRINTING_SPEED_MODIFIER_ID = Identifier.ofVanilla("sprinting")
 

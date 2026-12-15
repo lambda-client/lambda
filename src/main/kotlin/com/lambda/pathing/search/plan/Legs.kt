@@ -49,6 +49,8 @@ interface LegSource {
 
 	fun handoff(touched: Stance): CoarseRoutePlan?
 
+	fun defers(touched: Stance): Boolean = false
+
 	fun rewind(): CoarseRoutePlan
 
 	val finalGoal: Stance? get() = null

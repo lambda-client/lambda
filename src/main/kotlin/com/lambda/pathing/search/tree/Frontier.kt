@@ -28,6 +28,7 @@ import com.lambda.pathing.movement.TrajectoryDecision
 import com.lambda.pathing.search.SearchConfig
 import com.lambda.pathing.search.expansion.collisionEvents
 import com.lambda.pathing.search.expansion.inputSwitches
+import com.lambda.pathing.search.publication.Publication
 import com.lambda.pathing.search.publication.Publications
 import com.lambda.pathing.world.snapshot.CellEdit
 import java.util.*
@@ -110,7 +111,7 @@ internal class Frontier(
 	var end = if (window > 0) window else Int.MAX_VALUE
 		private set
 
-	fun canReach(anchor: ValueAnchor): Boolean = root?.let { anchor.descendsFrom(it) } ?: true
+	fun canReach(anchor: ValueAnchor): Boolean = (root?.let { anchor.descendsFrom(it) } ?: true) && seed?.let { anchor.descendsFrom(it) } != false
 
 	fun follow(publications: Publications) {
 		val cursor = publications.cursor() ?: return
@@ -119,7 +120,7 @@ internal class Frontier(
 		val executing = cursor.coerceAtMost(running.brake.elapsed)
 		if (executing > running.anchor.elapsed) {
 			val held = root?.takeIf { it === running.brake || publications.divergence(it) >= executing + Publications.DIVERGENCE_MARGIN_FRAMES }
-			if (held == null) reRoot(running.holdAnchor(executing + Publications.HOLD_LEAD_FRAMES))
+			if (held == null) reRoot(running.holdAnchor(tailTarget(running, executing)))
 			return
 		}
 		val reached = running.anchor.ancestorAtOrBefore(executing) ?: return
@@ -127,12 +128,36 @@ internal class Frontier(
 		if (current == null || (reached !== current && reached.descendsFrom(current))) reRoot(reached)
 	}
 
+	private var tailOf: Publication? = null
+	private var tailLead = Publications.HOLD_LEAD_FRAMES
+
+	private fun tailTarget(running: Publication, executing: Int): Int {
+		tailLead = if (tailOf === running) minOf(tailLead * 2, running.brake.elapsed) else Publications.HOLD_LEAD_FRAMES
+		tailOf = running
+		val lead = executing + tailLead
+		return if (running.settledFrom(lead)) running.brake.elapsed else lead
+	}
+
 	fun reRoot(anchor: ValueAnchor) {
 		root = anchor
+		if (seed?.let { anchor.descendsFrom(it) } == true) seed = null
 		retainDescendants(anchor)
 		reopen(anchor)
-		if (window > 0) end = anchor.elapsed + window
+		if (window > 0) end = maxOf(anchor.elapsed, seed?.elapsed ?: 0) + window
 		repartition(anchor, end)
+	}
+
+	private var seed: ValueAnchor? = null
+
+	fun seed(anchor: ValueAnchor) {
+		clear()
+		seed = anchor
+		reoffer(anchor)
+		if (window > 0) end = anchor.elapsed + window
+	}
+
+	fun unseed() {
+		seed = null
 	}
 
 	val widenable: Boolean get() = perKey < searchConfig.frontierPerKey * MAX_WIDENING

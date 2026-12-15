@@ -58,5 +58,6 @@ interface TrajectoryDecision {
 		val turnRate: Double = Double.POSITIVE_INFINITY,
 		val descent: Double = 0.0,
 		val pivot: Boolean = false,
+		val doubtful: Boolean = false,
 	) : TrajectoryDecision
 }

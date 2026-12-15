@@ -76,15 +76,29 @@ internal object VanillaBlockCollisionResolver {
 	): Vec3d {
 		if (collisions.isEmpty) return movement
 
-		var adjusted = Vec3d.ZERO
+		var x = 0.0
+		var y = 0.0
+		var z = 0.0
+		var moved = false
 		for (axis in Direction.getCollisionOrder(movement)) {
 			val component = movement.getComponentAlongAxis(axis)
 			if (component == 0.0) continue
-			val offset = collisions.maxOffset(axis, boundingBox.offset(adjusted), component)
-			adjusted = adjusted.withAxis(axis, offset)
+			val offset = collisions.maxOffset(axis, boundingBox, x, y, z, moved || hasNegativeZero(boundingBox), component)
+			when (axis) {
+				Direction.Axis.X -> x = offset
+				Direction.Axis.Y -> y = offset
+				Direction.Axis.Z -> z = offset
+			}
+			moved = true
 		}
-		return adjusted
+		return Vec3d(x, y, z)
 	}
+
+	private fun negativeZero(value: Double): Boolean = value == 0.0 && 1.0 / value < 0.0
+
+	private fun hasNegativeZero(box: Box): Boolean =
+		negativeZero(box.minX) || negativeZero(box.minY) || negativeZero(box.minZ) ||
+			negativeZero(box.maxX) || negativeZero(box.maxY) || negativeZero(box.maxZ)
 
 	private val BUFFERS: ThreadLocal<BlockCollisions> = ThreadLocal.withInitial(::BlockCollisions)
 }
