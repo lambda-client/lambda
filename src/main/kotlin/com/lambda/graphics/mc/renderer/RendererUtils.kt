@@ -129,7 +129,7 @@ object RendererUtils {
 
 	val screenCenter get() = Offset(mc.window.framebufferWidth * 0.5f, mc.window.framebufferHeight * 0.5f)
 
-	fun isOnScreen(worldPos: Vec3d): Boolean {
+	fun isInFrontOfCamera(worldPos: Vec3d): Boolean {
 		val camera = mc.gameRenderer?.camera ?: return false
 		val cameraPos = camera.pos
 
@@ -138,7 +138,11 @@ object RendererUtils {
 		val relZ = (worldPos.z - cameraPos.z).toFloat()
 		val vec = Vector4f(relX, relY, relZ, 1f)
 		projModel.transform(vec)
-		if (vec.w <= 0) return false
+		return vec.w > 0
+	}
+
+	fun isOnScreen(worldPos: Vec3d): Boolean {
+		if (!isInFrontOfCamera(worldPos)) return false
 
 		val pos = worldToScreenNormalized(worldPos) ?: return false
 		return pos.x in 0f..1f && pos.y in 0f..1f

@@ -71,6 +71,10 @@ object InventoryManager : Manager<InventoryRequest>(1) {
 
 	private var actionsThisTick = 0
 
+	@JvmStatic
+	var performingAction = false
+		private set
+
 	val awaitingClickAnswers get() = filter.awaitingAnswers()
 
 	override fun load(): String {
@@ -156,7 +160,12 @@ object InventoryManager : Manager<InventoryRequest>(1) {
 				val action = iterator.next()
 				if (action is InventoryAction.Player && !canSendPackets(1, PacketType.PlayerAction)) break
 				else if (action is InventoryAction.Inventory && !canSendPackets(1, PacketType.Inventory)) break
-				action.action(this)
+				performingAction = true
+				try {
+					action.action(this)
+				} finally {
+					performingAction = false
+				}
 				if (action is InventoryAction.Player) sentPackets(1, PacketType.PlayerAction)
 				else if (action is InventoryAction.Inventory) sentPackets(1, PacketType.Inventory)
 				if (ClientConfig.avoidInventoryDesync) indexInventoryChanges()
@@ -177,7 +186,7 @@ object InventoryManager : Manager<InventoryRequest>(1) {
 	}
 
 	internal fun SafeContext.clickSent() {
-		if (ClientConfig.avoidInventoryDesync) indexInventoryChanges(clicked = true)
+		if (ClientConfig.avoidInventoryDesync) indexInventoryChanges(clicked = performingAction)
 	}
 
 	/**
@@ -186,14 +195,15 @@ object InventoryManager : Manager<InventoryRequest>(1) {
 	 * so predictions made outside this manager (placing blocks, eating, picking items up) are recorded
 	 * too, as long as their server echo arrives later than the next recording point.
 	 *
-	 * The cursor is tracked the same way: every click sends a mismatched revision (-1), so the server
-	 * answers with a full [InventoryS2CPacket] carrying the cursor, and with rapid clicks that cursor
-	 * is routinely stale by the time it arrives. Merging it like a slot keeps a resurrected cursor
-	 * from breaking the transfer tasks that read it every tick.
+	 * The cursor is tracked the same way: every click made through this manager sends a mismatched
+	 * revision (-1), so the server answers with a full [InventoryS2CPacket] carrying the cursor, and
+	 * with rapid clicks that cursor is routinely stale by the time it arrives. Merging it like a slot
+	 * keeps a resurrected cursor from breaking the transfer tasks that read it every tick.
 	 *
-	 * Note the click path sends a mismatched revision (-1), so the server answers a click with a full
-	 * [InventoryS2CPacket]; that packet is merged per slot in [onInventoryUpdate], which is why each
-	 * change is recorded exactly once here.
+	 * That full [InventoryS2CPacket] is merged per slot in [onInventoryUpdate], which is why each
+	 * change is recorded exactly once here. Manual clicks keep the real revision and are recorded as
+	 * plain predictions ([performingAction] is false), so the server is not asked for a full resync
+	 * on every click the player makes.
 	 */
 	private fun SafeContext.indexInventoryChanges(clicked: Boolean = false) {
 		val current = player.currentScreenHandler

@@ -32,6 +32,7 @@ import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
 import com.lambda.event.events.ComposeEvent
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
+import com.lambda.graphics.mc.renderer.RendererUtils.isInFrontOfCamera
 import com.lambda.graphics.mc.renderer.RendererUtils.screenCenter
 import com.lambda.graphics.mc.renderer.RendererUtils.worldToScreen
 import com.lambda.gui.component.ScreenLine
@@ -108,7 +109,7 @@ object Tracers : Module(
 					}
 				val to = worldToScreen(targetPos) ?: return@forEach
 				add(ScreenLine(center, to, color, color, width))
-				if (!stem) return@forEach
+				if (!stem || (!isInFrontOfCamera(lerpedPos) && !isInFrontOfCamera(lerpedEyePos))) return@forEach
 				val lower =
 					if (target == TracerMode.Feet) to
 					else worldToScreen(lerpedPos) ?: return@forEach
