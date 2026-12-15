@@ -20,6 +20,7 @@ package com.lambda.mixin.world;
 import com.lambda.event.EventFlow;
 import com.lambda.event.events.WorldEvent;
 import com.lambda.module.modules.render.LightLevels;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.world.ClientChunkManager;
 import net.minecraft.network.PacketByteBuf;
@@ -30,6 +31,7 @@ import net.minecraft.world.Heightmap;
 import net.minecraft.world.LightType;
 import net.minecraft.world.chunk.WorldChunk;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -40,24 +42,27 @@ import java.util.function.Consumer;
 
 @Mixin(ClientChunkManager.class)
 public class ClientChunkManagerMixin {
+	@Shadow
+    public volatile ClientChunkManager.ClientChunkMap chunks;
+
     @Inject(method = "loadChunkFromPacket", at = @At("TAIL"))
-    private void onChunkLoad(
-            int x, int z, PacketByteBuf buf, Map<Heightmap.Type, long[]> heightmaps, Consumer<ChunkData.BlockEntityVisitor> consumer, CallbackInfoReturnable<WorldChunk> cir
-    ) {
+    private void onChunkLoad(int x, int z, PacketByteBuf buf, Map<Heightmap.Type, long[]> heightmaps, Consumer<ChunkData.BlockEntityVisitor> consumer, CallbackInfoReturnable<WorldChunk> cir) {
         EventFlow.post(new WorldEvent.ChunkEvent.Load(cir.getReturnValue()));
     }
 
-    @Inject(method = "loadChunkFromPacket", at = @At(value = "NEW", target = "net/minecraft/world/chunk/WorldChunk", shift = At.Shift.BEFORE))
-    private void onChunkUnload(int x, int z, PacketByteBuf buf, Map<Heightmap.Type, long[]> heightmaps, Consumer<ChunkData.BlockEntityVisitor> consumer, CallbackInfoReturnable<WorldChunk> cir, @Local WorldChunk chunk) {
-        if (chunk != null) {
-            EventFlow.post(new WorldEvent.ChunkEvent.Unload(chunk));
-        }
-    }
+	@ModifyExpressionValue(method = "updateLoadDistance", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/world/ClientChunkManager$ClientChunkMap;isInRadius(II)Z"))
+	private boolean onChunkDropped(boolean inRadius, @Local WorldChunk chunk) {
+		if (!inRadius) EventFlow.post(new WorldEvent.ChunkEvent.Unload(chunk));
+		return inRadius;
+	}
 
-    @Inject(method = "unload", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/world/ClientChunkManager$ClientChunkMap;unloadChunk(ILnet/minecraft/world/chunk/WorldChunk;)V"))
-    private void onChunkUnload(ChunkPos pos, CallbackInfo ci, @Local WorldChunk chunk) {
-        EventFlow.post(new WorldEvent.ChunkEvent.Unload(chunk));
-    }
+	@ModifyExpressionValue(method = "unload", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/world/ClientChunkManager$ClientChunkMap;isInRadius(II)Z"))
+	private boolean onChunkUnreachable(boolean inRadius, ChunkPos pos) {
+		if (inRadius) return true;
+		var chunk = chunks.chunks.get(chunks.getIndex(pos.x, pos.z));
+		if (chunk != null && chunk.getPos().equals(pos)) EventFlow.post(new WorldEvent.ChunkEvent.Unload(chunk));
+		return false;
+	}
 
     @Inject(method = "onLightUpdate", at = @At("RETURN"))
     private void injectOnLightUpdate(LightType type, ChunkSectionPos pos, CallbackInfo ci) {
