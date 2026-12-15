@@ -268,7 +268,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 						val currentDelta = info.breakingTicks * breakDelta
 
 						val threshold = info.getBreakThreshold()
-						val adjustedThreshold = threshold + (breakDelta * info.effectiveFudgeFactor)
+						val adjustedThreshold = threshold + (breakDelta * info.breakConfig.fudgeFactor)
 
 						val currentProgress = currentDelta / adjustedThreshold
 						val nextTicksProgress = (currentDelta + breakDelta) / adjustedThreshold
@@ -779,7 +779,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 			}
 
 			val breakDelta = info.calcBreakDelta()
-			val progress = breakDelta * (info.breakingTicks - info.effectiveFudgeFactor)
+			val progress = breakDelta * (info.breakingTicks - info.breakConfig.fudgeFactor)
 
 			if (breakConfig.sounds) {
 				if (info.soundsCooldown % 4.0f == 0.0f) {

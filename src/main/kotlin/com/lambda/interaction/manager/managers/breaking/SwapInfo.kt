@@ -53,7 +53,7 @@ data class SwapInfo(
 			val breakTicks =
 				(if (rebreakPotential.isPossible()) RebreakHandler.reBreak?.breakingTicks
 					?: throw IllegalStateException("Rebreak BreakInfo was null when rebreak was considered possible")
-				else breakingTicks) + 1 - effectiveFudgeFactor
+				else breakingTicks) + 1 - breakConfig.fudgeFactor
 
 			val swapAtEnd = gamemode.isCreative ||
 					run {

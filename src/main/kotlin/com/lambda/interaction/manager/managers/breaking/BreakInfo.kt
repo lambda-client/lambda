@@ -71,7 +71,6 @@ class BreakInfo(
 	var vanillaInstantBreakable = false
 	// NewGrim without a decoy must finish normally, without early STOPs or rebreaks.
 	var vanillaFallback = false
-	val effectiveFudgeFactor get() = if (vanillaFallback) breakConfig.fudgeFactor.coerceAtLeast(1) else breakConfig.fudgeFactor
 	val rebreakable get() = !vanillaInstantBreakable && !vanillaFallback && type == Primary
 	var bypassedDelay = breakConfig.breakMode != BreakMode.OldGrim
 
@@ -148,7 +147,7 @@ class BreakInfo(
 			if (breakConfig.swapMode.isEnabled() && breakConfig.swapMode != BreakConfig.SwapMode.Start) swapStack
 			else player.mainHandStack
 		val breakDelta = request.withSafeAutomated { calcBreakDelta(item) }
-		val progress = (breakDelta * breakingTicks) / (getBreakThreshold() + (breakDelta * effectiveFudgeFactor))
+		val progress = (breakDelta * breakingTicks) / (getBreakThreshold() + (breakDelta * breakConfig.fudgeFactor))
 		return if (progress > 0.0f) (progress * 10.0f).toInt().coerceAtMost(9) else -1
 	}
 
