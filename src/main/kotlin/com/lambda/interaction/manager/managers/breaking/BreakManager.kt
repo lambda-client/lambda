@@ -173,7 +173,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 	 * A finishing swap can make every available decoy instant-breakable. Wait for that
 	 * swap to restore, unless starting this break itself requires the swapped tool.
 	 */
-	internal enum class NewGrimStartMode {
+	private enum class NewGrimStartMode {
 		Decoy,
 		Deferred,
 		Vanilla;
@@ -941,16 +941,16 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 	private fun SafeContext.findDecoyStart(): BlockPos? {
 		val origin = player.blockPos
 
-		for (x in -12..12) {
-			for (y in -6..6) {
-				for (z in -12..12) {
+		(-12..12).forEach { x ->
+			(-6..6).forEach { y ->
+				(-12..12).forEach { z ->
 					val pos = origin.add(x, y, z)
-					if (origin.getSquaredDistance(pos) < 64) continue
+					if (origin.getSquaredDistance(pos) < 64) return@forEach
 
 					val state = world.getBlockState(pos)
-					if (state.isAir) continue
-					if (state.calcItemBlockBreakingDelta(pos, player.mainHandStack) >= 1) continue
-					if ((0..8).none { state.calcItemBlockBreakingDelta(pos, player.inventory.getStack(it)) >= 1 }) continue
+					if (state.isAir) return@forEach
+					if (state.calcItemBlockBreakingDelta(pos, player.mainHandStack) >= 1) return@forEach
+					if ((0..8).none { state.calcItemBlockBreakingDelta(pos, player.inventory.getStack(it)) >= 1 }) return@forEach
 
 					return pos
 				}
