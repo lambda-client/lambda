@@ -37,6 +37,7 @@ class BuildSettings(override val c: Config) : BuildConfig, ConfigBlock {
     @Group(GENERAL_GROUP) override val breakBlocks by c.boolSetting("Break", true, "Break blocks")
     @Group(GENERAL_GROUP) override val placeBlocks by c.boolSetting("Place", true, "Place blocks")
     @Group(GENERAL_GROUP) override val interactBlocks by c.boolSetting("Interact", true, "Interact blocks")
+    @Group(GENERAL_GROUP) override val async by c.boolSetting("Async", true, "Allows the simulation the 50 milliseconds between ticks where nothing changes to avoid lag. This causes a 1 tick wait between starting the module, and it performing actions")
 
     @Group(GENERAL_GROUP) override val pathing by c.boolSetting("Pathing", false, "Path to blocks")
     @Group(GENERAL_GROUP) override val spleefEntities by c.boolSetting("Spleef Entities", false, "Breaks blocks beneath entities blocking placements to get them out of the way")

@@ -19,24 +19,23 @@ package com.lambda.graphics.mc.renderer
 
 import com.lambda.Lambda.mc
 import com.lambda.config.ClientConfig
-import com.lambda.context.SafeContext
+import com.lambda.event.Muteable
 import com.lambda.event.events.RenderEvent
 import com.lambda.event.events.TickEvent
-import com.lambda.event.events.WorldEvent
-import com.lambda.event.listener.UnsafeListener.Companion.listenConcurrentlyUnsafe
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.graphics.RenderMain
 import com.lambda.graphics.mc.RegionRenderer
 import com.lambda.graphics.mc.RenderBuilder
 import com.lambda.graphics.mc.RenderDsl
-import com.lambda.module.Module
 import com.lambda.util.world.FastVector
+import com.lambda.util.world.ScanRegion
+import com.lambda.util.world.ScanUnit
+import com.lambda.util.world.WorldScanner
 import com.lambda.util.world.fastVectorOf
 import com.mojang.blaze3d.buffers.GpuBufferSlice
 import com.mojang.blaze3d.systems.RenderSystem
 import net.minecraft.util.math.ChunkPos
 import net.minecraft.util.math.Vec3d
-import net.minecraft.world.chunk.WorldChunk
 import org.joml.Matrix4f
 import org.joml.Vector3f
 import org.joml.Vector4f
@@ -44,106 +43,59 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedDeque
 
 class ChunkedRenderer(
-	owner: Any,
 	name: String,
 	private val preChunkBuild: (ChunkPos) -> Unit = {},
 	private val preChunkClear: (ChunkPos) -> Unit = {},
 	depthTest: () -> Boolean,
-	pauseUpdates: () -> Boolean,
+	private val muted: () -> Boolean,
 	private val update: RenderBuilder.(FastVector) -> Unit
-) : AbstractRenderer(name, depthTest) {
-	private val chunkMap = ConcurrentHashMap<Long, ChunkData>()
+) : AbstractRenderer(name, depthTest), Muteable {
+	override val isMuted get() = muted()
 
-	private val WorldChunk.chunkKey: Long
-		get() = getChunkKey(pos.x, pos.z)
+	private val meshes = ConcurrentHashMap<Long, ChunkMesh>()
+	private val pendingBuilds = ConcurrentHashMap<Long, ChunkBuild>()
+	private val uploadQueue = ConcurrentLinkedDeque<Long>()
 
-	private val WorldChunk.chunkData
-		get() = chunkMap.getOrPut(chunkKey) { ChunkData(this) }
-
-	private val rebuildSet = ConcurrentHashMap.newKeySet<ChunkData>()
-	private val uploadQueue = ConcurrentLinkedDeque<() -> Unit>()
+	private val scanner =
+		WorldScanner(
+			ScanUnit.Chunk,
+			neighborUpdates = true,
+			neighborLoads = true,
+			scansPerTick = { ClientConfig.chunkRebuildsPerTick },
+			muted = muted,
+			onUpdate = { key, build ->
+				pendingBuilds[key] = build
+				uploadQueue.add(key)
+			},
+			onRemove = ::remove,
+			onClear = ::removeAll
+		) { region -> build(region, depthTest()) }
 
 	init {
-		owner.listenUnsafe<WorldEvent.BlockUpdate.Client>(alwaysListen = true) { event ->
-			val pos = event.pos
-			val world = mc.world ?: return@listenUnsafe
-			world.getWorldChunk(pos)?.chunkData?.markDirty()
-
-			val xInChunk = pos.x and 15
-			val zInChunk = pos.z and 15
-
-			if (xInChunk == 0) world.getWorldChunk(pos.west())?.chunkData?.markDirty()
-			if (xInChunk == 15) world.getWorldChunk(pos.east())?.chunkData?.markDirty()
-			if (zInChunk == 0) world.getWorldChunk(pos.north())?.chunkData?.markDirty()
-			if (zInChunk == 15) world.getWorldChunk(pos.south())?.chunkData?.markDirty()
-		}
-
-		owner.listenUnsafe<WorldEvent.ChunkEvent.Load>(alwaysListen = true) { event -> event.chunk.chunkData.markDirty() }
-		owner.listenUnsafe<WorldEvent.ChunkEvent.Unload>(alwaysListen = true) { event ->
-			chunkMap.remove(event.chunk.chunkKey)?.let { chunkData ->
-				rebuildSet.remove(chunkData)
-				chunkData.clearData()
-			}
-		}
-		owner.listenUnsafe<WorldEvent.Leave>(alwaysListen = true) { clear() }
-		owner.listenUnsafe<WorldEvent.Respawn>(alwaysListen = true) {
-			clear()
-			rebuild()
-		}
-
-		owner.listenConcurrentlyUnsafe<TickEvent.Pre> {
-			if (pauseUpdates()) return@listenConcurrentlyUnsafe
-			val depth = depthTest()
-			rebuildSet.take(ClientConfig.chunkRebuildsPerTick).forEach { chunkData ->
-				if (rebuildSet.remove(chunkData)) chunkData.rebuild(depth)
-			}
-		}
-
-		owner.listenUnsafe<TickEvent.Pre> {
+		listenUnsafe<TickEvent.Pre> {
 			val polls = minOf(ClientConfig.chunkUploadsPerTick, uploadQueue.size)
-			repeat(polls) { uploadQueue.poll()?.invoke() }
+			repeat(polls) { uploadQueue.poll()?.let { upload(it) } }
 		}
 
-		owner.listenUnsafe<RenderEvent.RenderWorld> { render() }
+		listenUnsafe<RenderEvent.RenderWorld> { render() }
 	}
 
-	private fun getChunkKey(chunkX: Int, chunkZ: Int) =
-		(chunkX.toLong() and 0xFFFFFFFFL) or ((chunkZ.toLong() and 0xFFFFFFFFL) shl 32)
+	fun rebuildChunk(x: Int, z: Int) = scanner.markDirty(x, z)
 
-	context(safeContext: SafeContext)
-	fun rebuildChunk(x: Int, z: Int) {
-		safeContext.world.getChunk(x, z)?.chunkData?.markDirty()
-	}
+	fun rebuild() = scanner.rescan()
 
-	fun rebuild() {
-		rebuildSet.clear()
-		mc.world?.chunkManager?.chunks?.let { chunks ->
-			val chunkCount = chunks.chunks.length()
-			(0 until chunkCount).forEach { index ->
-				val chunk = chunks.chunks.get(index) ?: return@forEach
-				chunkMap.putIfAbsent(chunk.chunkKey, ChunkData(chunk))
-			}
-		}
-		rebuildSet.addAll(chunkMap.values)
-	}
-
-	fun clear() {
-		chunkMap.values.forEach { it.clearData() }
-		chunkMap.clear()
-		rebuildSet.clear()
-		uploadQueue.clear()
-	}
+	fun clear() = scanner.clear()
 
 	override fun getRendererTransforms(): List<Pair<RegionRenderer, GpuBufferSlice>> {
 		val cameraPos = mc.gameRenderer?.camera?.pos ?: return emptyList()
 
-		val activeChunks = chunkMap.values.filter { it.renderer.hasData() }
+		val activeChunks = meshes.values.filter { it.renderer.hasData() }
 		if (activeChunks.isEmpty()) return emptyList()
-		
-		return activeChunks.map { chunkData ->
-			val offsetX = (chunkData.originX - cameraPos.x).toFloat()
-			val offsetY = (chunkData.originY - cameraPos.y).toFloat()
-			val offsetZ = (chunkData.originZ - cameraPos.z).toFloat()
+
+		return activeChunks.map { mesh ->
+			val offsetX = (mesh.origin.x - cameraPos.x).toFloat()
+			val offsetY = (mesh.origin.y - cameraPos.y).toFloat()
+			val offsetZ = (mesh.origin.z - cameraPos.z).toFloat()
 
 			val dynamicTransform = RenderSystem.getDynamicUniforms()
 				.write(
@@ -153,42 +105,45 @@ class ChunkedRenderer(
 					Matrix4f()
 				)
 
-			chunkData.renderer to dynamicTransform
+			mesh.renderer to dynamicTransform
 		}
 	}
 
-	private inner class ChunkData(val chunk: WorldChunk) {
-		val originX = (chunk.pos.x shl 4).toDouble()
-		val originY = chunk.bottomY.toDouble()
-		val originZ = (chunk.pos.z shl 4).toDouble()
+	private fun build(region: ScanRegion, depthTest: Boolean): ChunkBuild {
+		val origin =
+			Vec3d(
+				region.minX.toDouble(),
+				region.minY.toDouble(),
+				region.minZ.toDouble()
+			)
+		val scope = RenderBuilder(origin, depthTest = depthTest)
 
+		preChunkBuild(region.chunk.pos)
+		region.forEachPos { x, y, z -> update(scope, fastVectorOf(x, y, z)) }
+
+		return ChunkBuild(origin, scope)
+	}
+
+	private fun upload(key: Long) {
+		val build = pendingBuilds.remove(key) ?: return
+		meshes.getOrPut(key) { ChunkMesh(build.origin) }.renderer.upload(build.scope.collector)
+	}
+
+	private fun remove(key: Long) {
+		pendingBuilds.remove(key)
+		preChunkClear(ChunkPos(key))
+		meshes.remove(key)?.renderer?.clearData()
+	}
+
+	private fun removeAll() {
+		uploadQueue.clear()
+		(meshes.keys + pendingBuilds.keys).forEach { remove(it) }
+	}
+
+	private class ChunkBuild(val origin: Vec3d, val scope: RenderBuilder)
+
+	private class ChunkMesh(val origin: Vec3d) {
 		val renderer = RegionRenderer()
-
-		fun markDirty() {
-			rebuildSet.add(this)
-		}
-
-		fun rebuild(depthTest: Boolean) {
-			val chunkOriginVec = Vec3d(originX, originY, originZ)
-			val scope = RenderBuilder(chunkOriginVec, depthTest = depthTest)
-
-			preChunkBuild(chunk.pos)
-
-			(chunk.pos.startX..chunk.pos.endX).forEach { x ->
-				(chunk.pos.startZ..chunk.pos.endZ).forEach { z ->
-					(chunk.bottomY..chunk.height).forEach { y ->
-						update(scope, fastVectorOf(x, y, z))
-					}
-				}
-			}
-
-			uploadQueue.add { renderer.upload(scope.collector) }
-		}
-
-		fun clearData() {
-			preChunkClear(chunk.pos)
-			renderer.clearData()
-		}
 	}
 
 	companion object {
@@ -198,13 +153,8 @@ class ChunkedRenderer(
 			preChunkBuild: (ChunkPos) -> Unit = {},
 			preChunkClear: (ChunkPos) -> Unit = {},
 			depthTest: () -> Boolean = { false },
-			pauseUpdates: () -> Boolean = { false },
+			muted: () -> Boolean = { (this as? Muteable)?.isMuted == true },
 			update: RenderBuilder.(FastVector) -> Unit
-		) = ChunkedRenderer(this, name, preChunkBuild, preChunkClear, depthTest, pauseUpdates, update).also { renderer ->
-			(this as? Module)?.let { module ->
-				module.onEnable { renderer.rebuild() }
-				module.onDisable { renderer.clear() }
-			}
-		}
+		) = ChunkedRenderer(name, preChunkBuild, preChunkClear, depthTest, muted, update)
 	}
 }

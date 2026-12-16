@@ -57,7 +57,7 @@ object FriendHandler : Config(
         return befriend(profile.id)
     }
 
-    fun befriend(uuid: UUID) = if (!isFriend(uuid)) friends.add(uuid) else false
+    fun befriend(uuid: UUID) = !isFriend(uuid) && friends.add(uuid)
 
     fun unfriend(profile: GameProfile): Boolean {
         cachedProfiles.remove(profile.id)
