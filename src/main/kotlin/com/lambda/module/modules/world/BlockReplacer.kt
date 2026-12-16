@@ -40,7 +40,7 @@ import net.minecraft.util.math.BlockPos
 @Suppress("unused")
 object BlockReplacer : Module(
 	name = "BlockReplacer",
-	description = "Replaces block A with block B around the player",
+	description = "Replaces 'from' blocks with 'to' blocks around the player",
 	tag = ModuleTag.WORLD
 ) {
 	private val range by intSetting("Range", 5, 1..7, 1)
@@ -63,6 +63,8 @@ object BlockReplacer : Module(
 					}
 
 					if (from === to) return@tickingBlueprint EMPTY_STRUCTURE
+
+					val target = TargetState.Block(to)
 					val replaceBlocks = BlockPos.iterateOutwards(player.blockPos, range, range, range)
 						.map { it.blockPos }
 						.asSequence()
@@ -72,7 +74,7 @@ object BlockReplacer : Module(
 									(!onlyTopLayer || (blockState(up).isAir && !replace.contains(up)))) ||
 									replace.contains(it)
 						}
-						.associateWith { TargetState.Block(to) }
+						.associateWith { target }
 
 					replace.addAll(replaceBlocks.keys)
 					replaceBlocks
