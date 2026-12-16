@@ -24,6 +24,7 @@ import com.lambda.util.world.ScanRegion
 import com.lambda.util.world.WorldScanner
 import net.minecraft.block.Block
 import net.minecraft.block.BlockState
+import net.minecraft.item.ItemStack
 import net.minecraft.util.math.BlockPos
 import java.util.concurrent.ConcurrentHashMap
 
@@ -49,10 +50,9 @@ object DecoyBlockHandler : Loadable {
 	}
 
 	context(safeContext: SafeContext)
-	fun findDecoy(): BlockPos? {
+	fun findDecoy(heldStack: ItemStack = safeContext.player.mainHandStack): BlockPos? {
 		val player = safeContext.player
 		val origin = player.blockPos
-		val heldStack = player.mainHandStack
 		val hotbarStacks = (0..8).map { player.inventory.getStack(it) }
 
 		sectionsByBlock.forEach { (block, keys) ->
