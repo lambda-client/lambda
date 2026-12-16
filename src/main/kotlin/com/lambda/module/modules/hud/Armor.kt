@@ -28,7 +28,6 @@ import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.gui.component.ItemIcon
 import com.lambda.gui.core.observe
 import com.lambda.gui.core.observeSafe
-import com.lambda.gui.hud.HudText
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleTag
 import com.lambda.util.NamedEnum

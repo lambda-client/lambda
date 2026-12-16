@@ -17,8 +17,8 @@
 
 package com.lambda.config.settings
 
-import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.lambda.config.Config

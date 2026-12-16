@@ -21,7 +21,6 @@ import com.lambda.Lambda.mc
 import com.lambda.config.Group
 import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.blocks.WorldLineSettings
-import com.lambda.config.entries.onValueChange
 import com.lambda.config.forEachSetting
 import com.lambda.config.hideAllExcept
 import com.lambda.config.settings.comparable.boolSetting
@@ -79,8 +78,6 @@ object Printer : Module(
 	private val baritoneSelection by boolSetting("Baritone Selection", false, "Restricts block breaking and placing to your baritone selection")
 	private val inverseSelection by boolSetting("Inverse Selection", false, "Break and place blocks outside of the baritone selection and ignores blocks inside") { baritoneSelection }
 	private val sneakLowersFlatten by boolSetting("Sneak Lowers Flatten", false, "When enabled, sneaking will lower the flattening level by 1, allowing you to mine the block below you")
-	private val async by boolSetting("Async", true, "Allows the simulation the 50 milliseconds between ticks where nothing changes to avoid lag. This causes a 1 tick wait between starting the module, and it performing actions")
-		.onValueChange { _, _ -> if (buildTask != null) startBuildTask() }
 
 	private const val RENDERS_GROUP = "Renders"
 	@Group(RENDERS_GROUP) private val reachCircle by boolSetting("Reach Circle", false, "Draws a circle around the player, showing the range at which they can place blocks with Printer")
@@ -149,17 +146,18 @@ object Printer : Module(
 			return
 		}
 		buildTask?.cancel()
-		buildTask = tickingBlueprint {
-			val schematicWorld = SchematicWorldHandler.getSchematicWorld() ?: return@tickingBlueprint emptyMap()
-			BlockPos.iterateOutwards(player.blockPos, range, range, range)
-				.map { it.blockPos }
-				.asSequence()
-				.filter { pos -> !baritoneSelection || isInBaritoneSelection(pos) != inverseSelection }
-				.filter { DataManager.getRenderLayerRange().isPositionWithinRange(it) && inSchematic(it) }
-				.associateWith { TargetState.State(schematicWorld.getBlockState(it)) }
-				.filter { air || !it.value.blockState.isAir }
-		}.build(finishOnDone = false, async = async) { filterBuildResults(it) }
-			.start()
+		buildTask =
+			tickingBlueprint {
+				val schematicWorld = SchematicWorldHandler.getSchematicWorld() ?: return@tickingBlueprint emptyMap()
+				BlockPos.iterateOutwards(player.blockPos, range, range, range)
+					.map { it.blockPos }
+					.asSequence()
+					.filter { pos -> !baritoneSelection || isInBaritoneSelection(pos) != inverseSelection }
+					.filter { DataManager.getRenderLayerRange().isPositionWithinRange(it) && inSchematic(it) }
+					.associateWith { TargetState.State(schematicWorld.getBlockState(it)) }
+					.filter { air || !it.value.blockState.isAir }
+			}.build(finishOnDone = false) { filterBuildResults(it) }
+				.start()
 	}
 
 	/**

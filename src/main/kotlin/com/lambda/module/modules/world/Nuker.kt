@@ -144,7 +144,7 @@ object Nuker : Module(
 			}
 
 			selection
-		}.build(finishOnDone = false, async = async)
+		}.build(finishOnDone = false)
 			.start()
 	}
 

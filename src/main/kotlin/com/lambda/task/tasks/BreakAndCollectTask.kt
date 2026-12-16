@@ -43,7 +43,6 @@ context(automated: Automated)
 fun breakAndCollect(
 	positions: Collection<BlockPos>,
 	finishOnDone: Boolean = true,
-	async: Boolean = false,
 	finishOnFull: Boolean = false,
 	dropPickupConfig: ItemPickupConfig = ItemPickupConfig.DEFAULT,
 	breakCallbacks: (BreakRequestBuilder.() -> Unit)? = null,
@@ -52,7 +51,6 @@ fun breakAndCollect(
 ) = BreakAndCollectTask(
 	positions,
 	finishOnDone,
-	async,
 	finishOnFull,
 	dropPickupConfig,
 	breakCallbacks,
@@ -78,7 +76,6 @@ data class BreakAndCollectOutcome(
 class BreakAndCollectTask @TaskMarker internal constructor(
 	private val positions: Collection<BlockPos>,
 	private val finishOnDone: Boolean = true,
-	private val async: Boolean = false,
 	private val finishOnFull: Boolean = false,
 	private val dropPickupConfig: ItemPickupConfig = ItemPickupConfig.DEFAULT,
 	private val breakCallbacks: (BreakRequestBuilder.() -> Unit)? = null,
@@ -128,7 +125,6 @@ class BreakAndCollectTask @TaskMarker internal constructor(
 			.toBlueprint()
 			.build(
 				finishOnDone = finishOnDone,
-				async = async,
 				breakCallbacks = {
 					breakCallbacks?.invoke(this)
 					onItemDrop {
@@ -196,7 +192,7 @@ class BreakAndCollectTask @TaskMarker internal constructor(
 
 	private fun pickedUp() = pickups.map { (slot, stack) -> PickedUpItem(stack.copy(), slot) }
 
-	private fun SafeContext.complete(structure: Structure) {
+	private fun complete(structure: Structure) {
 		validatePickups()
 		success(BreakAndCollectOutcome(structure, pickedUp(), drops.filter { !it.isRemoved }))
 	}
