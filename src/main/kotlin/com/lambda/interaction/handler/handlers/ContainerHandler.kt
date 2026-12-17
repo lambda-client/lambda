@@ -88,16 +88,14 @@ object ContainerHandler : Loadable {
 
 	init {
 		listen<WorldEvent.Join> {
+			resetInteraction()
 			ContainerSerializer.prepareIndex()
 			ContainerSerializer.loadEnderChest()
 		}
 
 		listenUnsafe<WorldEvent.Leave> {
 			ContainerSerializer.reset()
-			lastInteractedBlockEntity = null
-			pendingInteractedBlockEntity = null
-			interactedSyncId = 0
-			accessedPlacedContainer = null
+			resetInteraction()
 		}
 
 		listen<PacketEvent.Send.Post> { event ->
@@ -169,6 +167,13 @@ object ContainerHandler : Loadable {
 				Lambda.LOG.warn("Failed to clean up ghost containers for chunk ${chunk.pos}", e)
 			}
 		}
+	}
+
+	private fun resetInteraction() {
+		lastInteractedBlockEntity = null
+		pendingInteractedBlockEntity = null
+		interactedSyncId = 0
+		accessedPlacedContainer = null
 	}
 
 	@ContainerDslMarker

@@ -24,6 +24,7 @@ import com.lambda.event.events.TickEvent
 import com.lambda.event.events.WorldEvent
 import com.lambda.event.listener.SafeListener.Companion.listenConcurrently
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
+import com.lambda.util.world.WorldUtils.forEachLoadedChunk
 import net.minecraft.block.BlockState
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.ChunkPos
@@ -79,6 +80,8 @@ class WorldScanner<T : Any>(
 
 		listenUnsafe<WorldEvent.Leave>(alwaysListen = true) { clear() }
 
+		listenUnsafe<WorldEvent.Join>(alwaysListen = true) { clear() }
+
 		listenUnsafe<WorldEvent.Respawn>(alwaysListen = true) {
 			clear()
 			rescan()
@@ -133,10 +136,7 @@ class WorldScanner<T : Any>(
 	}
 
 	fun rescan() {
-		val chunks = mc.world?.chunkManager?.chunks?.chunks ?: return
-		(0 until chunks.length()).forEach { index ->
-			chunks.get(index)?.let { markDirty(it) }
-		}
+		mc.world?.forEachLoadedChunk { markDirty(it) }
 	}
 
 	fun clear() {

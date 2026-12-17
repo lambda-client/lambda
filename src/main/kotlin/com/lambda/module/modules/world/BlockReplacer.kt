@@ -18,6 +18,7 @@
 package com.lambda.module.modules.world
 
 import com.lambda.config.automation.setDefaultAutomationConfig
+import com.lambda.config.editTypedSettings
 import com.lambda.config.entries.onValueChange
 import com.lambda.config.hide
 import com.lambda.config.hideBlock
@@ -61,6 +62,12 @@ object BlockReplacer : Module(
 			.withEdits {
 				hideBlock(::eatConfig)
 				hide(buildConfig::spleefEntities)
+				breakConfig.apply {
+					editTypedSettings(::avoidFluids, ::fillFluids) {
+						defaultValue(false)
+						hide()
+					}
+				}
 			}
 
 		listen<TickEvent.Pre> {

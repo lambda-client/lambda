@@ -24,7 +24,7 @@ vec2 inwardNormal(vec2 from, vec2 to, float winding) {
 
 out vec4 v_Color;
 
-void main() {
+void place() {
     mat4 transform = ProjMat * ModelViewMat;
     vec4 clip = transform * vec4(Position + ModelOffset, 1.0);
     
@@ -82,4 +82,9 @@ void main() {
     vec4 expanded = clip + edgeNext * stepNext + edgePrevious * stepPrevious;
     if (expanded.w >= NEAR_CLIP) gl_Position = expanded;
 #endif
+}
+
+void main() {
+    place();
+    gl_Position.z = min(gl_Position.z, gl_Position.w);
 }

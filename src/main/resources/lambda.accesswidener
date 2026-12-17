@@ -37,6 +37,8 @@ transitive-accessible method net/minecraft/block/ChestBlock getNeighborChestDire
 transitive-accessible method net/minecraft/block/RedstoneWireBlock getPlacementState (Lnet/minecraft/world/BlockView;Lnet/minecraft/block/BlockState;Lnet/minecraft/util/math/BlockPos;)Lnet/minecraft/block/BlockState;
 transitive-accessible field net/minecraft/block/TrapdoorBlock blockSetType Lnet/minecraft/block/BlockSetType;
 transitive-accessible field net/minecraft/block/AbstractBlock collidable Z
+transitive-accessible class net/minecraft/world/chunk/PalettedContainer$Data
+transitive-accessible field net/minecraft/world/chunk/PalettedContainer data Lnet/minecraft/world/chunk/PalettedContainer$Data;
 
 # Entity
 transitive-accessible field net/minecraft/entity/projectile/FireworkRocketEntity shooter Lnet/minecraft/entity/LivingEntity;

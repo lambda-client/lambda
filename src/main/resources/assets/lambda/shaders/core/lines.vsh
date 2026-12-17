@@ -87,7 +87,7 @@ void main() {
     vec4 clip = isStart ? clipStart : clipEnd;
     vec2 ndc = pixel / ScreenSize * 2.0 - 1.0;
     
-    gl_Position = vec4(ndc * clip.w, clip.z, clip.w);
+    gl_Position = vec4(ndc * clip.w, min(clip.z, clip.w), clip.w);
     
     mat4 projInv = inverse(ProjMat);
     v_NearPoint = projInv * vec4(ndc, -1.0, 1.0);

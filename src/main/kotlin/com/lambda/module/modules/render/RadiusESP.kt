@@ -36,6 +36,7 @@ import com.lambda.module.ModuleTag
 import com.lambda.threading.runSafe
 import com.lambda.util.BlockUtils.blockState
 import com.lambda.util.math.setAlpha
+import com.lambda.util.world.WorldUtils.forEachLoadedChunk
 import com.lambda.util.world.toBlockPos
 import net.minecraft.block.Blocks
 import net.minecraft.block.entity.BeaconBlockEntity
@@ -88,9 +89,8 @@ object RadiusESP : Module(
 		immediateRenderer("RadiusESP Immediate Renderer") {
 			if (!beacons) return@immediateRenderer
 			runSafe {
-				val chunks = world.chunkManager.chunks.chunks
-				(0 until chunks.length()).forEach { chunk ->
-					chunks.get(chunk)?.blockEntities?.values?.forEach { blockEntity ->
+				world.forEachLoadedChunk { chunk ->
+					chunk.blockEntities.values.forEach { blockEntity ->
 						val beacon = blockEntity as? BeaconBlockEntity ?: return@forEach
 						val level = beacon.level
 						if (!showMaxBeaconRange) {

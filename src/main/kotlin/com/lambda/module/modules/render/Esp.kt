@@ -40,6 +40,7 @@ import com.lambda.module.ModuleTag
 import com.lambda.threading.runSafe
 import com.lambda.util.NamedEnum
 import com.lambda.util.math.setAlpha
+import com.lambda.util.world.WorldUtils.forEachLoadedChunk
 import net.minecraft.block.entity.BlockEntity
 import net.minecraft.entity.Entity
 import net.minecraft.util.math.Box
@@ -106,9 +107,8 @@ object Esp : Module(
 						{ listOf(it.interpolatedBox) }
 					)
 				}
-				val chunks = world.chunkManager.chunks.chunks
-				(0 until chunks.length()).forEach { chunk ->
-					chunks.get(chunk)?.blockEntities?.values?.forEach { blockEntity ->
+				world.forEachLoadedChunk { chunk ->
+					chunk.blockEntities.values.forEach { blockEntity ->
 						if (!entitySettings.isSelected(blockEntity)) return@forEach
 						val color = entityColors.getColor(blockEntity)
 						drawEsp<BlockEntity>(
