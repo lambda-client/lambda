@@ -23,10 +23,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -55,11 +53,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -193,11 +193,8 @@ internal fun CategoryWindow(
 			}
 			.window(colors.surface, colors.border, RoundedCornerShape(Look.windowRounding))
 	) {
-		Text(
-			text = tag.name,
-			color = colors.onHeader,
-			style = Type.title.shadowed(),
-			maxLines = 1,
+		Box(
+			contentAlignment = textAlignment(),
 			modifier = Modifier
 				.fillMaxWidth()
 				.background(colors.header)
@@ -214,7 +211,14 @@ internal fun CategoryWindow(
 					place(shownPosition,!collapsed)
 				})
 				.padding(horizontal = Look.modulePadding, vertical = 2.dp)
-		)
+		) {
+			Text(
+				text = tag.name,
+				color = colors.onHeader,
+				style = Type.title.shadowed(),
+				maxLines = 1
+			)
+		}
 
 		val shown = LocalShown.current
 		val folding = LambdaGui.foldsClosed
@@ -273,6 +277,10 @@ internal fun CategoryWindow(
 	}
 }
 
+private fun textAlignment() =
+	if (Look.centerCategoryText) Centered.BOTH
+	else Centered.START
+
 @Composable
 private fun ModuleRow(
 	module: Module,
@@ -309,9 +317,22 @@ private fun ModuleRow(
 	}
 
 	Tooltip(module.description, Modifier.fillMaxWidth()) {
-		Row(
-			verticalAlignment = Centered.VERTICALLY,
-			horizontalArrangement = Arrangement.spacedBy(FAVORITE_GAP),
+		val content =
+			when {
+				enabled -> colors.onModuleEnabled
+				isEdited -> colors.onSurface
+				else -> colors.onSurfaceVariant
+			}
+		val centered = Look.centerCategoryText
+		Layout(
+			content = {
+				SlidingText(
+					text = module.name,
+					color = content,
+					style = Type.body.shadowed(),
+				)
+				if (favorite) Star()
+			},
 			modifier = Modifier
 				.fillMaxWidth()
 				.then(
@@ -332,21 +353,21 @@ private fun ModuleRow(
 				.then(if (Look.emboss) Modifier.background(EMBOSS) else Modifier)
 				.heightIn(min = Look.rowHeight + end)
 				.padding(start = Look.modulePadding, end = Look.modulePadding, bottom = end)
-		) {
-			val content =
-				when {
-					enabled -> colors.onModuleEnabled
-					isEdited -> colors.onSurface
-					else -> colors.onSurfaceVariant
-				}
-			Box(Modifier.weight(1f), contentAlignment = Centered.START) {
-				SlidingText(
-					text = module.name,
-					color = content,
-					style = Type.body.shadowed(),
-				)
+		) { measurables, constraints ->
+			val width = constraints.maxWidth
+			val star = measurables.getOrNull(1)?.measure(Constraints())
+			val reserved = star?.let { it.width + FAVORITE_GAP.roundToPx() } ?: 0
+			val room = (width - reserved).coerceAtLeast(0)
+			val natural = measurables.first().maxIntrinsicWidth(constraints.maxHeight)
+			val left =
+				if (centered) ((width - natural) / 2).coerceIn(0, room)
+				else 0
+			val name = measurables.first().measure(Constraints(maxWidth = room - left))
+			val height = maxOf(name.height, star?.height ?: 0).coerceIn(constraints.minHeight, constraints.maxHeight)
+			layout(width, height) {
+				name.place(left, Centered.VERTICALLY.align(name.height, height))
+				star?.place(width - star.width, Centered.VERTICALLY.align(star.height, height))
 			}
-			if (favorite) Star()
 		}
 	}
 }

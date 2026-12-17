@@ -145,6 +145,7 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 	@Tab(STYLE_TAB) @Group(LAYOUT_GROUP) val windowGap by floatSetting("Window Gap", 2f, 0f..20f, 1f, "Room between the category windows in their row, and what one snaps to beside another")
 	@Tab(STYLE_TAB) @Group(LAYOUT_GROUP) val windowTop by floatSetting("Window Top", 94f, 20f..300f, 2f, "How far down the screen the row of category windows starts, for those that have not been moved")
 	@Tab(STYLE_TAB) @Group(LAYOUT_GROUP) val modulePadding by floatSetting("Module Padding", 4f, 0f..12f, 0.5f, "Room to either side of a module's name, and of its category's")
+	@Tab(STYLE_TAB) @Group(LAYOUT_GROUP) val centerCategoryText by boolSetting("Center Category Text", false, "Centres the title of a category window and the names of its modules, where otherwise they start at its left")
 	@Tab(STYLE_TAB) @Group(LAYOUT_GROUP) val panelPadding by floatSetting("Panel Padding", 4f, 0f..12f, 0.5f, "Room around the settings in a module's settings panel")
 	@Tab(STYLE_TAB) @Group(LAYOUT_GROUP) val settingSpacing by floatSetting("Setting Spacing", 1f, 0f..6f, 0.5f, "Room between one setting and the next")
 	@Tab(STYLE_TAB) @Group(LAYOUT_GROUP) val groupIndent by floatSetting("Group Indent", 5f, 0f..12f, 0.5f, "How far the settings of a group are set in behind its bar")

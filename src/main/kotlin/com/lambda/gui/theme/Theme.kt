@@ -128,6 +128,7 @@ internal object Look {
 	val windowGap by style { GuiConfig.windowGap.dp }
 	val windowTop by style { GuiConfig.windowTop.dp }
 	val modulePadding by style { GuiConfig.modulePadding.dp }
+	val centerCategoryText by style { GuiConfig.centerCategoryText }
 	val panelPadding by style { GuiConfig.panelPadding.dp }
 	val settingSpacing by style { GuiConfig.settingSpacing.dp }
 	val groupIndent by style { GuiConfig.groupIndent.dp }

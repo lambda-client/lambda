@@ -109,11 +109,12 @@ internal object Search {
 
 			ModuleRegistry.modules.forEach { module ->
 				if (hidden(module)) return@forEach
+				val name = module.name.lowercase()
 				consider(
 					{ Result.OfModule(module) },
 					if (module is HudModule) HUD_MODULE_BONUS else MODULE_BONUS,
 					OWN_PLACE,
-					module.isFavorite || module.name.lowercase() == query,
+					name == query || (module.isFavorite && (query in name)),
 					module.name,
 					module.tag.name
 				)
