@@ -80,6 +80,7 @@ data class Palette(
 	val onHeader: Color,
 	val moduleEnabled: Color,
 	val onModuleEnabled: Color,
+	val favorite: Color,
 	val control: Color,
 	val controlSelected: Color,
 	val onControl: Color,

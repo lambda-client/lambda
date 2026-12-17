@@ -147,6 +147,7 @@ abstract class Module(
         .onRelease { if (disableOnRelease) disable() }
     val disableOnReleaseSetting = boolSetting("Disable On Release", false) { false }
     val showInClickGui = boolSetting("Show In Click GUI", true, "Shows the module in the ClickGui layout") { false }
+	val favoriteSetting = boolSetting("Favorite", false, "Marks the module with a star and lists it first in search results") { false }
 
 	var isEnabled: Boolean
 		get() = alwaysEnabled || isEnabledSetting.value
@@ -157,6 +158,7 @@ abstract class Module(
 
     val keybind by keybindSetting
     val disableOnRelease by disableOnReleaseSetting
+	var isFavorite by favoriteSetting
 
     override val isMuted: Boolean
         get() = !isEnabled && !alwaysListening

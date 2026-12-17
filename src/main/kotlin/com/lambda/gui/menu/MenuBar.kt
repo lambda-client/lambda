@@ -78,6 +78,7 @@ import com.lambda.gui.component.MenuDivider
 import com.lambda.gui.component.MenuItem
 import com.lambda.gui.component.MenuLabel
 import com.lambda.gui.component.MenuState
+import com.lambda.gui.component.Star
 import com.lambda.gui.component.Submenu
 import com.lambda.gui.component.Suggestions
 import com.lambda.gui.component.Text
@@ -115,6 +116,7 @@ private val ICON_SIZE = 9.dp
 private val SEARCH_WIDTH = 150.dp
 private val RESULTS_WIDTH = 260.dp
 private val RESULT_GAP = 10.dp
+private val FAVORITE_GAP = 3.dp
 
 @Composable
 internal fun MenuBar(modifier: Modifier = Modifier) {
@@ -305,6 +307,10 @@ private fun ResultRow(
 			.padding(horizontal = 5.dp, vertical = 1.dp)
 	) {
 		Text(result.name, maxLines = 1)
+		if (result is Search.Result.OfModule && result.module.isFavorite) {
+			Spacer(Modifier.width(FAVORITE_GAP))
+			Star()
+		}
 		Spacer(Modifier.width(RESULT_GAP))
 		Box(Modifier.weight(1f), contentAlignment = Centered.END) {
 			Text(

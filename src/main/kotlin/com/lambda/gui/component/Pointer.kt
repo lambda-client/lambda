@@ -49,6 +49,7 @@ fun Modifier.mouseClickable(
 	enabled: Boolean = true,
 	keyboard: Boolean = true,
 	onRightClick: (() -> Unit)? = null,
+	onMiddleClick: (() -> Unit)? = null,
 	onClick: (() -> Unit)? = null,
 ): Modifier =
 	if (!enabled) this
@@ -58,6 +59,7 @@ fun Modifier.mouseClickable(
 			when (button) {
 				PointerButton.Primary -> onClick
 				PointerButton.Secondary -> onRightClick
+				PointerButton.Tertiary -> onMiddleClick
 				else -> null
 			}
 		}

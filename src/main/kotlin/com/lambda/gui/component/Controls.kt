@@ -65,11 +65,16 @@ import androidx.compose.ui.unit.dp
 import com.lambda.gui.theme.LambdaTheme
 import com.lambda.gui.theme.LocalContentColor
 import com.lambda.gui.theme.Look
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private const val TOGGLE_MILLIS = 150
 private val SECTION_BAR = 1.dp
 private val LABEL_GAP = 3.dp
 private val LEADING_GAP = 3.dp
+private const val STAR_POINTS = 5
+private const val STAR_INSET = 0.45f
 
 @Composable
 fun Button(
@@ -146,6 +151,29 @@ fun Chevron(
 				moveTo(size.width * 0.2f, size.height * 0.1f)
 				lineTo(size.width * 0.9f, size.height * 0.5f)
 				lineTo(size.width * 0.2f, size.height * 0.9f)
+				close()
+			},
+			color = color
+		)
+	}
+}
+
+@Composable
+fun Star(modifier: Modifier = Modifier, color: Color = LambdaTheme.colors.favorite) {
+	Canvas(modifier.size(6.dp)) {
+		val outer = size.minDimension / 2
+		drawPath(
+			path = Path().apply {
+				repeat(STAR_POINTS * 2) {
+					val reach =
+						if (it % 2 == 0) outer
+						else outer * STAR_INSET
+					val angle = ((it * PI) / STAR_POINTS) - (PI / 2)
+					val x = center.x + (reach * cos(angle)).toFloat()
+					val y = center.y + (reach * sin(angle)).toFloat()
+					if (it == 0) moveTo(x, y)
+					else lineTo(x, y)
+				}
 				close()
 			},
 			color = color

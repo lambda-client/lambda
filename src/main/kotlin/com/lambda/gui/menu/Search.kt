@@ -82,11 +82,11 @@ internal object Search {
 		if (query.isEmpty()) return emptyList()
 		val needle = query.lowercase()
 		return rank(needle, lenient = false).ifEmpty { rank(needle, lenient = true) }
-			.sortedWith(compareByDescending<Ranked> { it.score }.thenBy { it.place })
+			.sortedWith(compareByDescending<Ranked> { it.leads }.thenByDescending { it.score }.thenBy { it.place })
 			.map { it.result }
 	}
 
-	private class Ranked(val result: Result, val score: Int, val place: Int)
+	private class Ranked(val result: Result, val score: Int, val place: Int, val leads: Boolean)
 
 	private fun place(config: Config) =
 		when {
@@ -97,9 +97,9 @@ internal object Search {
 
 	private fun rank(query: String, lenient: Boolean): List<Ranked> =
 		buildList {
-			fun consider(result: () -> Result, bonus: Int, place: Int, vararg names: String) {
+			fun consider(result: () -> Result, bonus: Int, place: Int, leads: Boolean, vararg names: String) {
 				val score = names.maxOf { score(query, it.lowercase(), lenient) }
-				if (score > 0) add(Ranked(result(), score + bonus, place))
+				if (score > 0) add(Ranked(result(), score + bonus, place, leads))
 			}
 
 			fun hidden(config: Any) =
@@ -113,6 +113,7 @@ internal object Search {
 					{ Result.OfModule(module) },
 					if (module is HudModule) HUD_MODULE_BONUS else MODULE_BONUS,
 					OWN_PLACE,
+					module.isFavorite || module.name.lowercase() == query,
 					module.name,
 					module.tag.name
 				)
@@ -123,6 +124,7 @@ internal object Search {
 						{ Result.OfCommand(command) },
 						COMMAND_BONUS,
 						OWN_PLACE,
+						false,
 						command.name,
 						*command.aliases.toTypedArray()
 					)
@@ -144,6 +146,7 @@ internal object Search {
 								},
 								0,
 								place(config),
+								false,
 								setting.name
 							)
 						}

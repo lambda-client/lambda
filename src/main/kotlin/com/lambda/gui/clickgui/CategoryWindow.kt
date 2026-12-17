@@ -23,8 +23,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -69,6 +71,7 @@ import com.lambda.gui.component.Centered
 import com.lambda.gui.component.LocalKeyboardReachable
 import com.lambda.gui.component.ScrollColumn
 import com.lambda.gui.component.SlidingText
+import com.lambda.gui.component.Star
 import com.lambda.gui.component.Text
 import com.lambda.gui.component.Tooltip
 import com.lambda.gui.component.hoverHighlight
@@ -91,6 +94,7 @@ import kotlin.math.roundToInt
 
 private val REACH = 40.dp
 private const val IN_ROW = 1.5f
+private val FAVORITE_GAP = 3.dp
 private val EMBOSS =
 	Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent))
 
@@ -282,6 +286,7 @@ private fun ModuleRow(
 		if (isLast && Look.outlines) Look.outlineWidth
 		else 0.dp
 	val enabled by observe { module.isEnabled }
+	val favorite by observe { module.isFavorite }
 	val fill =
 		if (enabled) colors.moduleEnabled
 		else Color.Transparent
@@ -304,8 +309,9 @@ private fun ModuleRow(
 	}
 
 	Tooltip(module.description, Modifier.fillMaxWidth()) {
-		Box(
-			contentAlignment = Centered.START,
+		Row(
+			verticalAlignment = Centered.VERTICALLY,
+			horizontalArrangement = Arrangement.spacedBy(FAVORITE_GAP),
 			modifier = Modifier
 				.fillMaxWidth()
 				.then(
@@ -316,7 +322,7 @@ private fun ModuleRow(
 					}
 				)
 				.bringIntoViewRequester(intoView)
-				.mouseClickable(onRightClick = onEdit) {
+				.mouseClickable(onRightClick = onEdit, onMiddleClick = { module.isFavorite = !favorite }) {
 					if (module.alwaysEnabled) onEdit() else module.toggle()
 				}
 				.background(fill)
@@ -327,15 +333,20 @@ private fun ModuleRow(
 				.heightIn(min = Look.rowHeight + end)
 				.padding(start = Look.modulePadding, end = Look.modulePadding, bottom = end)
 		) {
-			SlidingText(
-				text = module.name,
-				color = when {
+			val content =
+				when {
 					enabled -> colors.onModuleEnabled
 					isEdited -> colors.onSurface
 					else -> colors.onSurfaceVariant
-				},
-				style = Type.body.shadowed(),
-			)
+				}
+			Box(Modifier.weight(1f), contentAlignment = Centered.START) {
+				SlidingText(
+					text = module.name,
+					color = content,
+					style = Type.body.shadowed(),
+				)
+			}
+			if (favorite) Star()
 		}
 	}
 }

@@ -189,6 +189,7 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 			onHeader = Color(255, 246, 248),
 			moduleEnabled = Color(161, 42, 75),
 			onModuleEnabled = Color(255, 240, 244),
+			favorite = Color(255, 205, 96),
 			control = Color(214, 77, 113),
 			controlSelected = Color(92, 64, 75),
 			onControl = Color(246, 236, 239),
@@ -215,6 +216,7 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 			onHeader = Color(255, 250, 251),
 			moduleEnabled = Color(232, 84, 126),
 			onModuleEnabled = Color(255, 250, 251),
+			favorite = Color(255, 196, 61),
 			control = Color(240, 139, 166),
 			controlSelected = Color(224, 197, 206),
 			onControl = Color(61, 40, 47),
@@ -340,6 +342,7 @@ class PaletteSettings(
 	onHeader: Color,
 	moduleEnabled: Color,
 	onModuleEnabled: Color,
+	favorite: Color,
 	control: Color,
 	controlSelected: Color,
 	onControl: Color,
@@ -361,6 +364,7 @@ class PaletteSettings(
 	private val onHeader by c.colorSetting("On Header", onHeader)
 	private val moduleEnabled by c.colorSetting("Module Enabled", moduleEnabled)
 	private val onModuleEnabled by c.colorSetting("On Module Enabled", onModuleEnabled)
+	private val favorite by c.colorSetting("Favorite", favorite, "The star on a favorited module")
 	private val control by c.colorSetting("Control", control, "Fill of dropdowns, buttons and key caps")
 	private val controlSelected by c.colorSetting("Control Selected", controlSelected, "Fill of the entry of a menu or list that is chosen or under the pointer")
 	private val onControl by c.colorSetting("On Control", onControl)
@@ -384,6 +388,7 @@ class PaletteSettings(
 			onHeader = onHeader.toCompose(),
 			moduleEnabled = moduleEnabled.toCompose(),
 			onModuleEnabled = onModuleEnabled.toCompose(),
+			favorite = favorite.toCompose(),
 			control = control.toCompose(),
 			controlSelected = controlSelected.toCompose(),
 			onControl = onControl.toCompose(),
