@@ -17,10 +17,14 @@
 
 package com.lambda.module.modules.world
 
+import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.entries.onValueChange
+import com.lambda.config.hide
+import com.lambda.config.hideBlock
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.complex.blockSetting
 import com.lambda.config.settings.numeric.intSetting
+import com.lambda.config.withEdits
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.interaction.construction.blueprint.EMPTY_STRUCTURE
@@ -53,6 +57,12 @@ object BlockReplacer : Module(
 	private val replace = hashSetOf<BlockPos>()
 
 	init {
+		setDefaultAutomationConfig()
+			.withEdits {
+				hideBlock(::eatConfig)
+				hide(buildConfig::spleefEntities)
+			}
+
 		listen<TickEvent.Pre> {
 			if (task?.isActive == true) return@listen
 			task =
