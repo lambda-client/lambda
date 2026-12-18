@@ -29,9 +29,10 @@ import androidx.compose.ui.unit.dp
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.gui.component.ItemIcon
 import com.lambda.gui.core.observe
-import com.lambda.gui.core.observeSafe
+import com.lambda.gui.core.observeStack
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleTag
+import com.lambda.threading.runSafe
 import net.minecraft.item.ItemStack
 
 @Suppress("unused")
@@ -71,7 +72,7 @@ object Inventory : HudModule(
 
 	@Composable
 	private fun Slot(index: Int, snapped: Boolean) {
-		val stack by observeSafe({ a, b -> a === b }) { player.inventory.getStack(index) }
-		ItemIcon(stack ?: ItemStack.EMPTY, ICON_SIZE, snapped = snapped)
+		val stack by observeStack { runSafe { player.inventory.getStack(index) } ?: ItemStack.EMPTY }
+		ItemIcon(stack, ICON_SIZE, snapped = snapped)
 	}
 }

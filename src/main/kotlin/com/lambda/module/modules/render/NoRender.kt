@@ -20,7 +20,6 @@ package com.lambda.module.modules.render
 import com.lambda.config.Tab
 import com.lambda.config.blocks.EntitySelectionSettings
 import com.lambda.config.editTypedSettings
-import com.lambda.config.hide
 import com.lambda.config.settings.collections.setSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.numeric.doubleSetting
@@ -79,9 +78,14 @@ object NoRender : Module(
 //    @JvmStatic val noDeadEntities by setting("No Dead Entities", false).group(Group.Entity)
 	@Tab(ENTITY_TAB) private val entitySettings by configBlock(EntitySelectionSettings(this))
 		.withEdits {
-			editTypedSettings(::playerEntities, ::mobEntities, ::bossEntities) { defaultValue(mutableSetOf()) }
-			editTypedSettings(::enablePlayerEntities, ::enableMobEntities, ::enableBossEntities) { defaultValue(false) }
-			hide(::onlyAngryNeutrals)
+			editTypedSettings(::playerEntities, ::mobEntities, ::bossEntities, ::miscEntities) { defaultValue(mutableSetOf()) }
+			editTypedSettings(
+				::self,
+				::enablePlayerEntities,
+				::enableMobEntities,
+				::enableBossEntities,
+				::enableMiscEntities
+			) { defaultValue(false) }
 		}
 
 	@Tab(WORLD_TAB) @JvmStatic val noTerrainFog by boolSetting("No Terrain Fog", false)

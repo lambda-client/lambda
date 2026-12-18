@@ -57,7 +57,7 @@ object Coordinates : HudModule(
 	tag = ModuleTag.HUD,
 ) {
 	private const val FORMAT_GROUP = "Number Format"
-	private val SECONDARY = Color(255, 255, 255, 160)
+	private val SECONDARY = Color(225, 225, 225, 255)
 	private val LABEL_GAP = 4.dp
 	private val ENTRY_GAP = 8.dp
 

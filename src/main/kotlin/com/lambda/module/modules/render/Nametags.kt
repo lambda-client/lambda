@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -67,12 +68,15 @@ import com.lambda.gui.component.ItemIcon
 import com.lambda.gui.component.Text
 import com.lambda.gui.core.observe
 import com.lambda.gui.core.observeSafe
+import com.lambda.gui.core.observeStack
+import com.lambda.gui.core.observeStacks
 import com.lambda.gui.render.ComposeLayer
 import com.lambda.gui.theme.Type
 import com.lambda.interaction.handler.handlers.FriendHandler.isFriend
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
 import com.lambda.module.modules.hud.PlayerModel
+import com.lambda.util.EntityUtils.miscEntityMap
 import com.lambda.util.FormattingUtils.format
 import com.lambda.util.extension.fullHealth
 import com.lambda.util.extension.maxFullHealth
@@ -82,6 +86,7 @@ import com.lambda.util.math.toCompose
 import net.minecraft.client.gui.screen.ingame.InventoryScreen
 import net.minecraft.entity.Entity
 import net.minecraft.entity.EquipmentSlot
+import net.minecraft.entity.ItemEntity
 import net.minecraft.entity.LivingEntity
 import net.minecraft.entity.player.PlayerEntity
 import net.minecraft.item.ItemStack
@@ -130,6 +135,7 @@ object Nametags : Module(
 	@Tab(GENERAL_TAB) private val enchantments by boolSetting("Enchantments", true) { gear }
 	@Tab(GENERAL_TAB) private val itemName by boolSetting("Item Name", true)
 	@Tab(GENERAL_TAB) private val itemNameScale by floatSetting("Item Name Scale", 0.7f, 0.1f..1.0f, 0.01f) { itemName }
+	@Tab(GENERAL_TAB) private val droppedItemStack by boolSetting("Dropped Item Stack", true, "Shows the item stack above dropped item nametags") { droppedItemsSelected }
 	@Tab(GENERAL_TAB) private val armorOffset by floatSetting("Armor Offset", 0f, -4f..8f, 0.5f) { gear }
 	@Tab(GENERAL_TAB) private val armorSpacing by floatSetting("Armor Spacing", 0f, 0f..8f, 0.5f) { gear }
 	@Tab(GENERAL_TAB) private val durabilityMode by enumSetting("Durability Mode", DurabilityMode.Bar) { gear }
@@ -157,6 +163,10 @@ object Nametags : Module(
 	@Tab(BACKGROUND_TAB) private val backgroundPadding by floatSetting("Background Padding", 1f, 0f..8f, 0.5f) { background }
 
 	val showsOnHudModel get() = isEnabled && hudModel
+
+	private val droppedItemsSelected
+		get() = entitySelectionSettings.enableMiscEntities &&
+				miscEntityMap[ItemEntity::class.simpleName] in entitySelectionSettings.miscEntities
 
 	private val layer: @Composable () -> Unit = { Layer() }
 	private val inventoryLayer: @Composable () -> Unit = { InventoryLayer() }
@@ -244,6 +254,7 @@ object Nametags : Module(
 			horizontalAlignment = Alignment.CenterHorizontally
 		) {
 			if (entity is LivingEntity && look.gear) Gear(entity, look, textLook)
+			if (entity is ItemEntity && look.droppedItemStack) DroppedStack(entity, look, textLook)
 			Column(
 				modifier = Modifier
 					.background(
@@ -278,6 +289,15 @@ object Nametags : Module(
 	}
 
 	@Composable
+	private fun DroppedStack(entity: ItemEntity, look: Look, textLook: SDFStyle) {
+		val stack by observeStack { entity.stack }
+		if (stack.isEmpty) return
+		Box(Modifier.offset(y = -look.armorOffset.dp)) {
+			GearItem(stack, look, textLook)
+		}
+	}
+
+	@Composable
 	private fun HeldName(entity: LivingEntity, look: Look, textLook: SDFStyle) {
 		val held by observe {
 			entity.mainHandStack.takeUnless { it.isEmpty }?.name?.string
@@ -287,13 +307,14 @@ object Nametags : Module(
 
 	@Composable
 	private fun Gear(entity: LivingEntity, look: Look, textLook: SDFStyle) {
-		val stacks by observe {
-			buildList {
-				if (look.mainItem) add(entity.mainHandStack)
-				ARMOR_SLOTS.forEach { add(entity.getEquippedStack(it)) }
-				if (look.offhandItem) add(entity.offHandStack)
-			}.filterNot { it.isEmpty }
-		}
+		val stacks by
+			observeStacks {
+				buildList {
+					if (look.mainItem) add(entity.mainHandStack)
+					ARMOR_SLOTS.forEach { add(entity.getEquippedStack(it)) }
+					if (look.offhandItem) add(entity.offHandStack)
+				}.filterNot { it.isEmpty }
+			}
 		if (stacks.isEmpty()) return
 		Row(
 			modifier = Modifier.offset(y = -look.armorOffset.dp),
@@ -306,13 +327,13 @@ object Nametags : Module(
 
 	@Composable
 	private fun GearItem(stack: ItemStack, look: Look, textLook: SDFStyle) {
-		val remaining by
-			observe {
+		val remaining =
+			remember(stack, look.durabilityMode) {
 				if (look.durabilityMode.text && stack.isDamageable) 1 - (stack.damage / stack.maxDamage.toDouble())
 				else null
 			}
-		val enchants by
-			observe {
+		val enchants =
+			remember(stack, look.enchantments) {
 				if (look.enchantments) enchantLabels(stack)
 				else emptyList()
 			}
@@ -408,6 +429,7 @@ object Nametags : Module(
 			offhandItem,
 			itemName,
 			itemNameScale,
+			droppedItemStack,
 			enchantments,
 			armorSpacing,
 			armorOffset,
@@ -444,6 +466,7 @@ object Nametags : Module(
 		val offhandItem: Boolean,
 		val itemName: Boolean,
 		val itemNameScale: Float,
+		val droppedItemStack: Boolean,
 		val enchantments: Boolean,
 		val armorSpacing: Float,
 		val armorOffset: Float,

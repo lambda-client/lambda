@@ -25,6 +25,7 @@ import com.lambda.config.Tab
 import com.lambda.config.blocks.EntityColorSettings
 import com.lambda.config.blocks.EntitySelectionSettings
 import com.lambda.config.blocks.ScreenLineSettings
+import com.lambda.config.editSetting
 import com.lambda.config.hide
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
@@ -70,7 +71,11 @@ object Tracers : Module(
 		.withEdits { hide(::color) }
 
 	@Tab(ENTITY_TAB) private val entitySettings by configBlock(EntitySelectionSettings(this))
-		.withEdits { hide(::self, ::blockEntities) }
+		.withEdits {
+			hide(::enableBlockEntities, ::blockEntities)
+			::enableMiscEntities.editSetting { defaultValue(false) }
+			::miscEntities.editSetting { defaultValue(mutableSetOf()) }
+		}
 	@Tab(COLORS_TAB) private val entityColors by configBlock(EntityColorSettings(this))
 
 	private val layer: @Composable () -> Unit = { Layer() }
@@ -93,7 +98,7 @@ object Tracers : Module(
 			val otherWidth = otherLineConfig.widthSetting.dp
 			val center = screenCenter
 			world.entities.forEach { entity ->
-				if (entity === player) return@forEach
+				if (entity === player && !mc.gameRenderer.camera.isThirdPerson) return@forEach
 				if (!entitySettings.isSelected(entity)) return@forEach
 				val color = entityColors.getColor(entity).toCompose()
 				val width =

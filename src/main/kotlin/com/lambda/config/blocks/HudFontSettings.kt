@@ -27,7 +27,11 @@ import com.lambda.gui.theme.GuiFont
 import com.lambda.util.NamedEnum
 import java.awt.Color
 
-class HudFontSettings(override val c: Config, private val inherited: () -> GuiFont, visibility: () -> Boolean = { true }) : ConfigBlock {
+class HudFontSettings(
+	override val c: Config,
+	private val inherited: () -> GuiFont,
+	visibility: () -> Boolean = { true }
+) : ConfigBlock {
 	enum class Choice(override val displayName: String, val font: GuiFont?) : NamedEnum {
 		Default("Default", null),
 		Minecraft(GuiFont.Minecraft.displayName, GuiFont.Minecraft),

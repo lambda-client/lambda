@@ -27,9 +27,10 @@ import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.gui.component.ItemIcon
 import com.lambda.gui.core.observe
-import com.lambda.gui.core.observeSafe
+import com.lambda.gui.core.observeStacks
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleTag
+import com.lambda.threading.runSafe
 import com.lambda.util.NamedEnum
 import net.minecraft.entity.EquipmentSlot
 
@@ -60,11 +61,10 @@ object Armor : HudModule(
 
 	@Composable
 	override fun Content() {
-		val worn by observeSafe { slots.map(player::getEquippedStack) }
+		val pieces by observeStacks { runSafe { slots.map(player::getEquippedStack) }.orEmpty() }
 		val layout by observe { layout }
 		val snapped by observe { pixelPerfect }
 
-		val pieces = worn.orEmpty()
 		if (pieces.all { it.isEmpty }) return
 		val spacing = Arrangement.spacedBy(ICON_GAP)
 		when (layout) {

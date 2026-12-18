@@ -34,10 +34,11 @@ import com.lambda.util.EntityUtils.projectileEntityMap
 import com.lambda.util.EntityUtils.vehicleEntityMap
 import net.minecraft.block.entity.BlockEntity
 import net.minecraft.entity.Entity
+import net.minecraft.entity.ItemEntity
 import net.minecraft.entity.SpawnGroup
 
 class EntitySelectionSettings(override val c: Config) : ConfigBlock, EntitySelectionConfig {
-	override val self by c.boolSetting("Self", false, "Render own player in third person")
+	override val self by c.boolSetting("Self", true, "Render own player in third person")
 	override val enablePlayerEntities by c.boolSetting("Enable Player Entities", true)
 	override val playerEntities by c.setSetting("Player Entities", playerEntityMap.values.toSet(), playerEntityMap.values.toSet(), "Player entities to omit from rendering") { enablePlayerEntities }
 	override val enableMobEntities by c.boolSetting("Enable Mob Entities", true)
@@ -55,8 +56,8 @@ class EntitySelectionSettings(override val c: Config) : ConfigBlock, EntitySelec
 	override val decorationEntities by c.setSetting("Decoration Entities", emptySet(), decorationEntityMap.values.toSet(), "Decoration entities to omit from rendering") { enableDecorationEntities }
 	override val enableBlockEntities by c.boolSetting("Enable Block Entities", false)
 	override val blockEntities by c.setSetting("Block Entities", emptySet(), blockEntityMap.values.toSet(), "Block entities to omit from rendering") { enableBlockEntities }
-	override val enableMiscEntities by c.boolSetting("Enable Misc Entities", false)
-	override val miscEntities by c.setSetting("Misc Entities", emptySet(), miscEntityMap.values.toSet(), "Miscellaneous entities to omit from rendering") { enableMiscEntities }
+	override val enableMiscEntities by c.boolSetting("Enable Misc Entities", true)
+	override val miscEntities by c.setSetting("Misc Entities", setOfNotNull(miscEntityMap[ItemEntity::class.simpleName]), miscEntityMap.values.toSet(), "Miscellaneous entities to omit from rendering") { enableMiscEntities }
 
 	fun isSelected(entity: Entity): Boolean {
 		val name = entity::class.simpleName

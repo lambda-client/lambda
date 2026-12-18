@@ -20,6 +20,7 @@ package com.lambda.config.blocks
 import com.lambda.config.Config
 import com.lambda.config.ConfigBlock
 import com.lambda.config.editSetting
+import com.lambda.config.editTypedSettings
 import com.lambda.config.hide
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
@@ -66,6 +67,8 @@ abstract class TargetingSettings(
 	override val targetingRange by c.doubleSetting("Targeting Range", defaultRange, 1.0..maxRange, 0.05)
     override val targets by c.configBlock(EntitySelectionSettings(c))
 	    .withEdits(c) {
+			editTypedSettings(::self, ::enableMiscEntities) { defaultValue(false) }
+		    ::miscEntities.editSetting { defaultValue(mutableSetOf()) }
 		    hide(::self, ::enableBlockEntities, ::blockEntities)
 		    ::onlyAngryNeutrals.editSetting { defaultValue(true) }
 	    }

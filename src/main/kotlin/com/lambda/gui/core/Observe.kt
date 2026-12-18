@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.lambda.context.SafeContext
 import com.lambda.threading.runSafe
+import net.minecraft.item.ItemStack
 
 val LocalShown = compositionLocalOf { true }
 val LocalPresence = staticCompositionLocalOf { { 1f } }
@@ -53,6 +54,34 @@ fun <T> observeSafe(
 	equals: (T?, T?) -> Boolean = { a, b -> a == b },
 	read: SafeContext.() -> T
 ): State<T?> = observe(equals) { runSafe(read) }
+
+@Composable
+fun observeStack(read: () -> ItemStack): State<ItemStack> {
+	val snapshot = remember { StackSnapshot() }
+	return observe({ a, b -> a === b }) { snapshot.of(read()) }
+}
+
+@Composable
+fun observeStacks(read: () -> List<ItemStack>): State<List<ItemStack>> {
+	val snapshot = remember { StacksSnapshot() }
+	return observe({ a, b -> a === b }) { snapshot.of(read()) }
+}
+
+private class StackSnapshot {
+	private var last = ItemStack.EMPTY
+
+	fun of(live: ItemStack): ItemStack =
+		if (ItemStack.areEqual(live, last)) last
+		else live.copy().also { last = it }
+}
+
+private class StacksSnapshot {
+	private var last = emptyList<ItemStack>()
+
+	fun of(live: List<ItemStack>) =
+		if (live.size == last.size && live.indices.all { ItemStack.areEqual(live[it], last[it]) }) last
+		else live.map { it.copy() }.also { last = it }
+}
 
 internal class Observation<T>(
 	var equality: (T, T) -> Boolean = { a, b -> a == b },
