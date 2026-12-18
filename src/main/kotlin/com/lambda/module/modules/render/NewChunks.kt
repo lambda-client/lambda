@@ -89,7 +89,7 @@ object NewChunks : Module(
 	@Group(GENERATION_GROUP) private val modernGenerationColor by colorSetting("Modern Generation Color", Color(0, 0, 255)) { modernGeneration }.onValueChange(::rebuild)
 	@Group(GENERATION_GROUP) private val generationScale by doubleSetting("Generation Scale", 0.25, 0.05..1.0, 0.05, "How much of the chunk the generation square covers") { oldGeneration || modernGeneration }.onValueChange(::rebuild)
 
-	@Group(RENDER_GROUP) private val limit by intSetting("Limit", 4000, 100..20000, 100, "How many chunk renders to keep. The farthest are removed first").onValueChange(::rebuild)
+	@Group(RENDER_GROUP) private val limit by intSetting("Limit", 4000, 100..20000, 100, "How many chunk renders to keep. The oldest are removed first").onValueChange(::rebuild)
 	@Group(RENDER_GROUP) private val yLevel by intSetting("Y Level", -64, -64..320, 1).onValueChange(::rebuild)
 	@Group(RENDER_GROUP) private val fill by boolSetting("Fill", true).onValueChange(::rebuild)
 	@Group(RENDER_GROUP) private val fillAlpha by doubleSetting("Fill Alpha", 0.2, 0.0..1.0, 0.01) { fill }.onValueChange(::rebuild)
@@ -241,17 +241,9 @@ object NewChunks : Module(
 
 	private fun rebuild(ctx: SafeContext, from: Any? = null, to: Any? = null) {
 		renderer.clear()
-		val camera = ctx.mc.gameRenderer.camera.pos
-		val cameraX = (camera.x / 16.0) - 0.5
-		val cameraZ = (camera.z / 16.0) - 0.5
 		chunks.keys.toLongArray()
 			.filter { shownTypes(it).isNotEmpty() }
-			.sortedBy {
-				val offsetX = ChunkPos.getPackedX(it) - cameraX
-				val offsetZ = ChunkPos.getPackedZ(it) - cameraZ
-				(offsetX * offsetX) + (offsetZ * offsetZ)
-			}
-			.take(limit)
+			.takeLast(limit)
 			.forEach(::refresh)
 	}
 

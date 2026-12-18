@@ -42,7 +42,7 @@ class ManualUploadRenderer<K : Any>(
 ) : AbstractRenderer(name, depthTest), Muteable {
 	override val isMuted get() = muted()
 
-	private val meshes = HashMap<K, Mesh>()
+	private val meshes = LinkedHashMap<K, Mesh>()
 
 	val size get() = meshes.size
 
@@ -74,11 +74,9 @@ class ManualUploadRenderer<K : Any>(
 	private fun cull() {
 		val overflow = meshes.size - limit()
 		if (overflow <= 0) return
-		val cameraPos = mc.gameRenderer?.camera?.pos ?: return
-		meshes.entries
-			.sortedByDescending { it.value.origin.squaredDistanceTo(cameraPos) }
+		meshes.keys
 			.take(overflow)
-			.forEach { (key, _) ->
+			.forEach { key ->
 				remove(key)
 				onCull(key)
 			}
