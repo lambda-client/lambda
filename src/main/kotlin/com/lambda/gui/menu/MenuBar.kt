@@ -17,6 +17,9 @@
 
 package com.lambda.gui.menu
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,26 +30,34 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -55,10 +66,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.lambda.Lambda.REPO_URL
 import com.lambda.Lambda.mc
@@ -83,16 +93,18 @@ import com.lambda.gui.component.Submenu
 import com.lambda.gui.component.Suggestions
 import com.lambda.gui.component.Text
 import com.lambda.gui.component.TextInput
-import com.lambda.gui.component.consumeClicks
-import com.lambda.gui.component.glass
 import com.lambda.gui.component.hoverHighlight
 import com.lambda.gui.component.mouseClickable
 import com.lambda.gui.component.rememberLast
 import com.lambda.gui.component.rememberTexture
+import com.lambda.gui.component.window
+import com.lambda.gui.core.LocalShown
 import com.lambda.gui.core.observe
 import com.lambda.gui.core.observeSafe
 import com.lambda.gui.hud.HudConfig
 import com.lambda.gui.theme.LambdaTheme
+import com.lambda.gui.theme.LocalContentColor
+import com.lambda.gui.theme.Look
 import com.lambda.gui.theme.Type
 import com.lambda.interaction.handler.handlers.BaritoneHandler
 import com.lambda.module.ModuleRegistry
@@ -111,9 +123,14 @@ import net.minecraft.world.GameMode
 import java.nio.file.Path
 import java.util.*
 
-internal val MENU_BAR_HEIGHT = 15.dp
+private val BAR_HEIGHT = 16.dp
+private val BAR_MARGIN = 4.dp
+private val BAR_GAP = 4.dp
+internal val MENU_BAR_HEIGHT = BAR_HEIGHT + (BAR_MARGIN * 2)
 private val ICON_SIZE = 9.dp
 private val SEARCH_WIDTH = 150.dp
+private val SEARCH_INSET = 2.dp
+private const val SEARCH_MILLIS = 150
 private val RESULTS_WIDTH = 260.dp
 private val RESULT_GAP = 10.dp
 private val FAVORITE_GAP = 3.dp
@@ -121,41 +138,38 @@ private val FAVORITE_GAP = 3.dp
 @Composable
 internal fun MenuBar(modifier: Modifier = Modifier) {
 	val colors = LambdaTheme.colors
-	var bar by remember { mutableStateOf(IntSize.Zero) }
-	var menus by remember { mutableStateOf(IntSize.Zero) }
-	var search by remember { mutableStateOf(IntSize.Zero) }
-	Box(
-		contentAlignment = Centered.BOTH,
-		modifier = modifier
-			.fillMaxWidth()
-			.height(MENU_BAR_HEIGHT)
-			.onSizeChanged { bar = it }
-			.glass(colors.surface, RectangleShape)
-			.consumeClicks()
-	) {
-		Row(
-			Modifier
-				.align(Centered.START)
-				.fillMaxHeight()
-				.onSizeChanged { menus = it },
-			verticalAlignment = Centered.VERTICALLY
-		) {
-			BarMenu("Lambda", icon = "textures/lambda.png") { LambdaMenu() }
-			BarMenu("Modules") { ModulesMenu() }
-			BarMenu("Automation") { AutomationMenu() }
-			BarMenu("Minecraft") { MinecraftMenu() }
-			BarMenu("Help") { HelpMenu() }
+	val shape = RoundedCornerShape(Look.windowRounding)
+	Layout(
+		content = {
+			Row(
+				Modifier.window(colors.surface, colors.border, shape, floating = true),
+				verticalAlignment = Centered.VERTICALLY
+			) {
+				BarMenu("Lambda", icon = "textures/lambda.png") { LambdaMenu() }
+				BarMenu("Modules") { ModulesMenu() }
+				BarMenu("Automation") { AutomationMenu() }
+				BarMenu("Minecraft") { MinecraftMenu() }
+				BarMenu("Help") { HelpMenu() }
+				BarItem("HUD Editor", onClick = { LambdaGui.open(LambdaGui.Screen.HudEditor) })
+			}
+			SearchField(shape)
+		},
+		modifier = modifier.fillMaxWidth().height(MENU_BAR_HEIGHT)
+	) { (menus, search), constraints ->
+		val height = BAR_HEIGHT.roundToPx()
+		val gap = BAR_GAP.roundToPx()
+		val bar = menus.measure(Constraints.fixedHeight(height))
+		val field = search.measure(Constraints.fixedHeight(height))
+		val width = constraints.maxWidth
+		val start = ((width - (bar.width + gap + height)) / 2).coerceAtLeast(0)
+		layout(width, constraints.maxHeight) {
+			val top = BAR_MARGIN.roundToPx()
+			bar.place(start, top)
+			field.place(
+				(start + bar.width + gap).coerceAtMost((width - field.width).coerceAtLeast(0)),
+				top
+			)
 		}
-		SearchField(
-			Modifier
-				.onSizeChanged { search = it }
-				.offset {
-					IntOffset(
-						(menus.width - ((bar.width - search.width) / 2)).coerceAtLeast(0),
-						0
-					)
-				}
-		)
 	}
 }
 
@@ -166,13 +180,25 @@ private fun BarMenu(
 	content: @Composable ColumnScope.() -> Unit
 ) {
 	val menu = remember { MenuState() }
+	BarItem(label, icon, onClick = menu::toggle) {
+		Menu(menu.isOpen, onDismiss = menu::dismiss, content = content)
+	}
+}
+
+@Composable
+private fun BarItem(
+	label: String,
+	icon: String? = null,
+	onClick: () -> Unit,
+	attached: @Composable () -> Unit = {}
+) {
 	Box(
 		contentAlignment = Centered.BOTH,
 		modifier = Modifier
 			.fillMaxHeight()
 			.hoverHighlight(LambdaTheme.colors.controlSelected)
-			.mouseClickable(onClick = menu::toggle)
-			.padding(horizontal = 6.dp)
+			.mouseClickable(onClick = onClick)
+			.padding(horizontal = 7.dp)
 	) {
 		Row(
 			verticalAlignment = Centered.VERTICALLY,
@@ -188,19 +214,31 @@ private fun BarMenu(
 			}
 			Text(label, maxLines = 1)
 		}
-		Menu(menu.isOpen, onDismiss = menu::dismiss, content = content)
+		attached()
 	}
 }
 
 @Composable
-private fun SearchField(modifier: Modifier = Modifier) {
+private fun SearchField(shape: Shape) {
+	val colors = LambdaTheme.colors
 	val focus = LocalFocusManager.current
 	val field = remember { FocusRequester() }
+	var expanded by remember { mutableStateOf(false) }
+	var focused by remember { mutableStateOf(false) }
+	var asks by remember { mutableIntStateOf(0) }
 	val asked = ClickGuiState.focusSearch
 	LaunchedEffect(asked) {
-		if (asked) field.requestFocus()
+		if (asked) {
+			expanded = true
+			asks++
+		}
 		ClickGuiState.focusSearch = false
 	}
+	LaunchedEffect(asks) {
+		if (expanded) field.requestFocus()
+	}
+	val width by animateDpAsState(if (expanded) SEARCH_WIDTH + SEARCH_INSET else 0.dp, tween(SEARCH_MILLIS))
+
 	var query by remember { mutableStateOf("") }
 	var listed by remember { mutableStateOf(false) }
 	val results = remember(query) { Search.find(query.trim()) }
@@ -212,47 +250,84 @@ private fun SearchField(modifier: Modifier = Modifier) {
 		if (open) list.reveal(marked)
 	}
 
-	fun choose(result: Search.Result) {
+	fun close() {
 		query = ""
+		expanded = false
 		focus.clearFocus()
+	}
+
+	fun choose(result: Search.Result) {
+		close()
 		result.choose()
 	}
 
-	Box(
-		modifier.onPreviewKeyEvent { event ->
-			when {
-				event.type != KeyEventType.KeyDown -> false
-				event.key == Key.Escape && query.isNotEmpty() -> {
-					query = ""
-					true
+	val visible = LocalShown.current
+	LaunchedEffect(visible) {
+		if (!visible) close()
+	}
+
+	Row(
+		verticalAlignment = Centered.VERTICALLY,
+		modifier = Modifier
+			.window(colors.surface, colors.border, shape, floating = true)
+			.onFocusChanged {
+				if (focused && !it.hasFocus && query.isEmpty()) expanded = false
+				focused = it.hasFocus
+			}
+			.onPreviewKeyEvent { event ->
+				when {
+					event.type != KeyEventType.KeyDown -> false
+					event.key == Key.Escape && query.isNotEmpty() -> {
+						query = ""
+						true
+					}
+					event.key == Key.Enter -> {
+						if (open) results.getOrNull(marked)?.let(::choose)
+						true
+					}
+					!open || results.isEmpty() -> false
+					event.key == Key.DirectionDown ||
+							(event.key == Key.Tab && !event.isShiftPressed) -> {
+						marked = (marked + 1).mod(results.size)
+						true
+					}
+					event.key == Key.DirectionUp || event.key == Key.Tab -> {
+						marked = (marked - 1).mod(results.size)
+						true
+					}
+					else -> false
 				}
-				event.key == Key.Enter -> {
-					if (open) results.getOrNull(marked)?.let(::choose)
-					true
+			}
+	) {
+		Box(
+			contentAlignment = Centered.BOTH,
+			modifier = Modifier
+				.size(BAR_HEIGHT)
+				.hoverHighlight(colors.controlSelected)
+				.mouseClickable(keyboard = false) {
+					expanded = true
+					asks++
 				}
-				!open || results.isEmpty() -> false
-				event.key == Key.DirectionDown ||
-						(event.key == Key.Tab && !event.isShiftPressed) -> {
-					marked = (marked + 1).mod(results.size)
-					true
-				}
-				event.key == Key.DirectionUp || event.key == Key.Tab -> {
-					marked = (marked - 1).mod(results.size)
-					true
-				}
-				else -> false
+		) {
+			Magnifier()
+		}
+		if (expanded || width > 0.dp) {
+			Box(Modifier.width(width).clipToBounds()) {
+				TextInput(
+					value = query,
+					onValueChange = {
+						query = it
+						listed = true
+					},
+					modifier = Modifier
+						.wrapContentWidth(Alignment.Start, unbounded = true)
+						.padding(end = SEARCH_INSET)
+						.width(SEARCH_WIDTH)
+						.focusRequester(field),
+					placeholder = "Search modules and settings",
+				)
 			}
 		}
-	) {
-		TextInput(
-			value = query,
-			onValueChange = {
-				query = it
-				listed = true
-			},
-			modifier = Modifier.width(SEARCH_WIDTH).focusRequester(field),
-			placeholder = "Search modules and settings",
-		)
 		Suggestions(open, onDismiss = { listed = false }, RESULTS_WIDTH, list) {
 			if (shown.isEmpty()) item { MenuLabel("Nothing found") }
 			itemsIndexed(shown) { index, result ->
@@ -265,6 +340,25 @@ private fun SearchField(modifier: Modifier = Modifier) {
 				}
 			}
 		}
+	}
+}
+
+@Composable
+private fun Magnifier(color: Color = LocalContentColor.current) {
+	Canvas(Modifier.size(ICON_SIZE)) {
+		val side = size.minDimension
+		val stroke = side * 0.14f
+		val radius = side * 0.3f
+		val lens = Offset(side * 0.4f, side * 0.4f)
+		val rim = radius * 0.707f
+		drawCircle(color, radius, lens, style = Stroke(stroke))
+		drawLine(
+			color,
+			Offset(lens.x + rim, lens.y + rim),
+			Offset(side * 0.92f, side * 0.92f),
+			stroke,
+			StrokeCap.Round
+		)
 	}
 }
 

@@ -41,6 +41,7 @@ import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
+import com.lambda.gui.core.LocalShown
 
 val LocalClickOnRelease = compositionLocalOf { false }
 
@@ -175,7 +176,7 @@ fun Modifier.scrubbable(
 
 fun Modifier.hoverHighlight(color: Color): Modifier =
 	composed {
-		val interactions = remember { MutableInteractionSource() }
+		val interactions = remember(LocalShown.current) { MutableInteractionSource() }
 		val hovered by interactions.collectIsHoveredAsState()
 		hoverable(interactions).background(if (hovered) color else Color.Transparent)
 	}
