@@ -49,7 +49,7 @@ class BreakSettings(override val c: Config) : BreakConfig, ConfigBlock {
 	}
 
 	// General
-	override val breakMode by c.enumSetting("Break Mode", BreakMode.OldGrim)
+	override val breakMode by c.enumSetting("Break Mode", BreakMode.NewGrim)
 	override val sorter by c.enumSetting("Break Sorter", SortMode.Tool, "The order in which breaks are performed")
 	override val rebreak by c.boolSetting("Rebreak", true, "Re-breaks blocks after they've been broken once")
 	// Double break

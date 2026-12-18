@@ -36,6 +36,7 @@ import com.lambda.interaction.construction.simulation.result.results.BreakResult
 import com.lambda.interaction.construction.simulation.sim
 import com.lambda.interaction.construction.verify.TargetState
 import com.lambda.interaction.container.selection.StackSelection
+import com.lambda.interaction.handler.handlers.DecoyBlockHandler
 import com.lambda.interaction.handler.handlers.PacketLimitHandler
 import com.lambda.interaction.handler.handlers.PacketType
 import com.lambda.interaction.handler.handlers.breaking.BrokenBlockHandler
@@ -71,6 +72,7 @@ import com.lambda.interaction.manager.managers.breaking.BreakManager.rotationReq
 import com.lambda.interaction.manager.managers.breaking.BreakManager.updateBreakProgress
 import com.lambda.interaction.manager.managers.breaking.BreakManager.updatePreProcessing
 import com.lambda.interaction.manager.managers.breaking.SwapInfo.Companion.getSwapInfo
+import com.lambda.interaction.manager.managers.hotbar.HotbarManager
 import com.lambda.interaction.manager.managers.hotbar.HotbarRequest
 import com.lambda.interaction.manager.managers.hotbar.hotbarRequest
 import com.lambda.interaction.manager.managers.rotating.RotationRequest
@@ -85,10 +87,12 @@ import com.lambda.util.extension.tickDelta
 import com.lambda.util.math.lerp
 import com.lambda.util.player.PlayerUtils.gamemode
 import com.lambda.util.player.PlayerUtils.swingHand
+import com.lambda.util.player.RotationUtils.getVisibleSurfaces
 import net.minecraft.client.sound.PositionedSoundInstance
 import net.minecraft.client.sound.SoundInstance
 import net.minecraft.entity.ItemEntity
 import net.minecraft.item.ItemStack
+import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket
 import net.minecraft.sound.SoundCategory
 import net.minecraft.util.Hand
 import net.minecraft.util.math.BlockPos
@@ -159,6 +163,33 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 		}
 
 	const val OLD_GRIM_Y_OFFSET = 955
+
+	private enum class StartResult {
+		Started,
+		Deferred,
+		Rejected
+	}
+
+	private data class DecoyBlock(val pos: BlockPos, val slot: Int)
+
+	/**
+	 * A finishing swap can make every available decoy instant-breakable. Wait for that
+	 * swap to restore, unless starting this break itself requires the swapped tool.
+	 */
+	private enum class NewGrimStartMode {
+		Decoy,
+		Deferred,
+		Vanilla;
+
+		companion object {
+			fun select(hasDecoy: Boolean, temporarySwap: Boolean, needsStartSwap: Boolean = false) =
+				when {
+					hasDecoy -> Decoy
+					temporarySwap && !needsStartSwap -> Deferred
+					else -> Vanilla
+				}
+		}
+	}
 
 	override fun load(): String {
 		super.load()
@@ -239,8 +270,8 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 							}
 						val currentDelta = info.breakingTicks * breakDelta
 
-						val threshold = if (info.type == Primary) config.breakThreshold else 1f
-						val adjustedThreshold = threshold + (breakDelta * config.fudgeFactor)
+						val threshold = info.getBreakThreshold()
+						val adjustedThreshold = threshold + (breakDelta * info.breakConfig.fudgeFactor)
 
 						val currentProgress = currentDelta / adjustedThreshold
 						val nextTicksProgress = (currentDelta + breakDelta) / adjustedThreshold
@@ -382,7 +413,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 						info.abandoned = false
 						info.request.onStarts.invoke(info.context.blockPos)
 					}
-					else -> info.request.onUpdates.invoke(info.context.blockPos)
+					else -> if (info.breaking) info.request.onUpdates.invoke(info.context.blockPos)
 				}
 
 				info.updateInfo(ctx, request)
@@ -491,6 +522,13 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 		requestCtx: BreakContext,
 		request: BreakRequest
 	): BreakInfo? {
+		// Do not stop/promote the current primary just to discover that the next
+		// START has no decoy while a previous finishing swap is still active.
+		if (breakConfig.breakMode == BreakMode.NewGrim && !gamemode.isCreative && HotbarManager.isTemporarySwap) {
+			val progress = requestCtx.cachedState.calcItemBlockBreakingDelta(requestCtx.blockPos, player.mainHandStack)
+			if (progress < 1 && findDecoyStart() == null) return null
+		}
+
 		val breakInfo = BreakInfo(requestCtx, Primary, request)
 		primaryBreak?.let { primary ->
 			val primaryConfig = primary.breakConfig
@@ -505,20 +543,25 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 			}
 
 			if (!primary.breaking) return null
+			if (primary.vanillaFallback) return null
 
-			if (primaryConfig.breakMode == BreakMode.OldGrim) {
+			if (primaryConfig.breakMode == BreakMode.OldGrim || primaryConfig.breakMode == BreakMode.NewGrim) {
 				val breakDelta = primary.calcBreakDelta()
 				if (!primary.progressedThisTick) return null
 				if (primary.breakingTicks * breakDelta >= primaryConfig.breakThreshold) return null
 			}
 
+			val decoy = if (primaryConfig.breakMode == BreakMode.NewGrim) findDecoyStart() else null
+			if (decoy != null && !PacketLimitHandler.canSendPackets(2, PacketType.PlayerAction)) return null
+
+			val sentDecoy = decoy != null && sendDecoyStart(decoy)
 			secondaryBreak =
 				primary.apply {
 					type = Secondary
 					stopBreakPacket()
 					if (breakConfig.breakMode == BreakMode.OldGrim) oldGrimBreakDelay = 6
 				}
-			PacketLimitHandler.sentPackets(1, PacketType.PlayerAction)
+			PacketLimitHandler.sentPackets(if (sentDecoy) 2 else 1, PacketType.PlayerAction)
 			return@let
 		}
 
@@ -616,7 +659,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 		}
 		breaksThisTick++
 		if (info.type == Primary && !info.vanillaInstantBreakable) {
-			breakDelay = breakConfig.breakDelay
+			breakDelay = if (info.vanillaFallback) max(breakConfig.breakDelay, 6) else breakConfig.breakDelay
 			if (breakConfig.breakMode == BreakMode.OldGrim && !player.isCreative) oldGrimBreakDelay = 6
 			bypassingOldGrimBreakDelay = info.bypassedDelay
 		}
@@ -652,6 +695,12 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 		if (type == RedundantSecondary || abandoned) return@safeContext
 		when (type) {
 			Primary -> {
+				// Deferred starts have not sent a START, so there is nothing to abort.
+				if (!breaking) {
+					nullify()
+					request.onCancels.invoke(context.blockPos)
+					return@safeContext
+				}
 				with(request) {
 					if (!PacketLimitHandler.canSendPackets(1, PacketType.PlayerAction)) return@safeContext
 				}
@@ -692,9 +741,12 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 
 			if (!info.breaking) {
 				if (info.swapInfo.swap && !swapped) return
-				if (!startBreaking(info)) {
-					info.nullify()
-					info.request.onCancels.invoke(ctx.blockPos)
+				when (startBreaking(info)) {
+					StartResult.Rejected -> {
+						info.nullify()
+						info.request.onCancels.invoke(ctx.blockPos)
+					}
+					StartResult.Started, StartResult.Deferred -> {}
 				}
 				return
 			}
@@ -730,7 +782,7 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 			}
 
 			val breakDelta = info.calcBreakDelta()
-			val progress = breakDelta * (info.breakingTicks - breakConfig.fudgeFactor)
+			val progress = breakDelta * (info.breakingTicks - info.breakConfig.fudgeFactor)
 
 			if (breakConfig.sounds) {
 				if (info.soundsCooldown % 4.0f == 0.0f) {
@@ -756,16 +808,20 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 			if (progress >= info.getBreakThreshold()) {
 				if (info.swapInfo.swap && !swapped) return
 
-				if (info.type == Primary) {
-					if (breakConfig.breakMode == BreakMode.OldGrim && oldGrimBreakDelay > 0) return
-					if (!PacketLimitHandler.canSendPackets(1, PacketType.PlayerAction)) return
-				}
+				if (info.type == Primary && breakConfig.breakMode == BreakMode.OldGrim && oldGrimBreakDelay > 0) return
+
+				// A protected START remains protected when the held tool changes.
+				// Requiring a fresh decoy here would pin the finishing swap forever.
+				val decoy = if (info.type == Primary && breakConfig.breakMode == BreakMode.NewGrim && !info.vanillaFallback)
+					findDecoyStart() else null
+				if (info.type == Primary && !PacketLimitHandler.canSendPackets(if (decoy != null) 2 else 1, PacketType.PlayerAction)) return
 
 				val sendStopBreak = info.type == Primary
+				val sentDecoy = decoy != null && sendDecoyStart(decoy)
 				onBlockBreak(info)
 				if (sendStopBreak) {
 					info.stopBreakPacket()
-					PacketLimitHandler.sentPackets(1, PacketType.PlayerAction)
+					PacketLimitHandler.sentPackets(if (sentDecoy) 2 else 1, PacketType.PlayerAction)
 				}
 				if (swing.isEnabled() && swing != BreakConfig.SwingMode.Start) swingHand(breakConfig.swingType, Hand.MAIN_HAND)
 			} else {
@@ -776,12 +832,12 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 	/**
 	 * A modified version of the minecraft attackBlock method.
 	 *
-	 * @return if the block started breaking successfully.
+	 * @return whether the block started, should be retried, or was rejected.
 	 *
 	 * @see net.minecraft.client.network.ClientPlayerInteractionManager.attackBlock
 	 */
-	private fun AutomatedSafeContext.startBreaking(info: BreakInfo): Boolean {
-		if (!PacketLimitHandler.canSendPackets(1, PacketType.PlayerAction)) return false
+	private fun AutomatedSafeContext.startBreaking(info: BreakInfo): StartResult {
+		if (!PacketLimitHandler.canSendPackets(1, PacketType.PlayerAction)) return StartResult.Deferred
 		val ctx = info.context
 
 		if (info.rebreakPotential.isPossible()) {
@@ -797,21 +853,21 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 						handlePreProcessing()
 						updateBreakProgress(primary)
 					}
-					return true
+					return StartResult.Started
 				}
 				is RebreakResult.Rebroke -> {
 					info.type = Rebreak
 					info.request.onReBreaks.invoke(ctx.blockPos)
 					onBlockBreak(info)
-					return true
+					return StartResult.Started
 				}
 				else -> {}
 			}
 		}
 
-		if (player.isBlockBreakingRestricted(world, ctx.blockPos, gamemode)) return false
-		if (!player.mainHandStack.canMine(ctx.cachedState, world, ctx.blockPos, player)) return false
-		if (!world.worldBorder.contains(ctx.blockPos)) return false
+		if (player.isBlockBreakingRestricted(world, ctx.blockPos, gamemode)) return StartResult.Rejected
+		if (!player.mainHandStack.canMine(ctx.cachedState, world, ctx.blockPos, player)) return StartResult.Rejected
+		if (!world.worldBorder.contains(ctx.blockPos)) return StartResult.Rejected
 
 		if (gamemode.isCreative) {
 			lastPosStarted = ctx.blockPos
@@ -820,48 +876,65 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 			info.startBreakPacket()
 			PacketLimitHandler.sentPackets(1, PacketType.PlayerAction)
 			if (breakConfig.swing.isEnabled()) swingHand(breakConfig.swingType, Hand.MAIN_HAND)
-			return true
+			return StartResult.Started
 		}
-		if (info.breaking) return false
+		if (info.breaking) return StartResult.Rejected
 
 		val progress = info.calcBreakDelta()
-		val instantBreakable = progress >= info.getBreakThreshold()
 
 		var packetCount = 1
 		info.vanillaInstantBreakable = progress >= 1
 		val breakMode = breakConfig.breakMode
-		if (breakMode == BreakMode.OldGrim && info.vanillaInstantBreakable && oldGrimBreakDelay > 0) return false
+		if (breakMode == BreakMode.OldGrim && info.vanillaInstantBreakable && oldGrimBreakDelay > 0) return StartResult.Deferred
 		val isGrim = breakMode == BreakMode.Grim
 		val oldGrim = breakMode == BreakMode.OldGrim && !info.vanillaInstantBreakable
+		val newGrim = breakMode == BreakMode.NewGrim && !info.vanillaInstantBreakable
+		val decoy = if (newGrim) findDecoyStart() else null
+		if (newGrim) {
+			val startMode = NewGrimStartMode.select(
+				decoy != null,
+				HotbarManager.isTemporarySwap,
+				needsStartSwap = info.swapInfo.swap
+			)
+			if (startMode == NewGrimStartMode.Deferred) return StartResult.Deferred
+			info.vanillaFallback = startMode == NewGrimStartMode.Vanilla
+		}
+		val instantBreakable = progress >= info.getBreakThreshold()
 		val requiresSecondStop = instantBreakable && !info.vanillaInstantBreakable
 
 		if (isGrim) packetCount++
 		else if (oldGrim) packetCount++
+		if (decoy != null) packetCount++
 		if (requiresSecondStop) packetCount++
 
-		if (!PacketLimitHandler.canSendPackets(packetCount, PacketType.PlayerAction)) return false
+		if (!PacketLimitHandler.canSendPackets(packetCount, PacketType.PlayerAction)) return StartResult.Deferred
 
-		info.request.onStarts.invoke(ctx.blockPos)
+		val start = {
+			info.request.onStarts.invoke(ctx.blockPos)
 
-		lastPosStarted = ctx.blockPos
+			lastPosStarted = ctx.blockPos
 
-		if (info.breakingTicks == 0) {
-			info.context.cachedState.onBlockBreakStart(world, ctx.blockPos, player)
-		}
-
-		if (instantBreakable) onBlockBreak(info)
-		else {
-			info.apply {
-				breaking = true
-				breakingTicks = 1
-				soundsCooldown = 0.0f
-				if (breakConfig.breakingTexture) setBreakingTextureStage()
+			if (info.breakingTicks == 0) {
+				info.context.cachedState.onBlockBreakStart(world, ctx.blockPos, player)
 			}
+
+			if (instantBreakable) onBlockBreak(info)
+			else {
+				info.apply {
+					breaking = true
+					breakingTicks = 1
+					soundsCooldown = 0.0f
+					if (breakConfig.breakingTexture) setBreakingTextureStage()
+				}
+			}
+
+			if (isGrim) info.stopBreakPacket()
+			info.startBreakPacket()
+			if (oldGrim) info.startBreakPacket(OLD_GRIM_Y_OFFSET)
 		}
 
-		if (isGrim) info.stopBreakPacket()
-		info.startBreakPacket()
-		if (oldGrim) info.startBreakPacket(OLD_GRIM_Y_OFFSET)
+		if (decoy == null) start()
+		else if (!sendDecoyStart(decoy, start)) return StartResult.Deferred
 		if (requiresSecondStop) info.stopBreakPacket()
 
 		PacketLimitHandler.sentPackets(packetCount, PacketType.PlayerAction)
@@ -870,8 +943,29 @@ object BreakManager : Manager<BreakRequest>(0), PositionBlocking {
 			swingHand(breakConfig.swingType, Hand.MAIN_HAND)
 		}
 
-		return true
+		return StartResult.Started
 	}
+
+	private fun AutomatedSafeContext.findDecoyStart(): DecoyBlock? {
+		val heldSlot = if (HotbarManager.activeSlot in 0..8) HotbarManager.activeSlot else player.inventory.selectedSlot
+		val offsets = if (HotbarManager.canSwapTemporarily) 0..8 else 0..0
+		return offsets.firstNotNullOfOrNull { offset ->
+			val slot = (heldSlot + offset) % 9
+			DecoyBlockHandler.findDecoy(player.inventory.getStack(slot))?.let { DecoyBlock(it, slot) }
+		}
+	}
+
+	private fun AutomatedSafeContext.sendDecoyStart(decoy: DecoyBlock, beforeSwap: () -> Unit = {}) =
+		HotbarManager.withTemporarySlot(decoy.slot, beforeSwap) {
+			interaction.sendSequencedPacket(world) { sequence: Int ->
+				PlayerActionC2SPacket(
+					PlayerActionC2SPacket.Action.START_DESTROY_BLOCK,
+					decoy.pos,
+					Box(decoy.pos).getVisibleSurfaces(player.eyePos).first(),
+					sequence
+				)
+			}
+		}
 
 	/**
 	 * Wrapper method for calculating block-breaking delta.
