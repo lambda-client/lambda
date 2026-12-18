@@ -456,7 +456,7 @@ object LambdaGui : Loadable {
 			else 1f
 		return GuiCompositor.Effects(
 			blur =
-				if (GuiConfig.blur) GuiConfig.blurRadius * density * strength
+				if (GuiConfig.blur && showsClickGui) GuiConfig.blurRadius * density * strength
 				else 0f,
 			glow =
 				if (GuiConfig.glow && showsClickGui) GuiConfig.glowRadius * density
