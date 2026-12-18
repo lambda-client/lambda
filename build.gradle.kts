@@ -25,9 +25,9 @@ val yarnMappings: String by project
 val fabricLoaderVersion: String by project
 val fabricApiVersion: String by project
 val kotlinFabricVersion: String by project
-val pngEncoderVersion: String by project
 val discordIPCVersion: String by project
 val classGraphVersion: String by project
+val exp4jVersion: String by project
 val kotlinVersion: String by project
 val ktorVersion: String by project
 val jacksonVersion: String by project
@@ -180,7 +180,7 @@ dependencies {
     // Add dependencies on the required Kotlin modules.
     includeLib("io.github.classgraph:classgraph:${classGraphVersion}")
     includeLib("com.github.caoimhebyrne:KDiscordIPC:$discordIPCVersion")
-    includeLib("com.pngencoder:pngencoder:$pngEncoderVersion")
+	includeLib("net.objecthunter:exp4j:$exp4jVersion")
 
 
 	listOf("runtime:runtime", "ui:ui", "foundation:foundation").forEach { module ->
