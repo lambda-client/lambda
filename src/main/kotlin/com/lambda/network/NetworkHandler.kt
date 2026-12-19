@@ -36,7 +36,7 @@ object NetworkHandler : Config(
     val isValid: Boolean
         get() = mc.gameProfile.name == auth.value?.data?.name &&
                 mc.gameProfile.id == auth.value?.data?.uuid &&
-                System.currentTimeMillis() > (auth.value?.expirationDate ?: Long.MAX_VALUE)
+                System.currentTimeMillis() < (auth.value?.expirationDate ?: Long.MAX_VALUE)
 
     private val auth = updatableLazy {
         val parts = accessToken.split(".")
