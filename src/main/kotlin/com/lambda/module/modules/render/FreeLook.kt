@@ -40,7 +40,7 @@ object FreeLook : Module(
     val togglePerspective by boolSetting("Toggle Perspective", true, "Toggle perspective when enabling FreeLook")
 
     var camera: Rotation = Rotation.ZERO
-    var previousPerspective: Perspective = mc.options.perspective
+    var previousPerspective: Perspective = Perspective.FIRST_PERSON
 
     /**
      * @see net.minecraft.entity.Entity.changeLookDirection
