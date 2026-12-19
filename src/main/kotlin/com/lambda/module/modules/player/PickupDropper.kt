@@ -49,7 +49,8 @@ import java.util.*
 object PickupDropper : Module(
 	name = "PickupDropper",
 	description = "Automatically drops new pickups from your inventory",
-	tag = ModuleTag.PLAYER
+	tag = ModuleTag.PLAYER,
+	modulePriority = 2
 ) {
 	private val mergeHandling by enumSetting("Merge Handling", MergeHandling.Ignore, "How stack merges should be handled")
 	private val keepBind: Bind by bindSetting("Keep Bind", Bind(0, 0, GLFW.GLFW_MOUSE_BUTTON_MIDDLE), "Press while looking at a dropped item to toggle keeping it when picked up")

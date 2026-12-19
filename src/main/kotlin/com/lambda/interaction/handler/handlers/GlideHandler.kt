@@ -39,7 +39,9 @@ import net.minecraft.enchantment.Enchantments
 import net.minecraft.entity.attribute.EntityAttributes
 import net.minecraft.item.Items
 import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket
+import net.minecraft.network.packet.c2s.play.PlayerInputC2SPacket
 import net.minecraft.registry.tag.ItemTags
+import net.minecraft.util.PlayerInput
 
 object GlideHandler {
 	val ELYTRA_SELECTION =
@@ -124,7 +126,7 @@ object GlideHandler {
 			registerOnGlide(delay) {
 				if (!player.canStartGliding) return@registerOnGlide false
 				player.startGliding()
-				connection.sendPacket(ClientCommandC2SPacket(player, ClientCommandC2SPacket.Mode.START_FALL_FLYING))
+				sendGlideStart()
 				true
 			}
 		}
@@ -138,6 +140,19 @@ object GlideHandler {
 		if (!player.canTakeoff || !player.canStartGliding) return false
 		onGlide()
 		return true
+	}
+
+	private fun SafeContext.sendGlideStart() {
+		if (player.lastPlayerInput.jump) sendJumpKey(false)
+		connection.sendPacket(ClientCommandC2SPacket(player, ClientCommandC2SPacket.Mode.START_FALL_FLYING))
+		sendJumpKey(true)
+	}
+
+	private fun SafeContext.sendJumpKey(down: Boolean) {
+		val last = player.lastPlayerInput
+		val input = PlayerInput(last.forward, last.backward, last.left, last.right, down, last.sneak, last.sprint)
+		connection.sendPacket(PlayerInputC2SPacket(input))
+		player.lastPlayerInput = input
 	}
 
 	private fun SafeContext.tickPendingGlides() {
