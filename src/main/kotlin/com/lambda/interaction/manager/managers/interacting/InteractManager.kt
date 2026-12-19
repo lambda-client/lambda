@@ -209,10 +209,10 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 				lockedPositions += ctx.linkedPositions
 				PacketLimitHandler.sentPackets(1, PacketType.Interaction)
 				if (interactConfig.swing) {
+					val stackCountPre = player.getStackInHand(Hand.MAIN_HAND).count
 					swingHand(interactConfig.swingType, Hand.MAIN_HAND)
 
 					val stackInHand = player.getStackInHand(Hand.MAIN_HAND)
-					val stackCountPre = stackInHand.count
 					if (!stackInHand.isEmpty && (stackInHand.count != stackCountPre || player.isInCreativeMode)) {
 						mc.gameRenderer.firstPersonRenderer.resetEquipProgress(Hand.MAIN_HAND)
 					}
