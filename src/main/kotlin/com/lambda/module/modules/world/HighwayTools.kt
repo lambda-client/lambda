@@ -223,6 +223,13 @@ object HighwayTools : Module(
 				}
 			}
 			.onTickPre {
+				if (!this.buildConfig.pathing) {
+					moveTask?.apply {
+						cancel()
+						moveTask = null
+					}
+					return@onTickPre null
+				}
 				val target = farthestCompletedSlice() ?: return@onTickPre null
 				if (target == moveTarget) return@onTickPre null
 				moveTarget = target
