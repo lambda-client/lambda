@@ -66,7 +66,7 @@ object NewChunks : Module(
 	tag = ModuleTag.RENDER
 ) {
 	private const val PALETTE_GROUP = "Palette"
-	private const val LIQUID_GROUP = "Liquid"
+	private const val FLUID_GROUP = "Fluid"
 	private const val GENERATION_GROUP = "Generation"
 	private const val RENDER_GROUP = "Render"
 
@@ -77,11 +77,11 @@ object NewChunks : Module(
 	@Group(PALETTE_GROUP) private val versionUpgraded by boolSetting("Version Upgraded", true, "Counts chunks the server upgraded from an older version, like 1.12, as new")
 	@Group(PALETTE_GROUP) private val paletteScale by doubleSetting("Palette Scale", 1.0, 0.05..1.0, 0.05, "How much of the chunk the palette square covers") { paletteNew || paletteOld }.onValueChange(::rebuild)
 
-	@Group(LIQUID_GROUP) private val liquidNew by boolSetting("Liquid New", true, "Chunks where liquids started flowing after they loaded").onValueChange(::rebuild)
-	@Group(LIQUID_GROUP) private val liquidNewColor by colorSetting("Liquid New Color", Color(255, 128, 0)) { liquidNew }.onValueChange(::rebuild)
-	@Group(LIQUID_GROUP) private val liquidOld by boolSetting("Liquid Old", true, "Chunks where liquids had already flowed when they loaded").onValueChange(::rebuild)
-	@Group(LIQUID_GROUP) private val liquidOldColor by colorSetting("Liquid Old Color", Color(0, 255, 255)) { liquidOld }.onValueChange(::rebuild)
-	@Group(LIQUID_GROUP) private val liquidScale by doubleSetting("Liquid Scale", 0.6, 0.05..1.0, 0.05, "How much of the chunk the liquid square covers") { liquidNew || liquidOld }.onValueChange(::rebuild)
+	@Group(FLUID_GROUP) private val fluidNew by boolSetting("Fluid New", true, "Chunks where fluids started flowing after they loaded").onValueChange(::rebuild)
+	@Group(FLUID_GROUP) private val fluidNewColor by colorSetting("Fluid New Color", Color(255, 128, 0)) { fluidNew }.onValueChange(::rebuild)
+	@Group(FLUID_GROUP) private val fluidOld by boolSetting("Fluid Old", true, "Chunks where fluids had already flowed when they loaded").onValueChange(::rebuild)
+	@Group(FLUID_GROUP) private val fluidOldColor by colorSetting("Fluid Old Color", Color(0, 255, 255)) { fluidOld }.onValueChange(::rebuild)
+	@Group(FLUID_GROUP) private val fluidScale by doubleSetting("Fluid Scale", 0.6, 0.05..1.0, 0.05, "How much of the chunk the fluid square covers") { fluidNew || fluidOld }.onValueChange(::rebuild)
 
 	@Group(GENERATION_GROUP) private val oldGeneration by boolSetting("Old Generation", true, "Chunks generated in old versions like 1.12, found through missing modern blocks and biomes").onValueChange(::rebuild)
 	@Group(GENERATION_GROUP) private val oldGenerationColor by colorSetting("Old Generation Color", Color(255, 255, 0)) { oldGeneration }.onValueChange(::rebuild)
@@ -104,13 +104,13 @@ object NewChunks : Module(
 		}
 	@Group(RENDER_GROUP) private val depthTest by boolSetting("Depth Test", false, "Hides renders behind terrain")
 
-	private const val LIQUID_SCANNED = 1 shl 6
+	private const val FLUID_SCANNED = 1 shl 6
 	private const val NEW_SECTION_THRESHOLD = 3
 	private const val GENERATION_MIN_Y = 5
 	private const val MAX_TRACKED = 1 shl 17
 	private const val UPGRADED_MIN_Y = 1
 
-	private val LIQUID_DIRECTIONS =
+	private val FLUID_DIRECTIONS =
 		listOf(
 			Direction.EAST,
 			Direction.NORTH,
@@ -118,7 +118,7 @@ object NewChunks : Module(
 			Direction.SOUTH,
 			Direction.UP
 		)
-	private val LIQUID_BLOCKS =
+	private val FLUID_BLOCKS =
 		setOf(
 			Blocks.WATER,
 			Blocks.LAVA
@@ -155,7 +155,7 @@ object NewChunks : Module(
 		)
 
 	private val PALETTE_MASK = ChunkType.PaletteNew.mask or ChunkType.PaletteOld.mask
-	private val LIQUID_MASK = ChunkType.LiquidNew.mask or ChunkType.LiquidOld.mask
+	private val FLUID_MASK = ChunkType.FluidNew.mask or ChunkType.FluidOld.mask
 	private val GENERATION_MASK = ChunkType.OldGeneration.mask or ChunkType.ModernGeneration.mask
 
 	private val chunks = Long2IntLinkedOpenHashMap()
@@ -170,16 +170,7 @@ object NewChunks : Module(
 		)
 
 	init {
-		listen<WorldEvent.ChunkEvent.Load> { event ->
-			val chunk = event.chunk
-			val pos = chunk.pos.toLong()
-			val before = flags().get(pos)
-			scanPalette(chunk)
-			val isNew = (chunks.get(pos) and ChunkType.PaletteNew.mask) != 0
-			if (!isNew || versionUpgraded) scanGeneration(chunk)
-			if (!isNew) scanLiquids(chunk)
-			if (chunks.get(pos) != before) refresh(pos)
-		}
+		listen<WorldEvent.ChunkEvent.Load> { scan(it.chunk) }
 
 		listen<WorldEvent.BlockUpdate.Server> { event ->
 			val fluid = event.newState.fluidState
@@ -188,10 +179,10 @@ object NewChunks : Module(
 			val flags = flags()
 			val chunkPos = ChunkPos.toLong(pos)
 			val chunkFlags = flags.get(chunkPos)
-			if ((chunkFlags and (LIQUID_MASK or ChunkType.PaletteNew.mask)) != 0) return@listen
+			if ((chunkFlags and (FLUID_MASK or ChunkType.PaletteNew.mask)) != 0) return@listen
 			if ((chunkFlags and ChunkType.OldGeneration.mask) != 0 && pos.y < UPGRADED_MIN_Y) return@listen
-			if (LIQUID_DIRECTIONS.none { blockState(pos.offset(it)).fluidState.isStill }) return@listen
-			flags.mark(chunkPos, ChunkType.LiquidNew.mask)
+			if (FLUID_DIRECTIONS.none { blockState(pos.offset(it)).fluidState.isStill }) return@listen
+			flags.mark(chunkPos, ChunkType.FluidNew.mask)
 			refresh(chunkPos)
 		}
 
@@ -201,12 +192,7 @@ object NewChunks : Module(
 
 		listen<WorldEvent.Respawn> { flags() }
 
-		onEnable {
-			world.forEachLoadedChunk { chunk ->
-				scanGeneration(chunk)
-				refresh(chunk.pos.toLong())
-			}
-		}
+		onEnable { world.forEachLoadedChunk { scan(it) } }
 
 		onDisableUnsafe { clear() }
 	}
@@ -266,6 +252,16 @@ object NewChunks : Module(
 		val oldest = firstLongKey()
 		remove(oldest)
 		renderer.remove(oldest)
+	}
+
+	private fun SafeContext.scan(chunk: WorldChunk) {
+		val pos = chunk.pos.toLong()
+		val before = flags().get(pos)
+		scanPalette(chunk)
+		val isNew = (chunks.get(pos) and ChunkType.PaletteNew.mask) != 0
+		if (!isNew || versionUpgraded) scanGeneration(chunk)
+		if (!isNew) scanFluids(chunk)
+		if (chunks.get(pos) != before) refresh(pos)
 	}
 
 	private fun SafeContext.scanPalette(chunk: WorldChunk) {
@@ -333,24 +329,24 @@ object NewChunks : Module(
 		return if (plainsPresent) BiomePalette.PlainsPresent else BiomePalette.PlainsInPalette
 	}
 
-	private fun SafeContext.scanLiquids(chunk: WorldChunk) {
+	private fun SafeContext.scanFluids(chunk: WorldChunk) {
 		val flags = flags()
 		val pos = chunk.pos.toLong()
 		val chunkFlags = flags.get(pos)
-		if ((chunkFlags and LIQUID_SCANNED) != 0) return
-		flags.mark(pos, LIQUID_SCANNED)
-		if ((chunkFlags and LIQUID_MASK) != 0) return
+		if ((chunkFlags and FLUID_SCANNED) != 0) return
+		flags.mark(pos, FLUID_SCANNED)
+		if ((chunkFlags and FLUID_MASK) != 0) return
 
 		val minY =
 			if ((chunkFlags and ChunkType.OldGeneration.mask) != 0) maxOf(UPGRADED_MIN_Y, chunk.bottomY)
 			else chunk.bottomY
 		val flowed =
-			chunk.anyBlock(minY, LIQUID_BLOCKS) { state, x, y, z ->
+			chunk.anyBlock(minY, FLUID_BLOCKS) { state, x, y, z ->
 				val fluid = state.fluidState
 				fluid.isFlowing &&
 						(fluid.level < 2 || (1..5).all { chunk.getFluidState(x, y + it, z).isFlowing })
 			}
-		if (flowed) flags.mark(pos, ChunkType.LiquidOld.mask)
+		if (flowed) flags.mark(pos, ChunkType.FluidOld.mask)
 	}
 
 	private val FluidState.isFlowing get() = !isEmpty && !isStill
@@ -401,8 +397,8 @@ object NewChunks : Module(
 	) {
 		PaletteNew({ paletteScale }, { paletteNew }, { paletteNewColor }),
 		PaletteOld({ paletteScale }, { paletteOld }, { paletteOldColor }),
-		LiquidNew({ liquidScale }, { liquidNew }, { liquidNewColor }),
-		LiquidOld({ liquidScale }, { liquidOld }, { liquidOldColor }),
+		FluidNew({ fluidScale }, { fluidNew }, { fluidNewColor }),
+		FluidOld({ fluidScale }, { fluidOld }, { fluidOldColor }),
 		OldGeneration({ generationScale }, { oldGeneration }, { oldGenerationColor }),
 		ModernGeneration({ generationScale }, { modernGeneration }, { modernGenerationColor });
 

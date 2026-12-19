@@ -28,7 +28,7 @@ import tools.jackson.databind.node.ObjectNode
 @Suppress("unused")
 object ModuleConfigMigration : StepConfigMigration() {
 	override val category = ModuleCategory
-	override val latestVersion = 9
+	override val latestVersion = 10
 
 	init {
 		step(1, 2) { root ->
@@ -103,6 +103,21 @@ object ModuleConfigMigration : StepConfigMigration() {
 				hidden.forEach(list::add)
 			}
 			LOG.info("Migrated Module config category schema v8 -> v9: ${hidden.size} hidden modules moved from Draw to ModuleList's Hidden Modules")
+		}
+
+		step(9, 10) { root ->
+			val newChunks = root.get("NewChunks")?.get("Settings") as? ObjectNode
+			newChunks?.remove("Liquid")?.let { liquid ->
+				if (!newChunks.has("Fluid")) newChunks.set("Fluid", liquid)
+			}
+			val fluid = newChunks?.get("Fluid") as? ObjectNode
+			var count = 0
+			listOf("New", "New Color", "Old", "Old Color", "Scale").forEach { name ->
+				val value = fluid?.remove("Liquid $name") ?: return@forEach
+				if (!fluid.has("Fluid $name")) fluid.set("Fluid $name", value)
+				count++
+			}
+			LOG.info("Migrated Module config category schema v9 -> v10: NewChunks Liquid group renamed to Fluid, $count settings renamed")
 		}
 	}
 }
