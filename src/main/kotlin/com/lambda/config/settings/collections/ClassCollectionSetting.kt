@@ -21,7 +21,6 @@ import com.lambda.Lambda.typeFactory
 import com.lambda.config.Config
 import com.lambda.config.entries.SettingEntryLayer
 import com.lambda.util.ReflectionUtils.className
-import tools.jackson.databind.JsonNode
 
 /**
  * @see [CollectionSetting]
@@ -35,7 +34,7 @@ class ClassCollectionSetting<T : Any, C : MutableCollection<T>>(
 	visibility: () -> Boolean,
 	options: () -> Collection<T>,
 	defaultValue: C,
-	wrap: (Collection<T>, List<JsonNode>) -> SettingCollection<C>
+	wrap: (SettingEntries<T>) -> C
 ) : CollectionSetting<T, C>(
 	name,
 	description,

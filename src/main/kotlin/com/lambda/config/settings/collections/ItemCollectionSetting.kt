@@ -64,7 +64,7 @@ class ItemCollectionSetting(
 	options,
 	typeFactory.constructCollectionType(Collection::class.java, Item::class.java),
 	serialize = true,
-	wrap = { items, missing -> SettingSet(items, missing) }
+	wrap = { SettingSet(it) }
 ) {
 	override fun label(item: Item) = ItemSerializer.stringify(item)
 	override fun icon(item: Item) = ItemStack(item)

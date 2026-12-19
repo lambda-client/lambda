@@ -63,7 +63,7 @@ class FluidCollectionSetting(
 	options,
 	typeFactory.constructCollectionType(MutableCollection::class.java, Fluid::class.java),
 	serialize = true,
-	wrap = { items, missing -> SettingSet(items, missing) }
+	wrap = { SettingSet(it) }
 ) {
 	override fun label(item: Fluid) = FluidSerializer.stringify(item)
 }

@@ -31,6 +31,8 @@ interface ConfigEntry<T> {
 
 	fun isModified(core: EntryCore<T>): Boolean
 
+	fun adopt(value: T): T = value
+
 	operator fun getValue(thisRef: Any?, property: Any?) = core.value
 	operator fun setValue(thisRef: Any?, property: KProperty<*>, newValue: T) { core.value = newValue }
 }

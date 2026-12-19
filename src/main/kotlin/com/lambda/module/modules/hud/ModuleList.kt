@@ -68,8 +68,8 @@ object ModuleList : HudModule(
 
 	private val onlyEnabled by boolSetting("Only Enabled", true, "List only the modules that are turned on. Turned off, every module is listed")
 	private val boundMode by enumSetting("Bound Mode", BoundMode.Any, "List only the modules that have a keybind, or only the ones that have none")
-	private val hidden by setSetting("Hidden Modules", emptySet(), { ModuleRegistry.modules.filter { it !is HudModule }.map { it.name } }, "Modules that are never listed", serialize = true)
-	private val shownHud by setSetting("Shown HUD Modules", emptySet(), { ModuleRegistry.modules.filterIsInstance<HudModule>().map { it.name } }, "HUD elements that are listed. The rest are left out", serialize = true)
+	private val hidden by setSetting("Hidden Modules", emptySet(), { MODULE_NAMES }, "Modules that are never listed", serialize = true)
+	private val shownHud by setSetting("Shown HUD Modules", emptySet(), { HUD_NAMES }, "HUD elements that are listed. The rest are left out", serialize = true)
 	private val sorting by enumSetting("Sorting", Sorting.Width, "Width puts the widest row first. Alphabetical goes by module name")
 	private val reversed by boolSetting("Reverse Order", false, "Flip the order, so the narrowest row or the end of the alphabet comes first")
 	private val case by enumSetting("Case", NameCase.Original, "The case the rows are written in")
@@ -94,6 +94,8 @@ object ModuleList : HudModule(
 	@Group(COLOR_GROUP) private val valueColor by colorPlusSetting("Setting Color", ColorPlus(Color.WHITE), "Colour of the shown settings")
 	@Group(COLOR_GROUP) private val bracketColor by colorPlusSetting("Setting Bracket Color", ColorPlus(Color.WHITE), "Colour of the brackets around the shown settings") { settingLayout == SettingLayout.Inline }
 
+	private val MODULE_NAMES by lazy { ModuleRegistry.modules.filter { it !is HudModule }.map { it.name } }
+	private val HUD_NAMES by lazy { ModuleRegistry.modules.filterIsInstance<HudModule>().map { it.name } }
 	private val CATALOGUE by
 		lazy {
 			ModuleRegistry.modules

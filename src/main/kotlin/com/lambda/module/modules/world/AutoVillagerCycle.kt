@@ -69,7 +69,7 @@ object AutoVillagerCycle : Module(
 	description = "Automatically cycles librarian villagers with lecterns until a desired enchanted book is found",
 	tag = ModuleTag.WORLD
 ) {
-	private val allEnchantments = ArrayList<String>()
+	private var allEnchantments = emptyList<String>()
 
 	private val lecternPos by blockPosSetting("Lectern Pos", BlockPos.ORIGIN, "Position where the lectern should be placed/broken")
 	private val logFoundBooks by boolSetting("Log Found Books", true, "Log all enchanted books found during cycling")
@@ -90,7 +90,7 @@ object AutoVillagerCycle : Module(
 		}
 
 	private const val ENCHANTMENTS_GROUP = "Enchantments"
-	@Group(ENCHANTMENTS_GROUP) private val desiredEnchantments by setSetting("Desired Enchantments", emptySet(), allEnchantments)
+	@Group(ENCHANTMENTS_GROUP) private val desiredEnchantments by setSetting("Desired Enchantments", emptySet(), { allEnchantments })
 	@Group(ENCHANTMENTS_GROUP) private val minLevel by intSetting("Min Level", 1, 1..5, 1, "Minimum enchantment level to look for")
 
 	private var cycleState = CycleState.Idle
@@ -105,8 +105,7 @@ object AutoVillagerCycle : Module(
 			}
 
 		onEnable {
-			allEnchantments.clear()
-			allEnchantments.addAll(getEnchantmentList())
+			allEnchantments = getEnchantmentList()
 			cycleState = CycleState.Idle
 			tickCounter = 0
 		}
@@ -122,7 +121,7 @@ object AutoVillagerCycle : Module(
 			tickCounter++
 
 			if (allEnchantments.isEmpty()) {
-				allEnchantments.addAll(getEnchantmentList()) // Have to load enchantments after we loaded into a world
+				allEnchantments = getEnchantmentList() // Have to load enchantments after we loaded into a world
 			}
 
 			when (cycleState) {
