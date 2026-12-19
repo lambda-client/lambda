@@ -99,11 +99,11 @@ object FileUtils {
         block: HttpRequestBuilder.() -> Unit = {},
     ) = runCatching {
         createIfNotExists {
-            val bytes = readBytes()
             val remote = LAMBDA_HTTP.download(url, block)
+            val bytes = readBytes()
             val sign = (bytes.size - remote.size).sign
 
-            if (sign == compare) writeBytes(remote)
+            if (bytes.isEmpty() || sign == compare || sign == 0) writeBytes(remote)
         }
     }
 
