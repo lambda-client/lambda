@@ -22,6 +22,7 @@ import com.lambda.brigadier.execute
 import com.lambda.brigadier.required
 import com.lambda.command.CommandHandler.dispatcher
 import com.lambda.core.Loadable
+import com.lambda.event.OwnerPriority
 import com.lambda.util.CommunicationUtils.info
 import com.lambda.util.Nameable
 import com.lambda.util.extension.CommandBuilder
@@ -44,8 +45,9 @@ abstract class LambdaCommand(
     val usage: String = "",
     val description: String = "",
     val examples: List<String> = listOf()
-) : Nameable, Loadable {
+) : Nameable, Loadable, OwnerPriority {
     override val priority get() = -1
+    override val ownerPriority get() = 0
 
     val registry: CommandRegistryAccess by lazy {
         CommandManager.createRegistryAccess(BuiltinRegistries.createWrapperLookup())

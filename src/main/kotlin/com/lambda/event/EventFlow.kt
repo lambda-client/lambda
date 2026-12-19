@@ -97,10 +97,20 @@ object EventFlow {
         concurrentListeners.updateListenerSorting(this)
     }
 
+    fun updateOwnerPrioritySorting() {
+        syncListeners.updateListenerSorting { it is OwnerPriority }
+        concurrentListeners.updateListenerSorting { it is OwnerPriority }
+    }
+
     private fun Subscriber.updateListenerSorting(owner: Any) =
+        updateListenerSorting { it === owner }
+
+    private inline fun Subscriber.updateListenerSorting(crossinline matches: (Any) -> Boolean) =
         values.forEach { listeners ->
-            val matching = listeners.filter { it.owner === owner }
-            matching.forEach { listeners.remove(it); it.priority.update(); listeners.add(it) }
+            listeners
+                .asSequence()
+                .filter { matches(it.owner) }
+                .forEach { listeners.remove(it); it.priority.update(); listeners.add(it) }
         }
 
     init {

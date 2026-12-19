@@ -20,10 +20,11 @@ package com.lambda.module.modules.movement.airjump
 import com.lambda.config.ConfigBlock
 import com.lambda.context.Automated
 import com.lambda.event.Muteable
+import com.lambda.event.OwnerPriority
 
 abstract class AirJumpMode(
 	private val mode: AirJump.Mode
-) : Muteable, Automated by AirJump, ConfigBlock {
+) : Muteable, OwnerPriority by AirJump, Automated by AirJump, ConfigBlock {
 	val isEnabled get() = AirJump.isEnabled && AirJump.mode == mode
 	override val isMuted get() = !isEnabled
 

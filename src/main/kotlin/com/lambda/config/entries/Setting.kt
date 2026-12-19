@@ -35,6 +35,8 @@ import com.lambda.config.EntryLayer
 import com.lambda.config.MultipleLayerType
 import com.lambda.config.entries.Setting.ValueListener
 import com.lambda.context.SafeContext
+import com.lambda.event.Muteable
+import com.lambda.event.OwnerPriority
 import com.lambda.threading.runSafe
 import com.lambda.util.CommunicationUtils.info
 import com.lambda.util.Describable
@@ -103,7 +105,7 @@ abstract class Setting<T>(
 	override val layer: SettingEntryLayer<*, T>,
 	override val config: Config,
 	var visibility: () -> Boolean
-) : ConfigEntry<T>, Nameable, Describable {
+) : ConfigEntry<T>, Nameable, Describable, OwnerPriority, Muteable {
 	constructor(
 		name: String,
 		description: String,
@@ -114,6 +116,10 @@ abstract class Setting<T>(
 	) : this(name, description, defaultValue, defaultValue, layer, config, visibility)
 
 	override var core = EntryCore(defaultValue, value)
+
+	open val owner: Any get() = config
+	override val ownerPriority get() = (owner as? OwnerPriority)?.ownerPriority ?: 0
+	override val isMuted get() = (owner as? Muteable)?.isMuted == true
 
 	open val type: JavaType get() = typeFactory.constructType(value?.javaClass ?: Any::class.java)
 	override val originalCore = core

@@ -22,7 +22,9 @@ package com.lambda.task
 import com.lambda.config.ClientConfig.verboseDebug
 import com.lambda.context.SafeContext
 import com.lambda.event.EventFlow.unsubscribe
+import com.lambda.event.EventFlow.updateListenerSorting
 import com.lambda.event.Muteable
+import com.lambda.event.OwnerPriority
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.task.tasks.wrappers.withRecovery
@@ -35,7 +37,7 @@ import kotlin.time.toDuration
 @DslMarker
 annotation class TaskMarker
 
-abstract class Task<R> : Nameable, Muteable {
+abstract class Task<R> : Nameable, Muteable, OwnerPriority {
 	var state =
 		if (this is RootTask) State.Running
 		else State.Init
@@ -45,6 +47,9 @@ abstract class Task<R> : Nameable, Muteable {
 
 	var parent: Task<*>? = null
 		private set
+	private var owner: OwnerPriority? = null
+	override val ownerPriority: Int
+		get() = owner?.ownerPriority ?: parent?.ownerPriority ?: 0
 	val subTasks = mutableListOf<Task<*>>()
 	private var pausesParent = false
 	private var pausingSubTasks = 0
@@ -104,13 +109,19 @@ abstract class Task<R> : Nameable, Muteable {
 	 * @throws IllegalArgumentException if the owner task is the same as the task being executed.
 	 */
 	@TaskMarker
-	fun execute(parent: Task<*>, pauseParent: Boolean = true): Task<R> =
+	fun execute(
+		parent: Task<*>,
+		pauseParent: Boolean = true,
+		owner: OwnerPriority? = null
+	): Task<R> =
 		apply {
 	    	require(parent != this) { "Cannot execute a task as a sub task of itself" }
 	    	if (state != State.Init) return@apply
 			if (this@Task is RootTask) return@apply
 	    	parent.subTasks.add(this)
 	    	this@Task.parent = parent
+			this@Task.owner = owner
+			if (ownerPriority != 0) updateListenerSorting()
 	    	if (pauseParent && parent !is RootTask) {
 				pausesParent = true
 				parent.pausingSubTasks++

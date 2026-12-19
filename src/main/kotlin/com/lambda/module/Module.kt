@@ -32,7 +32,7 @@ import com.lambda.config.settings.complex.bindSetting
 import com.lambda.config.settings.numeric.intSetting
 import com.lambda.context.SafeContext
 import com.lambda.event.EventFlow.post
-import com.lambda.event.EventFlow.updateListenerSorting
+import com.lambda.event.EventFlow.updateOwnerPrioritySorting
 import com.lambda.event.Muteable
 import com.lambda.event.OwnerPriority
 import com.lambda.event.events.ClientEvent
@@ -140,7 +140,7 @@ abstract class Module(
         set(value) {
             val oldVal = field
             field = value
-            if (value != oldVal) updateListenerSorting()
+            if (value != oldVal) updateOwnerPrioritySorting()
         }
     val keybindSetting = bindSetting("Keybind", defaultKeybind, alwaysListening = true) { false }
         .onPress { toggle() }

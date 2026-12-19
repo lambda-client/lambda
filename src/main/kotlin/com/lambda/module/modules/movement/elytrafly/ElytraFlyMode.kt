@@ -21,6 +21,7 @@ import com.lambda.config.ConfigBlock
 import com.lambda.context.Automated
 import com.lambda.context.SafeContext
 import com.lambda.event.Muteable
+import com.lambda.event.OwnerPriority
 import com.lambda.interaction.handler.handlers.FakeFlyHandler
 import com.lambda.module.modules.movement.elytrafly.ElytraFly.FlyMode
 import com.lambda.module.modules.movement.elytrafly.ElytraFly.fakeFly
@@ -29,7 +30,7 @@ import net.minecraft.entity.Entity
 
 abstract class ElytraFlyMode(
 	val flyMode: FlyMode
-) : Muteable, Automated by ElytraFly, ConfigBlock {
+) : Muteable, OwnerPriority by ElytraFly, Automated by ElytraFly, ConfigBlock {
 	override val isMuted get() = !isEnabled
 	val isEnabled get() = ElytraFly.isEnabled && ElytraFly.mode == flyMode
 
