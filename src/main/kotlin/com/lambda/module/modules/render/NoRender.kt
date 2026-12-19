@@ -17,6 +17,7 @@
 
 package com.lambda.module.modules.render
 
+import com.lambda.Lambda.mc
 import com.lambda.config.Tab
 import com.lambda.config.blocks.EntitySelectionSettings
 import com.lambda.config.editTypedSettings
@@ -29,6 +30,7 @@ import com.lambda.module.ModuleTag
 import com.lambda.util.EntityUtils.createNameMap
 import com.lambda.util.ReflectionUtils.scanResult
 import net.minecraft.block.entity.BlockEntity
+import net.minecraft.block.enums.CameraSubmersionType
 import net.minecraft.client.particle.Particle
 import net.minecraft.entity.Entity
 
@@ -88,7 +90,8 @@ object NoRender : Module(
 			) { defaultValue(false) }
 		}
 
-	@Tab(WORLD_TAB) @JvmStatic val noTerrainFog by boolSetting("No Terrain Fog", false)
+	@Tab(WORLD_TAB) private val noTerrainFog by boolSetting("No Terrain Fog", false)
+	@Tab(WORLD_TAB) private val noFluidFog by boolSetting("No Fluid Fog", false, "Removes the fog seen while submerged in water, lava or powder snow")
 	@Tab(WORLD_TAB) @JvmStatic val noSignText by boolSetting("No Sign Text", false)
 	@Tab(WORLD_TAB) @JvmStatic val noWorldBorder by boolSetting("No World Border", false)
 	@Tab(WORLD_TAB) @JvmStatic val noEnchantingTableBook by boolSetting("No Enchanting Table Book", false)
@@ -111,6 +114,13 @@ object NoRender : Module(
 	@JvmStatic
 	fun shouldOmitParticle(particle: Class<out Particle>) =
 		isEnabled && particleMap[particle.simpleName] in particles
+
+	@JvmStatic
+	fun shouldOmitFog(): Boolean {
+		if (isDisabled) return false
+		val submerged = mc.gameRenderer.camera.submersionType != CameraSubmersionType.NONE
+		return if (submerged) noFluidFog else noTerrainFog
+	}
 
 	@JvmStatic
 	fun shouldOmitEntity(entity: Entity): Boolean = entitySettings.isSelected(entity)
