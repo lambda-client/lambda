@@ -40,7 +40,7 @@ import com.lambda.util.CommunicationUtils
 import com.lambda.util.CommunicationUtils.info
 import com.lambda.util.EnchantmentUtils.forEachEnchantment
 import com.lambda.util.FormattingUtils.format
-import com.lambda.util.ServerTPSUtils
+import com.lambda.interaction.handler.handlers.ServerTpsHandler
 import com.lambda.util.SpeedUnit
 import com.lambda.util.TickTimer
 import com.lambda.util.combat.CombatUtils.crystalDamage
@@ -509,7 +509,7 @@ object AutoDisconnect : Module(
             add(DetailSection.TextSection(
                 buildText {
                     literal("TPS: ")
-                    val tps = ServerTPSUtils.recentData(ServerTPSUtils.TickFormat.Tps).lastOrNull()
+                    val tps = ServerTpsHandler.recentData().lastOrNull()
                     if (tps != null) {
                         highlighted(tps.format(precision = 1))
                         literal(" t/s")

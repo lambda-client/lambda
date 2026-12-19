@@ -25,8 +25,8 @@ import com.lambda.gui.hud.HudText
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleTag
 import com.lambda.util.FormattingUtils.format
-import com.lambda.util.ServerTPSUtils
-import com.lambda.util.ServerTPSUtils.recentData
+import com.lambda.interaction.handler.handlers.ServerTpsHandler
+import com.lambda.interaction.handler.handlers.ServerTpsHandler.recentData
 
 @Suppress("unused")
 object Tps : HudModule(
@@ -34,7 +34,7 @@ object Tps : HudModule(
 	description = "Display the server's tick rate",
 	tag = ModuleTag.HUD,
 ) {
-	private val format by enumSetting("Tick format", ServerTPSUtils.TickFormat.Tps)
+	private val format by enumSetting("Tick format", ServerTpsHandler.TickFormat.Tps)
 
 	@Composable
 	override fun Content() {

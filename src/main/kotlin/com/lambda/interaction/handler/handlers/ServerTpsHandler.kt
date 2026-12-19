@@ -15,17 +15,19 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-package com.lambda.util
+package com.lambda.interaction.handler.handlers
 
 import com.lambda.event.events.ConnectionEvent
 import com.lambda.event.events.PacketEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
+import com.lambda.util.Describable
+import com.lambda.util.NamedEnum
 import com.lambda.util.collections.LimitedDecayQueue
 import net.minecraft.network.packet.s2c.play.WorldTimeUpdateS2CPacket
 
-object ServerTPSUtils {
+object ServerTpsHandler {
     // Server sends exactly one world time update every 20 server ticks (one per second).
-    private val updateHistory = LimitedDecayQueue<Long>(61, 60000)
+    private val updateHistory = LimitedDecayQueue<Long>(128, 5000)
     private var lastUpdate = 0L
 
     init {
@@ -46,7 +48,7 @@ object ServerTPSUtils {
         }
     }
 
-    fun recentData(tickFormat: TickFormat = TickFormat.Mspt) =
+    fun recentData(tickFormat: TickFormat = TickFormat.Tps) =
         updateHistory.map { tickFormat.value(it).toFloat() }.toFloatArray()
 
     @Suppress("unused")
@@ -56,9 +58,9 @@ object ServerTPSUtils {
         override val description: String,
         val unit: String = ""
     ) : NamedEnum, Describable {
-        Tps({ it / 50.0 }, "TPS", "Ticks Per Second", " t/s"),
+        Tps({ 20000.0 / it.coerceAtLeast(1) }, "TPS", "Ticks Per Second", " t/s"),
         Mspt({ it / 20.0 }, "MSPT", "Milliseconds Per Tick", " ms/t"),
-        Normalized({ it / 1000.0 }, "nTPS", "Normalized Ticks Per Second"),
-        Percentage({ it / 10.0 }, "TPS%", "Deviation from 20 TPS","%")
+        Normalized({ 1000.0 / it.coerceAtLeast(1) }, "nTPS", "Normalized Ticks Per Second"),
+        Percentage({ 100000.0 / it.coerceAtLeast(1) }, "TPS%", "Deviation from 20 TPS","%")
     }
 }
