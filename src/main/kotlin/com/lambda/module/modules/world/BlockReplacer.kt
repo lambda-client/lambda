@@ -53,6 +53,7 @@ object BlockReplacer : Module(
 		.onValueChange { from, _ -> replace.removeIf { blockState(it).block === from } }
 	private val to by blockSetting("To", Blocks.AIR)
 	private val onlyTopLayer by boolSetting("Only Top Layer", false)
+	private val replaceable by boolSetting("Replaceable", true) { onlyTopLayer }
 
 	private var task: Task<*>? = null
 	private val replace = hashSetOf<BlockPos>()
@@ -87,8 +88,9 @@ object BlockReplacer : Module(
 						.asSequence()
 						.filter {
 							val up = it.up()
+							val upState = blockState(up)
 							(blockState(it).block === from &&
-									(!onlyTopLayer || (blockState(up).isAir && !replace.contains(up)))) ||
+									(!onlyTopLayer || ((upState.isAir || (replaceable && upState.isReplaceable)) && !replace.contains(up)))) ||
 									replace.contains(it)
 						}
 						.associateWith { target }
