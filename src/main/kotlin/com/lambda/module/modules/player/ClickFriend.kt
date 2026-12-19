@@ -31,7 +31,6 @@ import com.lambda.util.InputUtils.isSatisfied
 import com.lambda.util.world.raycast.RayCastUtils.entityResult
 import net.minecraft.client.network.OtherClientPlayerEntity
 import org.lwjgl.glfw.GLFW
-import org.lwjgl.glfw.GLFW.GLFW_MOD_SHIFT
 
 @Suppress("unused")
 object ClickFriend : Module(
@@ -41,17 +40,19 @@ object ClickFriend : Module(
     modulePriority = 100
 ) {
     private val friendBind: Bind by bindSetting("Friend Bind", Bind(0, 0, GLFW.GLFW_MOUSE_BUTTON_MIDDLE), "Bind to press to befriend a player")
-        .onPress { if (!unfriendBind.isSatisfied()) if (checkSetFriend(true)) it.cancel() }
+        .onPress { if (yieldsTo(unfriendBind) && setFriend(true)) it.cancel() }
+    private val unfriendBind: Bind by bindSetting("Unfriend Bind", Bind(0, 0, GLFW.GLFW_MOUSE_BUTTON_MIDDLE), "Bind to press to unfriend a player")
+        .onPress { if (yieldsTo(friendBind) && setFriend(false)) it.cancel() }
 
-    private val unfriendBind: Bind by bindSetting("Unfriend Bind", Bind(0, GLFW_MOD_SHIFT, GLFW.GLFW_MOUSE_BUTTON_MIDDLE), "Bind to press to unfriend a player")
-        .onPress { if (!friendBind.isSatisfied()) if (checkSetFriend(false)) it.cancel() }
+    private fun yieldsTo(other: Bind) = friendBind == unfriendBind || !other.isSatisfied()
 
-    private fun SafeContext.checkSetFriend(friend: Boolean): Boolean {
+    private fun SafeContext.setFriend(friend: Boolean): Boolean {
         val target = mc.crosshairTarget?.entityResult?.entity as? OtherClientPlayerEntity
             ?: return false
+        if (target.isFriend == friend) return false
 
-        if (friend && !target.isFriend && target.befriend()) info(FriendHandler.befriendedText(target.name))
-        else if (!friend && target.isFriend && target.unfriend()) info(FriendHandler.unfriendedText(target.name))
+        if (friend && target.befriend()) info(FriendHandler.befriendedText(target.name))
+        else if (!friend && target.unfriend()) info(FriendHandler.unfriendedText(target.name))
         return true
     }
 }

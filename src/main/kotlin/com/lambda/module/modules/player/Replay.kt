@@ -28,7 +28,7 @@ import com.google.gson.JsonSerializer
 import com.lambda.brigadier.CommandResult
 import com.lambda.config.blocks.RotationConfig
 import com.lambda.config.settings.comparable.boolSetting
-import com.lambda.config.settings.complex.setting
+import com.lambda.config.settings.complex.bindSetting
 import com.lambda.config.settings.numeric.doubleSetting
 import com.lambda.config.settings.numeric.intSetting
 import com.lambda.context.SafeContext
@@ -94,13 +94,13 @@ object Replay : Module(
 	private val HIGHLIGHT_COLOR = Color(130, 200, 255)
 	private val ACTION_COLOR = Color(225, 130, 225)
 
-    private val record by setting("Record", KeyCode.R)
+    private val record by bindSetting("Record", KeyCode.R)
         .onPress { handleRecord() }
-    private val play by setting("Play / Stop", KeyCode.C)
+    private val play by bindSetting("Play / Stop", KeyCode.C)
         .onPress { handlePlay() }
-    private val cycle by setting("Cycle Play Mode", KeyCode.B, description = "REPLAY: Replay the recording once. CONTINUE: Replay the recording and continue recording. LOOP: Loop the recording.")
+    private val cycle by bindSetting("Cycle Play Mode", KeyCode.B, description = "REPLAY: Replay the recording once. CONTINUE: Replay the recording and continue recording. LOOP: Loop the recording.")
         .onPress { handlePlayModeCycle() }
-    private val check by setting("Set Checkpoint", KeyCode.V, description = "Create a checkpoint while recording.")
+    private val check by bindSetting("Set Checkpoint", KeyCode.V, description = "Create a checkpoint while recording.")
         .onPress { handleCheckpoint() }
 
     private val loops by intSetting("Loops", -1, -1..10, 1, description = "Number of times to loop the replay. -1 for infinite.", unit = " repeats")

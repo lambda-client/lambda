@@ -86,7 +86,7 @@ fun Config.bindSetting(
 ) = setting(name) { layer -> KeybindSetting(name, description, this, layer, visibility, defaultValue, this as? Muteable, alwaysListening, screenCheck) }
 
 @ConfigEntryDsl
-fun Config.setting(
+fun Config.bindSetting(
     name: String,
     defaultValue: KeyCode,
     description: String = "",
@@ -116,7 +116,17 @@ class KeybindSetting(
         muteable: Muteable?,
         alwaysListen: Boolean,
         screenCheck: Boolean
-    ) : this(name, description, config, layer, visibility, Bind(defaultValue.code, 0, -1), muteable, alwaysListen, screenCheck)
+    ) : this(
+	    name,
+	    description,
+	    config,
+	    layer,
+	    visibility,
+	    Bind(defaultValue.code, 0, -1),
+	    muteable,
+	    alwaysListen,
+	    screenCheck
+	)
 
     private val pressListeners = mutableListOf<SafeContext.(ButtonEvent) -> Unit>()
     private val unsafePressListeners = mutableListOf<(ButtonEvent) -> Unit>()

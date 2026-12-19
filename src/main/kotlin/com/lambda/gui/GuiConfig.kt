@@ -36,7 +36,7 @@ import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.comparable.onSelectionHover
 import com.lambda.config.settings.complex.colorSetting
-import com.lambda.config.settings.complex.setting
+import com.lambda.config.settings.complex.bindSetting
 import com.lambda.config.settings.functionSetting
 import com.lambda.config.settings.numeric.floatSetting
 import com.lambda.config.settings.numeric.intSetting
@@ -75,7 +75,7 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 	private const val DARK_THEME_GROUP = "Dark Theme"
 	private const val LIGHT_THEME_GROUP = "Light Theme"
 
-	@Tab(GENERAL_TAB) val keybind by setting("Keybind", KeyCode.Y, "Opens and closes the click GUI", screenCheck = false)
+	@Tab(GENERAL_TAB) val keybind by bindSetting("Keybind", KeyCode.Y, "Opens and closes the click GUI", screenCheck = false)
 		.onPressUnsafe { LambdaGui.toggle() }
 	@Tab(GENERAL_TAB) val setLambdaWindowIcon by boolSetting("Set Lambda Window Icon", true)
 		.onValueChange { _, to ->
@@ -97,7 +97,7 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 	@Tab(GENERAL_TAB) private val resetWindowLayout by functionSetting("Reset Window Layout", ::resetWindows, "Puts every category window of the click GUI back in its place in the row, unfolded")
 
 	@Tab(SNAPPING_TAB) val snapEnabled by boolSetting("Enable Snapping", true, "Master toggle for snapping HUD elements and click GUI windows into line when they are dragged")
-	@Tab(SNAPPING_TAB) val snapKey by setting("Snap Key", KeyCode.LeftShift, "What is dragged only snaps while this is held. Unbind it to snap all the time.") { snapEnabled }
+	@Tab(SNAPPING_TAB) val snapKey by bindSetting("Snap Key", KeyCode.LeftShift, "What is dragged only snaps while this is held. Unbind it to snap all the time.") { snapEnabled }
 	@Tab(SNAPPING_TAB) val showSnapLines by boolSetting("Show Snap Lines", false, "Draw the grid, and the line an element snaps to, while it is dragged") { snapEnabled }
 	@Tab(SNAPPING_TAB) val gridSize by floatSetting("Grid Size", 5f, 2f..128f, 1f, "Grid step") { snapEnabled }
 	@Tab(SNAPPING_TAB) val snapToEdges by boolSetting("Snap To Element Edges", true) { snapEnabled }
