@@ -71,10 +71,17 @@ internal object TextFocus {
 	val isTyping get() = fields.isNotEmpty()
 
 	fun press(position: Offset) =
-		fields.filter { !it.pinned && position !in it.bounds }.forEach { it.release() }
+		fields
+			.filter { !it.pinned && position !in it.bounds }
+			.forEach { it.release() }
 
 	fun add(field: Field) = fields.add(field)
 	fun remove(field: Field) = fields.remove(field)
+
+	fun clear() {
+		fields.toList().forEach { it.release() }
+		fields.clear()
+	}
 
 	class Field(val release: () -> Unit) {
 		var bounds = Rect.Zero

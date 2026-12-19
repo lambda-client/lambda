@@ -212,6 +212,7 @@ object LambdaGui : Loadable {
 		screen = null
 		if (!leaving) jumpTo(0f)
 		settled = false
+		TextFocus.clear()
 		input?.release()
 		host?.platform?.cursor = null
 	}
@@ -232,6 +233,12 @@ object LambdaGui : Loadable {
 			if (hudPrepared) null
 			else prepareHud()
 		hudPrepared = false
+		val current = mc.currentScreen === GuiScreen
+		if (screen != null && !current) onScreenRemoved()
+		if (screen == null && current) {
+			leaving = false
+			screen = Screen.ClickGui
+		}
 		if (broken) return
 		val size = IntSize(mc.window.framebufferWidth, mc.window.framebufferHeight)
 		if (size.width <= 0 || size.height <= 0) return
@@ -425,7 +432,7 @@ object LambdaGui : Loadable {
 	@Composable
 	private fun Presence() {
 		val present = screen == Screen.ClickGui
-		LaunchedEffect(present) {
+		LaunchedEffect(present, leaving) {
 			animation = coroutineContext[Job]
 			val target =
 				if (present) 1f
@@ -433,13 +440,16 @@ object LambdaGui : Loadable {
 			val animated =
 				if (present) GuiConfig.openAnimation && GuiConfig.openStyle.isNotEmpty()
 				else leaving
-			if (animated) {
+			if (animated && shownPresence != target) {
 				val spec = Motion.gui(abs(target - shownPresence))
 				animate(shownPresence, target, animationSpec = spec) { value, _ ->
 					shownPresence = value
 				}
 			} else shownPresence = target
-			if (!present) leaving = false
+			if (!present && leaving) {
+				leaving = false
+				settled = false
+			}
 		}
 	}
 
