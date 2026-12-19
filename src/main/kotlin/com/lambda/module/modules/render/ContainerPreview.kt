@@ -94,8 +94,8 @@ object ContainerPreview : Module(
         private set
 
     // Cache for container contents summary
-    val containerCache = object : LinkedHashMap<Int, ContainerPreviewInfo>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, ContainerPreviewInfo>): Boolean {
+    val containerCache = object : LinkedHashMap<ItemStack, ContainerPreviewInfo>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ItemStack, ContainerPreviewInfo>): Boolean {
             return size > 200
         }
     }
@@ -360,9 +360,9 @@ object ContainerPreview : Module(
     }
 
     private fun getPreviewItemForContainer(container: ItemStack): ContainerPreviewInfo {
-        val hash = container.hashCode()
+        val key = container.copy()
 
-        return containerCache.computeIfAbsent(hash) {
+        return containerCache.computeIfAbsent(key) {
             val contents = container.shulkerBoxStacks + container.bundleStacks
             if (contents.isEmpty()) return@computeIfAbsent ContainerPreviewInfo(null, false)
 
