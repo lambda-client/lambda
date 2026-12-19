@@ -35,8 +35,8 @@ import com.lambda.config.settings.comparable.EnumSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.comparable.onSelectionHover
-import com.lambda.config.settings.complex.colorSetting
 import com.lambda.config.settings.complex.bindSetting
+import com.lambda.config.settings.complex.colorSetting
 import com.lambda.config.settings.functionSetting
 import com.lambda.config.settings.numeric.floatSetting
 import com.lambda.config.settings.numeric.intSetting

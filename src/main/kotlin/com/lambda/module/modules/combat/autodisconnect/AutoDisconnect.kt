@@ -32,6 +32,7 @@ import com.lambda.event.events.WorldEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.gui.GuiConfig
 import com.lambda.interaction.handler.handlers.FriendHandler
+import com.lambda.interaction.handler.handlers.ServerTpsHandler
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
 import com.lambda.module.modules.network.AutoReconnect
@@ -40,7 +41,6 @@ import com.lambda.util.CommunicationUtils
 import com.lambda.util.CommunicationUtils.info
 import com.lambda.util.EnchantmentUtils.forEachEnchantment
 import com.lambda.util.FormattingUtils.format
-import com.lambda.interaction.handler.handlers.ServerTpsHandler
 import com.lambda.util.SpeedUnit
 import com.lambda.util.TickTimer
 import com.lambda.util.combat.CombatUtils.crystalDamage

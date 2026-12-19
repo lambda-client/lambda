@@ -23,6 +23,7 @@ import com.lambda.config.ConfigLoader.configCategories
 import com.lambda.config.categories.ModuleCategory
 import com.lambda.config.migration.ConfigMigrationHandler
 import com.lambda.core.Loadable
+import com.lambda.event.EventFlow.updateOwnerPrioritySorting
 import com.lambda.event.events.ClientEvent
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.threading.runIO
@@ -75,7 +76,11 @@ abstract class ConfigCategory : Loadable, Nameable {
         return super.load()
     }
 
-    fun tryLoadFromFile() = runIO { internalTryLoad() }
+    fun tryLoadFromFile() =
+        runIO {
+            internalTryLoad()
+            updateOwnerPrioritySorting()
+        }
     fun trySaveToFile(logToChat: Boolean = false) = runIO { internalTrySave(logToChat) }
 
     protected open fun internalTryLoad() {

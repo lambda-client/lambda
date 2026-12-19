@@ -22,11 +22,11 @@ import androidx.compose.runtime.getValue
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.gui.core.observe
 import com.lambda.gui.hud.HudText
+import com.lambda.interaction.handler.handlers.ServerTpsHandler
+import com.lambda.interaction.handler.handlers.ServerTpsHandler.recentData
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleTag
 import com.lambda.util.FormattingUtils.format
-import com.lambda.interaction.handler.handlers.ServerTpsHandler
-import com.lambda.interaction.handler.handlers.ServerTpsHandler.recentData
 
 @Suppress("unused")
 object Tps : HudModule(

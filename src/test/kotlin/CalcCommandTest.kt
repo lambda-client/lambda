@@ -16,7 +16,7 @@
  */
 
 import com.lambda.command.commands.CalcCommand
-import java.util.EmptyStackException
+import java.util.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

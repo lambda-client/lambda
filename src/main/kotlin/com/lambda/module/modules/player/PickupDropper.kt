@@ -41,9 +41,9 @@ import com.lambda.threading.runSafe
 import com.lambda.util.world.fastEntitySearch
 import net.minecraft.entity.ItemEntity
 import net.minecraft.world.RaycastContext
-import java.awt.Color
-import java.util.UUID
 import org.lwjgl.glfw.GLFW
+import java.awt.Color
+import java.util.*
 
 @Suppress("unused")
 object PickupDropper : Module(
@@ -90,7 +90,7 @@ object PickupDropper : Module(
 				if (kept.isEmpty()) return@runSafe
 				world.entities.forEach { entity ->
 					if (entity !is ItemEntity || entity.uuid !in kept) return@forEach
-					box(entity.interpolatedBox.shrink(0.001, 0.001, 0.001)) {
+					box(entity.interpolatedBox.offset(0.0, 0.1, 0.0)) {
 						colors(keepFillColor, keepOutlineColor)
 					}
 				}

@@ -135,13 +135,8 @@ abstract class Module(
 {
     private val isEnabledSetting = boolSetting("Enabled", enabledByDefault) { false }
     val prioritySetting = intSetting("Module Priority", modulePriority, -100..100, 1, "Priority over other modules") { false }
-		.onValueChangeUnsafe { _, to -> ownerPriority = to }
-    override var ownerPriority = modulePriority
-        set(value) {
-            val oldVal = field
-            field = value
-            if (value != oldVal) updateOwnerPrioritySorting()
-        }
+		.onValueChangeUnsafe { from, to -> if (from != to) updateOwnerPrioritySorting() }
+    override val ownerPriority get() = prioritySetting.value
     val keybindSetting = bindSetting("Keybind", defaultKeybind, alwaysListening = true) { false }
         .onPress { toggle() }
         .onRelease { if (disableOnRelease) disable() }
