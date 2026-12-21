@@ -38,6 +38,7 @@ import com.lambda.config.ClientConfig
 import com.lambda.config.settings.complex.KeybindSetting
 import com.lambda.core.Loadable
 import com.lambda.event.events.ClientEvent
+import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.gui.clickgui.ClickGui
 import com.lambda.gui.component.KeyboardFocus
@@ -58,6 +59,7 @@ import com.lambda.gui.hud.HudLayer
 import com.lambda.gui.render.ComposeLayer
 import com.lambda.gui.render.GameTarget
 import com.lambda.gui.render.GuiCompositor
+import com.lambda.gui.render.ItemAtlas
 import com.lambda.gui.settings.PickerWarmUp
 import com.lambda.gui.settings.SettingsList
 import com.lambda.gui.theme.GuiInterrupt
@@ -145,6 +147,7 @@ object LambdaGui : Loadable {
 
 	init {
 		listenUnsafe<ClientEvent.Shutdown> { shutDown() }
+		listenUnsafe<TickEvent.Render.Pre> { ItemAtlas.beginFrame() }
 	}
 
 	override fun load(): String {

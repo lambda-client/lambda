@@ -72,7 +72,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -139,6 +138,7 @@ private val SLACK = 4.dp
 private val CHECK_INSET = 3.dp
 private val CHECK_GUTTER = CHECK_INSET + 10.5.dp
 private const val DIALOG_ZOOM = 0.85f
+private const val DIALOG_DIM = 0.35f
 private val SUGGESTIONS_ANCHOR = TransformOrigin(0.5f, 0f)
 
 private val LocalMenuDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
@@ -760,7 +760,7 @@ fun Dialog(onDismiss: (() -> Unit)?, content: @Composable BoxScope.(dismiss: () 
 			Box(
 				Modifier
 					.matchParentSize()
-					.glass(Color.Black.copy(alpha = 0.35f), RectangleShape) { presence() * opened.value }
+					.drawBehind { drawRect(Color.Black.copy(alpha = DIALOG_DIM * (presence() * opened.value).coerceIn(0f, 1f))) }
 					.mouseClickable(keyboard = false, onClick = dismiss)
 			)
 			ContentColor(colors.onSurface) {
