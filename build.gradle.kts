@@ -121,7 +121,6 @@ loom {
             systemProperties.putAll(mapOf(
                 Pair("lambda.dev", "youtu.be/RYnFIRc0k6E"),
                 Pair("org.lwjgl.util.Debug", "true"),
-                Pair("org.lwjgl.util.DebugStack", "true"),
                 Pair("org.lwjgl.util.DebugFunctions", "true"),
                 Pair("mixin.debug.export", "true")
             ))
