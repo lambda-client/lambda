@@ -45,12 +45,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.lambda.config.serializers.BlockSerializer
 import com.lambda.config.settings.collections.CollectionSetting
+import com.lambda.config.settings.collections.Trade
+import com.lambda.config.settings.collections.TradeCollectionSetting
 import com.lambda.config.settings.complex.BlockSetting
 import com.lambda.gui.component.Button
 import com.lambda.gui.component.Centered
+import com.lambda.gui.component.Chevron
 import com.lambda.gui.component.Chip
 import com.lambda.gui.component.Dialog
 import com.lambda.gui.component.Ellipsis
+import com.lambda.gui.component.HoldButton
 import com.lambda.gui.component.ItemIcon
 import com.lambda.gui.component.Scrollbar
 import com.lambda.gui.component.Text
@@ -67,6 +71,8 @@ import net.minecraft.registry.Registries
 import tools.jackson.databind.JsonNode
 
 private val ICON_SIZE = 8.dp
+private val PRICE_WIDTH = 26.dp
+private const val PRICE_DIGITS = 2
 private const val WARM_UP_ENTRIES = 64
 
 @Composable
@@ -90,7 +96,8 @@ private fun <R : Any> CollectionWindow(
 ) {
 	val selected by observe { setting.value.toList() }
 	val missing by observe { setting.missing.toList() }
-	val options = remember(setting) { setting.options().map { Entry(it, setting.label(it), setting.icon(it)) } }
+	var cleared by remember { mutableStateOf(0) }
+	val options = remember(setting, cleared) { setting.options().map { Entry(it, setting.label(it), setting.icon(it), setting.content(it)) } }
 	var query by remember { mutableStateOf("") }
 	val available =
 		remember(options, selected, query) {
@@ -99,7 +106,7 @@ private fun <R : Any> CollectionWindow(
 		}
 	val chosen =
 		remember(selected, missing, query) {
-			val kept = selected.map { Entry({ setting.deselect(it) }, setting.label(it), setting.icon(it)) }
+			val kept = selected.map { Entry({ setting.deselect(it) }, setting.label(it), setting.icon(it), setting.content(it)) }
 			val gone = missing.map { Entry({ setting.forget(it) }, "${it.takeIf(JsonNode::isString)?.stringValue() ?: it} (missing)", null) }
 			(kept + gone).filter { it.label.matches(query) }
 		}
@@ -120,6 +127,10 @@ private fun <R : Any> CollectionWindow(
 				)
 				Button("Invert", Modifier.height(Look.rowHeight)) {
 					setting.invertSelection()
+				}
+				if (setting is TradeCollectionSetting) HoldButton("Hold to Clear Cache", Modifier.height(Look.rowHeight)) {
+					setting.clear()
+					cleared++
 				}
 			}
 			Row(
@@ -185,6 +196,39 @@ internal fun BlockPicker(setting: BlockSetting) {
 }
 
 @Composable
+internal fun TradeOption(trade: Trade, result: String, prices: TradeCollectionSetting?) {
+	val colors = LambdaTheme.colors
+	val cost = remember(trade) { listOfNotNull(trade.buy, trade.secondBuy).map { ItemStack(it) } }
+	val reward = remember(trade) { trade.stack() }
+
+	cost.forEach {
+		Box(Modifier.size(ICON_SIZE)) {
+			ItemIcon(it, ICON_SIZE)
+		}
+	}
+	if (prices != null) {
+		var price by remember(trade) { mutableStateOf(prices.maxPrice(trade)?.toString().orEmpty()) }
+		val highest = remember(trade) { prices.highestPrice(trade)?.toString() ?: "max" }
+		Box(Modifier.width(PRICE_WIDTH).mouseClickable(keyboard = false) {}) {
+			TextInput(
+				price,
+				{
+					price = it.filter(Char::isDigit).take(PRICE_DIGITS)
+					prices.price(trade, price.toIntOrNull())
+				},
+				Modifier.fillMaxWidth(),
+				placeholder = highest
+			)
+		}
+	}
+	Chevron(0f, color = colors.onSurfaceVariant)
+	Box(Modifier.size(ICON_SIZE)) {
+		ItemIcon(reward, ICON_SIZE)
+	}
+	Text(result, color = colors.onControl, maxLines = 1)
+}
+
+@Composable
 internal fun PickerWarmUp() {
 	val entries =
 		remember {
@@ -198,7 +242,15 @@ internal fun PickerWarmUp() {
 	}
 }
 
-private class Entry<R>(val item: R, val label: String, val icon: ItemStack?)
+private class Entry<R>(
+	val item: R,
+	val label: String,
+	val icon: ItemStack?,
+	val content: (@Composable () -> Unit)? = null
+)
+
+private fun <R : Any> CollectionSetting<R, *>.content(item: R): (@Composable () -> Unit)? =
+	option?.let { { it(item) } }
 
 private fun String.matches(query: String) = contains(query.trim(), ignoreCase = true)
 
@@ -234,10 +286,13 @@ private fun <R> Pane(
 							.mouseClickable { onClick(entry.item) }
 							.padding(horizontal = 4.dp)
 					) {
-						if (entry.icon != null) Box(Modifier.size(ICON_SIZE)) {
-							ItemIcon(entry.icon, ICON_SIZE)
+						if (entry.content != null) entry.content()
+						else {
+							if (entry.icon != null) Box(Modifier.size(ICON_SIZE)) {
+								ItemIcon(entry.icon, ICON_SIZE)
+							}
+							Text(entry.label, color = colors.onControl, maxLines = 1)
 						}
-						Text(entry.label, color = colors.onControl, maxLines = 1)
 					}
 				}
 			}

@@ -68,6 +68,7 @@
     "render.LivingEntityRendererMixin",
     "render.PlayerListHudMixin",
     "render.RenderLayersMixin",
+    "render.MerchantScreenMixin",
     "render.ScreenHandlerMixin",
     "render.ScreenMixin",
     "render.SkyRenderingMixin",

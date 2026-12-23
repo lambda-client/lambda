@@ -138,6 +138,8 @@ open class CollectionSetting<R : Any, C : MutableCollection<R>>(
 	val saved get() = nodes(originalCore.value)
 	val missing get() = (core.value as? SettingCollection)?.missing.orEmpty()
 
+	open val option: (@Composable (R) -> Unit)? = null
+
 	var acceptsAny = false
 
 	@Volatile
@@ -214,6 +216,13 @@ open class CollectionSetting<R : Any, C : MutableCollection<R>>(
 
 	fun forget(entry: JsonNode) {
 		(value as? SettingCollection)?.let { it.nodes = it.nodes.minusElement(entry) }
+	}
+
+	fun replace(item: R, replacement: R) {
+		val view = value as? SettingCollection ?: return
+		val stored = value.firstOrNull { it == item } ?: return
+		val old = node(stored)
+		view.nodes = view.nodes.map { if (it == old) node(replacement) else it }
 	}
 
 	fun load(nodes: List<JsonNode>) {

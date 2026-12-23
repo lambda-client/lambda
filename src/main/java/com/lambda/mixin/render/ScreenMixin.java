@@ -17,6 +17,8 @@
 
 package com.lambda.mixin.render;
 
+import com.lambda.event.EventFlow;
+import com.lambda.event.events.GuiEvent;
 import com.lambda.module.modules.render.ContainerPreview;
 import com.lambda.module.modules.render.NoRender;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -31,6 +33,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Screen.class)
 public class ScreenMixin {
+    @Inject(method = {"init(II)V", "clearAndInit"}, at = @At("TAIL"))
+    private void onInit(CallbackInfo ci) {
+        EventFlow.post(new GuiEvent.ScreenInit((Screen) (Object) this));
+    }
+
     @Inject(method = "renderInGameBackground", at = @At("HEAD"), cancellable = true)
     private void injectRenderInGameBackground(DrawContext context, CallbackInfo ci) {
         if (NoRender.INSTANCE.isEnabled() && NoRender.getNoGuiShadow()) ci.cancel();
