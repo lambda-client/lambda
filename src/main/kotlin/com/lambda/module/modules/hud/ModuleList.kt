@@ -18,7 +18,6 @@
 package com.lambda.module.modules.hud
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -75,6 +74,8 @@ object ModuleList : HudModule(
 	private val case by enumSetting("Case", NameCase.Original, "The case the rows are written in")
 	private val alignment by enumSetting("Alignment", TextAlignment.Anchor, "The side the rows line up on. Follow Anchor lines them up on the side this element is anchored to")
 	private val rowSpacing by floatSetting("Row Spacing", 0f, 0f..10f, 0.5f, "Space between the rows")
+	private val animations by boolSetting("Row Animations", true, "Slide rows in and out as modules are turned on and off")
+	private val randomColors by boolSetting("Random Colors", false, "Give every module a colour of its own")
 
 	@Group(BIND_GROUP) private val binds by enumSetting("Show Keybinds", BindDisplay.Bound, "Bound Only writes the keybind next to modules that have one. All also marks the ones that have none")
 	@Group(BIND_GROUP) private val bindSide by enumSetting("Keybind Side", Side.Auto, "The side of the module name the keybind is written on. Auto puts it on the side away from the edge the rows line up on") { binds != BindDisplay.Off }
@@ -100,7 +101,11 @@ object ModuleList : HudModule(
 		lazy {
 			ModuleRegistry.modules
 				.flatMap { module ->
-					module.listedSettings().map { (path, setting) -> "${module.name}: ${(path + setting.name).joinToString(PATH_SEPARATOR)}" to Listed(module, path, setting) }
+					module
+						.listedSettings()
+						.map { (path, setting) ->
+							"${module.name}: ${(path + setting.name).joinToString(PATH_SEPARATOR)}" to Listed(module, path, setting)
+						}
 				}
 				.toMap()
 		}
@@ -222,18 +227,25 @@ object ModuleList : HudModule(
 				else sorted
 			}
 
-		Column(verticalArrangement = rows, horizontalAlignment = alignment) {
-			ordered.forEach { line ->
-				(listOf(line.parts) + line.below).forEach { parts ->
-					Row {
-						parts.forEach { part ->
-							HudText(part.text, color = paints.of(part.kind))
-						}
+		val animated by observe { animations }
+		val random by observe { randomColors }
+
+		ModuleListRows(ordered, { it.name }, animated, rows, alignment) { line ->
+			val nameColor =
+				if (random) remember(line.name) { ColorPlus(colorOf(line.name)) }
+				else null
+			(listOf(line.parts) + line.below).forEach { parts ->
+				Row {
+					parts.forEach { part ->
+						HudText(part.text, color = paints.of(part.kind) ?: nameColor)
 					}
 				}
 			}
 		}
 	}
+
+	private fun colorOf(name: String) =
+		Color.getHSBColor(name.hashCode().mod(360) / 360f, 0.55f, 1f)
 
 	private fun rowAlignment() =
 		alignment.horizontal ?: when (anchor.x) {
@@ -297,7 +309,9 @@ object ModuleList : HudModule(
 		}
 
 	private fun valueParts(listed: Listed): List<Part> {
-		val parts = listOf(Part(settingBrackets.open, Kind.Bracket)) + namedValue(listed) + Part(settingBrackets.close, Kind.Bracket)
+		val parts = listOf(Part(settingBrackets.open, Kind.Bracket)) +
+				namedValue(listed) +
+				Part(settingBrackets.close, Kind.Bracket)
 		return parts.filter { it.text.isNotEmpty() }
 	}
 
@@ -337,5 +351,7 @@ object ModuleList : HudModule(
 	private fun Module.listedSettings() =
 		buildList {
 			settingLayers.forEachEntry(onSingle = { path, single -> add(path.map { it.name } to single.entry) })
-		}.dropWhile { (_, setting) -> setting !== showInClickGui }.drop(1).filter { (_, setting) -> setting !is FunctionSetting<*, *> }
+		}.dropWhile { (_, setting) -> setting !== showInClickGui }
+			.drop(1)
+			.filter { (_, setting) -> setting !is FunctionSetting<*, *> }
 }

@@ -68,7 +68,6 @@ import java.awt.Color
 import kotlin.jvm.optionals.getOrNull
 import kotlin.math.pow
 
-@Suppress("unused")
 object AutoTrade : Module(
 	name = "AutoTrade",
 	description = "Automatically trades with merchants",
@@ -250,9 +249,9 @@ object AutoTrade : Module(
 			}
 		if (candidates.isEmpty()) return mode != Mode.Selective
 		return candidates.any {
-					holds(it.buy) >= (it.lowestPrice ?: 1) &&
-							(it.secondBuy == null || holds(it.secondBuy) > 0)
-				}
+			holds(it.buy) >= (it.lowestPrice ?: 1) &&
+					(it.secondBuy == null || holds(it.secondBuy) > 0)
+		}
 	}
 
 	private fun SafeContext.holds(item: Item) =
