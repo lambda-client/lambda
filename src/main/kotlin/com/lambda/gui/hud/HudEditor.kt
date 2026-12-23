@@ -230,18 +230,19 @@ private fun EditorHelp() {
 			else -> " Hold ${GuiConfig.snapKey.name} to snap it into line."
 		}
 	}
-	MenuHelp("Drag an element to move it.$snapping Right click an element to remove or configure it, or the empty screen to add one.")
+	MenuHelp("Drag an element to move it.$snapping Right click an element to remove or configure it, or the empty screen to add or remove one.")
 }
 
 @Composable
 private fun ScreenMenu(position: Offset, editor: HudEditorState) {
 	val screen = LocalWindowInfo.current.containerSize
-	val hidden by observe { Hud.modules.filter { !it.isEnabled }.sortedBy { it.name.lowercase() } }
-	if (hidden.isEmpty()) MenuLabel("Every HUD element is shown")
-	else {
-		MenuLabel("Add HUD Element")
-		hidden.forEach { hud ->
-			MenuItem(hud.name) {
+	val elements by observe { Hud.modules.sortedBy { it.name.lowercase() } }
+	MenuLabel("HUD Elements")
+	elements.forEach { hud ->
+		val enabled by observe { hud.isEnabled }
+		MenuItem(hud.name, active = enabled) {
+			if (hud.isEnabled) hud.disable()
+			else {
 				hud.pinAt(
 					(position.x / screen.width).coerceIn(0f, 1f),
 					(position.y / screen.height).coerceIn(0f, 1f)
