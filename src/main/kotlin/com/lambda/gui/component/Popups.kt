@@ -602,6 +602,7 @@ fun MenuItem(
 	selected: Boolean = false,
 	active: Boolean = false,
 	hint: String? = null,
+	keepOpen: Boolean = checked != null,
 	onHover: (hovered: Boolean) -> Unit = {},
 	onClick: () -> Unit,
 ) {
@@ -624,7 +625,7 @@ fun MenuItem(
 				if (!enabled) Modifier
 				else Modifier.hoverHighlight(colors.controlSelected).mouseClickable {
 					onClick()
-					if (checked == null) dismiss?.invoke()
+					if (!keepOpen) dismiss?.invoke()
 				}
 			)
 			.drawBehind {

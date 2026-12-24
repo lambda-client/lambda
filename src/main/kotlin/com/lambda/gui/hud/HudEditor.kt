@@ -240,7 +240,7 @@ private fun ScreenMenu(position: Offset, editor: HudEditorState) {
 	MenuLabel("HUD Elements")
 	elements.forEach { hud ->
 		val enabled by observe { hud.isEnabled }
-		MenuItem(hud.name, active = enabled) {
+		MenuItem(hud.name, active = enabled, keepOpen = true) {
 			if (hud.isEnabled) hud.disable()
 			else {
 				hud.pinAt(
