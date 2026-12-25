@@ -201,6 +201,7 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 			if (tickStage !in interactConfig.tickStageMask) return InteractResult.CompleteFailure
 
 			val hand = if (interactConfig.airPlace == InteractConfig.AirPlaceMode.Grim) Hand.OFF_HAND else Hand.MAIN_HAND
+			val stackCountPre = player.getStackInHand(Hand.MAIN_HAND).count
 			val actionResult =
 				if (ctx.preProcessingInfo.placing) placeBlock(ctx, request, hand)
 				else interaction.interactBlock(player, if (ctx.preProcessingInfo.item != null) hand else Hand.MAIN_HAND, ctx.hitResult)
@@ -209,7 +210,6 @@ object InteractManager : Manager<InteractRequest>(0), PositionBlocking {
 				lockedPositions += ctx.linkedPositions
 				PacketLimitHandler.sentPackets(1, PacketType.Interaction)
 				if (interactConfig.swing) {
-					val stackCountPre = player.getStackInHand(Hand.MAIN_HAND).count
 					swingHand(interactConfig.swingType, Hand.MAIN_HAND)
 
 					val stackInHand = player.getStackInHand(Hand.MAIN_HAND)
