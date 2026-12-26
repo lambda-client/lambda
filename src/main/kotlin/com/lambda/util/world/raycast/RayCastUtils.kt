@@ -19,7 +19,6 @@ package com.lambda.util.world.raycast
 
 import com.lambda.Lambda.mc
 import com.lambda.context.SafeContext
-import com.lambda.interaction.manager.managers.rotating.Rotation
 import com.lambda.util.math.distSq
 import net.minecraft.client.network.ClientPlayerEntity
 import net.minecraft.entity.Entity
@@ -29,7 +28,6 @@ import net.minecraft.util.hit.EntityHitResult
 import net.minecraft.util.hit.HitResult
 import net.minecraft.util.math.Vec3d
 import net.minecraft.world.RaycastContext
-import kotlin.math.max
 import kotlin.math.pow
 
 object RayCastUtils {
@@ -69,14 +67,6 @@ object RayCastUtils {
         return listOfNotNull(block, entity).minByOrNull { start distSq it.pos }
     }
 
-    // ToDo: Should rather move player hitbox down and check collision
-    fun SafeContext.distanceToGround(maxDist: Double = 100.0): Double {
-        val pos = player.pos.add(0.0, 0.1, 0.0)
-        val cast = Rotation.DOWN.rayCast(maxDist, pos, InteractionMask.Block) ?: return maxDist
-
-        return max(0.0, pos.y - cast.pos.y)
-    }
-
     val HitResult.entityResult: EntityHitResult?
         get() {
             if (type == HitResult.Type.MISS) return null
@@ -94,7 +84,8 @@ object RayCastUtils {
     val HitResult.orNull get() = entityResult ?: blockResult
 
     val HitResult?.orMiss
-        get() = this ?: object : HitResult(mc.player?.eyePos ?: Vec3d.ZERO) {
-            override fun getType() = Type.MISS
-        }
+        get() = this
+            ?: object : HitResult(mc.player?.eyePos ?: Vec3d.ZERO) {
+                override fun getType() = Type.MISS
+            }
 }
