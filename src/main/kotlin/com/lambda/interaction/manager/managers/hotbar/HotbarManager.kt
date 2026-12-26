@@ -17,6 +17,7 @@
 
 package com.lambda.interaction.manager.managers.hotbar
 
+import com.lambda.config.blocks.HotbarConfig
 import com.lambda.config.blocks.HotbarConfig.SwapMode
 import com.lambda.context.AutomatedSafeContext
 import com.lambda.context.SafeContext
@@ -46,14 +47,11 @@ object HotbarManager : Manager<HotbarRequest>(1) {
 	val serverSlot get() = runSafe {
 		interaction.lastSelectedSlot
 	} ?: -1
-
-	val isTemporarySwap get() = activeSlot != -1 && activeRequest?.hotbarConfig?.swapMode == SwapMode.Temporary
-
 	//ToDo: something to manage stacks so the hotbar manager is strictly index based
 	private var previousStack: ItemStack? = null
 	private var swappedTicks = 0
 
-	private var swapsThisTick = 0
+	var swapsThisTick = 0; private set
 	private var maxSwapsThisTick = 0
 	private var swapDelay = 0
 
@@ -113,45 +111,18 @@ object HotbarManager : Manager<HotbarRequest>(1) {
 		}
 	}
 
+	fun canSwap(swaps: Int, config: HotbarConfig): Boolean {
+		val locked = activeRequest?.let { it.activeRequestAge <= 0 && it.keepTicks > 0 } == true
+		return !locked && queuedRequest == null &&
+				tickStage in config.tickStageMask &&
+				swapDelay <= 0 && (swaps <= 1 || config.swapDelay <= 0) &&
+				swapsThisTick + swaps <= config.swapsPerTick
+	}
+
 	private fun AutomatedSafeContext.setActiveRequest(request: HotbarRequest) {
 		maxSwapsThisTick = hotbarConfig.swapsPerTick
 		activeRequest = request
 		activeRequestStage = tickStage
-	}
-
-	context(context: AutomatedSafeContext)
-	internal val canSwapTemporarily: Boolean
-		get() = tickStage in context.hotbarConfig.tickStageMask && swapDelay <= 0 &&
-				swapsThisTick + 2 <= context.hotbarConfig.swapsPerTick &&
-				(activeRequest == null || swapsThisTick + 2 <= maxSwapsThisTick)
-
-	/** Reserves both swaps before [beforeSwap] and restores without replacing the active request. */
-	context(context: AutomatedSafeContext)
-	internal fun withTemporarySlot(slot: Int, beforeSwap: () -> Unit = {}, action: () -> Unit): Boolean = with(context) {
-		if (slot !in 0..8) return false
-		val previousSlot = activeSlot
-		val swap = slot != (previousSlot.takeIf { it in 0..8 } ?: player.inventory.selectedSlot)
-		if (swap && !canSwapTemporarily) return false
-
-		if (swap) swapsThisTick += 2
-		try {
-			interaction.syncSelectedSlot()
-			beforeSwap()
-			if (swap) {
-				activeSlot = slot
-				interaction.syncSelectedSlot()
-			}
-			action()
-		} finally {
-			activeSlot = previousSlot
-			if (swap) {
-				swappedTicks = 0
-				activeRequest?.swapPauseAge = 0
-				swapDelay = hotbarConfig.swapDelay
-				interaction.syncSelectedSlot()
-			}
-		}
-		return true
 	}
 
 	/**
