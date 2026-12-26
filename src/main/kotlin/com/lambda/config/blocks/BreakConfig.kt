@@ -88,7 +88,8 @@ interface BreakConfig : ActionConfig {
 	) : NamedEnum, Describable {
 		Vanilla("Vanilla", "Uses vanilla breaking"),
 		Grim("Grim", "Uses a grim bypass"),
-		OldGrim("Old Grim", "Uses an old grim bypass")
+		OldGrim("Old Grim", "Uses an old grim bypass"),
+		NewGrim("New Grim", "Uses a decoy-based grim bypass")
 	}
 
 	enum class SwapMode(

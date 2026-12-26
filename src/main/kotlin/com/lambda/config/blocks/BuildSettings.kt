@@ -54,7 +54,7 @@ class BuildSettings(override val c: Config) : BuildConfig, ConfigBlock {
     @Group(REACH_GROUP) override var entityReach by c.doubleSetting("Entity Reach", 3.0, 1.0..7.0, 0.01, "Maximum entity interaction distance")
     override val scanReach: Double get() = max(entityReach, blockReach)
 
-    @Group(SCAN_GROUP) override val checkSideVisibility by c.boolSetting("Visibility Check", false, "Whether to check if an AABB side is visible")
+    @Group(SCAN_GROUP) override val checkSideVisibility by c.boolSetting("Visibility Check", true, "Whether to check if an AABB side is visible")
     @Group(SCAN_GROUP) override val strictRayCast by c.boolSetting("Strict Raycast", false, "Whether to include the environment to the ray cast context")
     @Group(SCAN_GROUP) override val resolution by c.intSetting("Resolution", 5, 1..20, 1, "The amount of grid divisions per surface of the hit box", "") { strictRayCast }
     @Group(SCAN_GROUP) override val pointSelection by c.enumSetting("Point Selection", BuildConfig.PointSelection.Optimum, "The strategy to select the best hit point")
