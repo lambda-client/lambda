@@ -129,8 +129,8 @@ internal fun CategoryWindow(
 		)
 
 	val placement by observe { GuiConfig.windows[tag.name] }
-	val position = placement?.takeUnless { it.inRow }?.let { DpOffset(it.x.dp, it.y.dp) }
-	val collapsed = placement?.collapsed ?: false
+	val position = placement?.let { DpOffset(it.x.dp, it.y.dp) }
+	val collapsed by observe { tag.collapsed }
 
 	var dragged by remember { mutableStateOf<Offset?>(null) }
 	val drop =
@@ -167,15 +167,14 @@ internal fun CategoryWindow(
 		onDispose { bounds -= tag }
 	}
 
-	fun place(at: DpOffset, collapsed: Boolean) {
+	fun place(at: DpOffset) {
 		val inRow = (at.x - defaultPosition.x).value.absoluteValue < IN_ROW &&
 				(at.y - defaultPosition.y).value.absoluteValue < IN_ROW
-		GuiConfig.windows += tag.name to
-			if (inRow) GuiConfig.WindowPlacement.inRow(collapsed)
-			else GuiConfig.WindowPlacement(at.x.value, at.y.value, collapsed)
+		if (inRow) GuiConfig.windows -= tag.name
+		else GuiConfig.windows += tag.name to GuiConfig.WindowPlacement(at.x.value, at.y.value)
 	}
 	LaunchedEffect(placement) {
-		position?.let { place(it, collapsed) }
+		position?.let { place(it) }
 	}
 
 	Column(
@@ -201,14 +200,14 @@ internal fun CategoryWindow(
 				.mouseDraggable(
 					onDragStart = { dragged = bounds[tag]?.topLeft },
 					onDragEnd = {
-						if (dragged != null) place(shownPosition,collapsed)
+						if (dragged != null) place(shownPosition)
 						dragged = null
 						onDrop(null)
 					},
 				) { delta -> dragged = dragged?.plus(delta) }
 				.mouseClickable(onRightClick = {
 					if (!collapsed) settings.close(modules)
-					place(shownPosition,!collapsed)
+					tag.collapsed = !collapsed
 				})
 				.padding(horizontal = Look.modulePadding, vertical = 2.dp)
 		) {

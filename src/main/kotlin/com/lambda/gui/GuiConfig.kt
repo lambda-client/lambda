@@ -51,6 +51,7 @@ import com.lambda.gui.theme.NotificationFlow
 import com.lambda.gui.theme.NotificationLimit
 import com.lambda.gui.theme.NotificationSide
 import com.lambda.gui.theme.Palette
+import com.lambda.module.ModuleTagRegistry
 import com.lambda.util.KeyCode
 import com.lambda.util.NamedEnum
 import com.lambda.util.WindowUtils.setLambdaWindowIcon
@@ -285,15 +286,8 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 
 	internal data class WindowPlacement(
 		val x: Float,
-		val y: Float,
-		val collapsed: Boolean
-	) {
-		val inRow get() = x.isNaN() || y.isNaN()
-
-		companion object {
-			fun inRow(collapsed: Boolean) = WindowPlacement(Float.NaN, Float.NaN, collapsed)
-		}
-	}
+		val y: Float
+	)
 
 	private var windowPlacements by property("")
 	private var decodedFrom: String? = null
@@ -311,21 +305,21 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 		set(value) {
 			windowPlacements =
 				value.entries.joinToString(";") { (tag, window) ->
-					"$tag:${window.x},${window.y},${window.collapsed}"
+					"$tag:${window.x},${window.y}"
 				}
 		}
 
 	internal fun resetWindows() {
 		windows = emptyMap()
+		ModuleTagRegistry.tags.forEach { it.collapsed = false }
 	}
 
 	private fun decodeWindow(entry: String): Pair<String, WindowPlacement>? {
 		val (tag, fields) = entry.split(':').takeIf { it.size == 2 } ?: return null
-		val (x, y, collapsed) = fields.split(',').takeIf { it.size == 3 } ?: return null
+		val (x, y) = fields.split(',').takeIf { it.size == 2 } ?: return null
 		return tag to WindowPlacement(
 			x.toFloatOrNull() ?: return null,
-			y.toFloatOrNull() ?: return null,
-			collapsed.toBoolean()
+			y.toFloatOrNull() ?: return null
 		)
 	}
 }

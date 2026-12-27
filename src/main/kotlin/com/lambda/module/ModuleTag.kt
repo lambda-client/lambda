@@ -39,6 +39,7 @@ class ModuleTag(name: String) : Config(
     configCategory = ModuleTagCategory
 ) {
     var showInClickGui by boolSetting("Show In Click GUI", true, "Shows the category and its associated modules (as long as they have Show In Click GUI enabled too) in the Click GUI") { false }
+	var collapsed by boolSetting("Collapsed", false, "Hides the modules of the category in the Click GUI") { false }
 
     init { ModuleTagRegistry.tags.add(this) }
 

@@ -105,10 +105,7 @@ internal fun ClickGui() {
 	val laidOut = remember { RowLayout(row) }
 	SideEffect {
 		if (row != laidOut.row && shown && laidOut.shown) {
-			GuiConfig.windows =
-				GuiConfig.windows.mapValues {
-					GuiConfig.WindowPlacement.inRow(it.value.collapsed)
-				}
+			GuiConfig.windows = emptyMap()
 		}
 		laidOut.row = row
 		laidOut.shown = shown
