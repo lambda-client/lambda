@@ -129,8 +129,8 @@ object Search : Module(
 
     val chunkedRenderer = chunkedRenderer(
 	    "Search Chunked Renderer",
-	    { chunkPos -> if (tracers) tracerBlockPositions.keys.removeIf { it in chunkPos } },
-	    { chunkPos -> if (tracers) tracerBlockPositions.keys.removeIf { it in chunkPos } }
+	    { chunkPos -> tracerBlockPositions.keys.removeIf { it in chunkPos } },
+	    { chunkPos -> tracerBlockPositions.keys.removeIf { it in chunkPos } }
 	) { position ->
 	    runSafe {
 		    val pos = position.toBlockPos()
@@ -148,14 +148,7 @@ object Search : Module(
 		    val boxes =
 			    if (shape.isEmpty) listOf(Box(pos))
 			    else shape.boundingBoxes.map { it.offset(pos) }
-		    if (tracers) {
-			    val center = shape
-				    .boundingBoxes
-				    .reduce(Box::union)
-				    .offset(pos)
-				    .center
-			    tracerBlockPositions[pos] = Pair(center, getTracerColor(lineColor))
-		    }
+		    tracerBlockPositions[pos] = Pair(boxes.reduce(Box::union).center, getTracerColor(lineColor))
 		    box(
 			    boxes,
 			    sides.inv(),

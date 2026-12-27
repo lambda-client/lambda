@@ -45,7 +45,7 @@ import net.minecraft.util.math.Box
 import java.awt.Color
 
 @Suppress("unused")
-object RadiusESP : Module(
+object RadiusEsp : Module(
 	name = "RadiusESP",
 	description = "Shows the radius for blocks with abnormal functionality",
 	tag = ModuleTag.RENDER
@@ -97,7 +97,7 @@ object RadiusESP : Module(
 							withBeaconBox(blockEntity, level) { box ->
 								renderBox(box, beaconColor)
 							}
-							return@runSafe
+							return@forEach
 						}
 
 						withBeaconBox(blockEntity, 4) { box ->

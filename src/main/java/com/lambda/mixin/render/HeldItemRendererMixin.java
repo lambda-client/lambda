@@ -17,10 +17,7 @@
 
 package com.lambda.mixin.render;
 
-import com.google.common.base.MoreObjects;
-import com.lambda.Lambda;
 import com.lambda.module.modules.render.ViewModel;
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
@@ -83,19 +80,10 @@ public class HeldItemRendererMixin {
         return (ItemStack.areEqual(offHand, currentStack) ? 1 : 0) - equipProgressOffHand;
     }
 
-    @ModifyExpressionValue(method = "renderItem(FLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;Lnet/minecraft/client/network/ClientPlayerEntity;I)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/network/ClientPlayerEntity;getHandSwingProgress(F)F"))
-    private float modifySwing(float swingProgress) {
+    @ModifyArg(method = "renderItem(FLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;Lnet/minecraft/client/network/ClientPlayerEntity;I)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/render/item/HeldItemRenderer;renderFirstPersonItem(Lnet/minecraft/client/network/AbstractClientPlayerEntity;FFLnet/minecraft/util/Hand;FLnet/minecraft/item/ItemStack;FLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/command/OrderedRenderCommandQueue;I)V"), index = 4)
+    private float modifySwing(AbstractClientPlayerEntity player, float tickProgress, float pitch, Hand hand, float swingProgress, ItemStack item, float equipProgress, MatrixStack matrices, OrderedRenderCommandQueue orderedRenderCommandQueue, int light) {
         ViewModel config = ViewModel.INSTANCE;
-        MinecraftClient mc = Lambda.getMc();
-        if (config.isDisabled() || mc.player == null) return swingProgress;
-        Hand hand = MoreObjects.firstNonNull(mc.player.preferredHand, Hand.MAIN_HAND);
-
-        if (hand == Hand.MAIN_HAND) {
-            return swingProgress + config.getMainSwingProgress();
-        } else if (hand == Hand.OFF_HAND) {
-            return swingProgress + config.getOffhandSwingProgress();
-        }
-
-        return swingProgress;
+        if (config.isDisabled()) return swingProgress;
+        return swingProgress + (hand == Hand.MAIN_HAND ? config.getMainSwingProgress() : config.getOffhandSwingProgress());
     }
 }

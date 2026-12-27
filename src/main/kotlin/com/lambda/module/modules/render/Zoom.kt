@@ -56,6 +56,7 @@ object Zoom : Module(
 
 	init {
 		listen<ButtonEvent.Mouse.Scroll> { event ->
+			if (!scroll) return@listen
 			val yDelta = event.delta.y.toFloat()
 			val delta = (yDelta * sensitivity) + (((zoom + extraZoom) * sensitivity) * yDelta)
 			if (persistentScroll) zoom += delta

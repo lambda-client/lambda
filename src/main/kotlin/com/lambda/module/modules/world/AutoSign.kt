@@ -30,11 +30,11 @@ import com.lambda.threading.runSafeGameScheduled
 import com.lambda.util.PacketUtils.sendPacket
 import kotlinx.coroutines.delay
 import net.minecraft.block.entity.HangingSignBlockEntity
-import net.minecraft.client.gui.screen.ingame.AbstractSignEditScreen
 import net.minecraft.client.gui.screen.ingame.HangingSignEditScreen
 import net.minecraft.client.gui.screen.ingame.SignEditScreen
 import net.minecraft.network.packet.c2s.play.UpdateSignC2SPacket
 import java.util.*
+import kotlin.time.Duration.Companion.milliseconds
 
 @Suppress("unused")
 object AutoSign : Module(
@@ -59,14 +59,15 @@ object AutoSign : Module(
 	private var line2 by stringSetting("Line 2", "Enjoy your stay.") { autoWrite }
 	private var line3 by stringSetting("Line 3", "Have fun!") { autoWrite }
 	private var line4 by stringSetting("Line 4", "Lambda <dd>/<M>/<yy>") { autoWrite }
-	private var writeOnFront by boolSetting("Write Front", true, description = "Write on front side of the sign") { autoWrite }
+	private var writeOnFront by boolSetting("Write Front", true, description = "Write on the side of the sign you open. If disabled, always writes on the back") { autoWrite && autoClose }
 
 	private var autoClose by boolSetting("Auto Close", true)
 	var signWriteDelay by longSetting("Sign Write Delay", 400L, 100L..1000L, 50L, description = "Delay in milliseconds before sending the sign text to the server") { autoClose }
 
 	init {
 		listen<GuiEvent.SignEditorOpen> { event ->
-			val lines = Array(4) { i -> event.component1().frontText.getMessages(false)[i].string }
+			val front = event.front && (writeOnFront || !autoWrite || !autoClose)
+			val lines = Array(4) { i -> event.sign.getText(front).getMessages(false)[i].string }
 			if (autoWrite) {
 				var formatLines = arrayOf(line1, line2, line3, line4)
 				val calendar = Calendar.getInstance()
@@ -86,23 +87,24 @@ object AutoSign : Module(
 						.replace("<mm>", String.format($$"%1$tM", Date()))
 						.replace("<ss>", String.format($$"%1$tS", Date()))
 
-					if (formattedLine.isNotEmpty()) lines[i] = String.format(formattedLine, Date())
+					if (formattedLine.isNotEmpty()) lines[i] = formattedLine
 				}
 			}
 
-			var editor: AbstractSignEditScreen = if (event.sign is HangingSignBlockEntity) HangingSignEditScreen(event.sign, event.front, mc.shouldFilterText())
-			else SignEditScreen(event.sign, event.front, mc.shouldFilterText())
+			var editor =
+				if (event.sign is HangingSignBlockEntity) HangingSignEditScreen(event.sign, front, mc.shouldFilterText())
+				else SignEditScreen(event.sign, front, mc.shouldFilterText())
 			(0 until 4).forEach { i -> editor.messages[i] = lines[i] }
 			if (autoClose) {
 				val pos = event.sign.pos
 				val messages = editor.messages.copyOf()
 				runConcurrent {
-					delay(signWriteDelay)
+					delay(signWriteDelay.milliseconds)
 					runSafeGameScheduled {
 						connection.sendPacket {
 							UpdateSignC2SPacket(
 								pos,
-								writeOnFront,
+								front,
 								messages[0], messages[1], messages[2], messages[3]
 							)
 						}

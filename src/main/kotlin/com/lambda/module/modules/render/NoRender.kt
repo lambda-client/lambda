@@ -123,8 +123,8 @@ object NoRender : Module(
 	}
 
 	@JvmStatic
-	fun shouldOmitEntity(entity: Entity): Boolean = entitySettings.isSelected(entity)
+	fun shouldOmitEntity(entity: Entity): Boolean = isEnabled && entitySettings.isSelected(entity)
 
 	@JvmStatic
-	fun shouldOmitBlockEntity(blockEntity: BlockEntity) = entitySettings.isSelected(blockEntity)
+	fun shouldOmitBlockEntity(blockEntity: BlockEntity) = isEnabled && entitySettings.isSelected(blockEntity)
 }

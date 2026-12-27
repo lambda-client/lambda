@@ -53,7 +53,7 @@ import com.lambda.util.math.toAwt
 import com.lambda.util.player.MovementUtils.moveDelta
 import com.lambda.util.player.PlayerUtils.isIn2b2tQueue
 import com.lambda.util.player.SlotUtils.allStacks
-import com.lambda.util.player.SlotUtils.armorSlots
+import com.lambda.util.player.SlotUtils.armorStacks
 import com.lambda.util.player.SlotUtils.hotbarStacks
 import com.lambda.util.player.SlotUtils.inventoryStacks
 import com.lambda.util.text.buildText
@@ -264,20 +264,23 @@ object AutoDisconnect : Module(
                 return@listen
             }
 
-            val damageHandlers = listOf(
-                inFire to DamageTypes.IN_FIRE,
-                lava to DamageTypes.LAVA,
-                hotFloor to DamageTypes.HOT_FLOOR,
-                drown to DamageTypes.DROWN,
-                cactus to DamageTypes.CACTUS,
-                fall to DamageTypes.FALL,
-                outOfWorld to DamageTypes.OUT_OF_WORLD,
-                generic to DamageTypes.GENERIC,
-                wither to DamageTypes.WITHER,
-                stalagmite to DamageTypes.STALAGMITE,
-                arrow to DamageTypes.ARROW,
-                trident to DamageTypes.TRIDENT
-            )
+            val damageHandlers =
+                listOf(
+                    inFire to DamageTypes.IN_FIRE,
+                    inFire to DamageTypes.ON_FIRE,
+                    inFire to DamageTypes.CAMPFIRE,
+                    lava to DamageTypes.LAVA,
+                    hotFloor to DamageTypes.HOT_FLOOR,
+                    drown to DamageTypes.DROWN,
+                    cactus to DamageTypes.CACTUS,
+                    fall to DamageTypes.FALL,
+                    outOfWorld to DamageTypes.OUT_OF_WORLD,
+                    generic to DamageTypes.GENERIC,
+                    wither to DamageTypes.WITHER,
+                    stalagmite to DamageTypes.STALAGMITE,
+                    arrow to DamageTypes.ARROW,
+                    trident to DamageTypes.TRIDENT
+                )
 
             player.recentDamageSource?.let { source ->
                 damageHandlers.firstOrNull { (enabled, damageSource) ->
@@ -899,14 +902,14 @@ object AutoDisconnect : Module(
             else null
         }),
         Armor("Armor", { armor }, { armorSmart }, {
-            player.armorSlots.firstOrNull { slot ->
-                slot.stack.isDamageable && slot.stack.maxDamage - slot.stack.damage < minArmorDurability
-            }?.let { slot ->
+            player.armorStacks.firstOrNull { stack ->
+                stack.isDamageable && stack.maxDamage - stack.damage < minArmorDurability
+            }?.let { stack ->
                 buildText {
                     literal("Armor piece ")
-                    text(slot.stack.name)
+                    text(stack.name)
                     literal(" has only ")
-                    highlighted("${slot.stack.maxDamage - slot.stack.damage}")
+                    highlighted("${stack.maxDamage - stack.damage}")
                     literal(" durability left, below minimum of ")
                     highlighted("$minArmorDurability")
                     literal("!")

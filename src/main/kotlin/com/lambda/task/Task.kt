@@ -55,8 +55,8 @@ abstract class Task<R> : Nameable, Muteable, OwnerPriority {
 	private var pausingSubTasks = 0
 		set(value) {
 			field = value.coerceAtLeast(0)
-			if (field > 0) pause()
-			else activate()
+			if (field > 0 && state == State.Running) state = State.Paused
+			else if (field == 0 && state == State.Paused) state = State.Running
 		}
 	private val depth: Int get() = parent?.depth?.plus(1) ?: 0
 	val size: Int get() = subTasks.sumOf { it.size } + 1
@@ -65,6 +65,8 @@ abstract class Task<R> : Nameable, Muteable, OwnerPriority {
 		get() = state == State.Paused || state == State.Init
 	val isActive
 		get() = state == State.Running || state == State.Paused
+	val isRunning: Boolean
+		get() = state == State.Running || subTasks.any { it.isRunning }
 
 	open val isInvisible = false
 
@@ -249,14 +251,14 @@ abstract class Task<R> : Nameable, Muteable, OwnerPriority {
 
 	@TaskMarker
 	fun pause() {
-		if (state != State.Running) return
-		state = State.Paused
+		subTasks.forEach { it.pause() }
+		if (state == State.Running) state = State.Paused
 	}
 
 	@TaskMarker
 	fun activate() {
-		if (state != State.Paused) return
-		state = State.Running
+		subTasks.forEach { it.activate() }
+		if (state == State.Paused && pausingSubTasks == 0) state = State.Running
 	}
 
 	private fun releaseParent() {

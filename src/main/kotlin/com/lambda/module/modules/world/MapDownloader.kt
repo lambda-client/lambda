@@ -50,12 +50,10 @@ object MapDownloader : Module(
 
             mapStates.forEach { map ->
                 val name = map.hash
-                val image = map.toBufferedImage()
-
                 val file = FolderRegistry.maps.toFile().locationBoundDirectory().resolve("$name.png")
-                if (file.exists()) return@listen
+                if (file.exists()) return@forEach
 
-                ImageIO.write(image, "png", file)
+                ImageIO.write(map.toBufferedImage(), "png", file)
             }
         }
     }

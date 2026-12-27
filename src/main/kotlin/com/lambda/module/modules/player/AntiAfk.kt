@@ -26,7 +26,7 @@ import com.lambda.module.ModuleTag
 import net.minecraft.util.Hand
 
 @Suppress("unused")
-object AntiAFK : Module(
+object AntiAfk : Module(
     name = "AntiAFK",
     description = "Keeps you from getting kicked",
     tag = ModuleTag.PLAYER,
