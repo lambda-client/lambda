@@ -24,6 +24,7 @@ import baritone.api.command.ICommand
 import baritone.api.command.argument.IArgConsumer
 import baritone.api.pathing.goals.Goal
 import baritone.api.pathing.goals.GoalBlock
+import baritone.api.process.PathingCommandType
 import baritone.api.utils.input.Input
 import com.lambda.Lambda.mc
 import com.lambda.config.Config
@@ -107,10 +108,20 @@ object BaritoneHandler : Config(
      */
     @JvmStatic val isActive: Boolean
         get() = baritoneAvailable &&
-                (primary?.customGoalProcess?.isActive == true ||
-                        primary?.pathingBehavior?.isPathing == true ||
-                        primary?.pathingControlManager?.mostRecentInControl()?.orElse(null)?.isActive == true ||
-                        primary?.elytraProcess?.isActive == true)
+                (primary?.pathingBehavior?.isPathing == true ||
+                        primary?.elytraProcess?.isActive == true ||
+                        (!isOnlyShowingGoal && (primary?.customGoalProcess?.isActive == true ||
+                                primary?.pathingControlManager?.mostRecentInControl()?.orElse(null)?.isActive == true)))
+
+    /**
+     * Whether Baritone has a goal set without pathing to it
+     */
+    private val isOnlyShowingGoal: Boolean
+        get() = primary?.pathingControlManager?.let { manager ->
+            manager.mostRecentInControl().orElse(null) === primary.customGoalProcess &&
+                    primary.customGoalProcess?.goal !== ownedGoal &&
+                    manager.mostRecentCommand().orElse(null)?.commandType == PathingCommandType.CANCEL_AND_SET_GOAL
+        } == true
 
     /**
      * Sets the current Baritone goal and starts pathing

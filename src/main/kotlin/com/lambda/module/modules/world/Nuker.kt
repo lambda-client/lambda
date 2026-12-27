@@ -20,7 +20,6 @@ package com.lambda.module.modules.world
 import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.blocks.BreakConfig
 import com.lambda.config.editTypedSettings
-import com.lambda.config.entries.onValueChange
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.complex.Bind
@@ -67,8 +66,6 @@ object Nuker : Module(
 	private val baritoneSelection by boolSetting("Baritone Selection", false, "Restricts nuker to your baritone selection")
 	private val inverseSelection by boolSetting("Inverse Selection", false, "Breaks blocks outside of the baritone selection and ignores blocks inside") { baritoneSelection }
 	private val sneakLowersFlatten by boolSetting("Sneak Lowers Flatten", false)
-	private val async by boolSetting("Async", true, "Allows the simulation the 50 milliseconds between ticks where nothing changes to avoid lag. This causes a 1 tick wait between starting the module, and it performing actions")
-		.onValueChange { _, _ -> if (buildTask != null) startBuildTask() }
 
 	private var buildTask: Task<*>? = null
 	private val selectedBlocks = mutableSetOf<Block>()
@@ -83,7 +80,31 @@ object Nuker : Module(
 
 		listen<TickEvent.Pre> {
 			if (buildTask?.isActive == true) return@listen
-			startBuildTask()
+			buildTask?.cancel()
+			buildTask =
+				tickingBlueprint {
+					if (onGround && !player.isOnGround) return@tickingBlueprint emptyMap()
+
+					val selection = BlockPos.iterateOutwards(player.blockPos, width, height, width)
+						.map { it.blockPos }
+						.asSequence()
+						.filter { !world.isAir(it) }
+						.filter { !baritoneSelection || isInBaritoneSelection(it) != inverseSelection }
+						.filter { isInFlatten(it, flattenMode, sneakLowersFlatten, baritoneSelection, inverseSelection) }
+						.filter { isWithinDigDirection(it) }
+						.filter { isValidTarget(it) }
+						.associateWith { if (breakConfig.fillFluids) TargetState.Air else TargetState.Empty }
+
+					if (fillFloor) {
+						val floor = BlockPos.iterateOutwards(player.blockPos.down(), width, 0, width)
+							.map { it.blockPos }
+							.associateWith { TargetState.Solid(setOf(Blocks.MAGMA_BLOCK)) }
+						return@tickingBlueprint selection + floor
+					}
+
+					selection
+				}.build(finishOnDone = false)
+					.start()
 		}
 
 		onDisable {
@@ -119,33 +140,6 @@ object Nuker : Module(
 				this@Nuker.info("Selected block: ${selected.name.string}.")
 			}
 		}
-	}
-
-	private fun startBuildTask() {
-		buildTask?.cancel()
-		buildTask = tickingBlueprint {
-			if (onGround && !player.isOnGround) return@tickingBlueprint emptyMap()
-
-			val selection = BlockPos.iterateOutwards(player.blockPos, width, height, width)
-				.map { it.blockPos }
-				.asSequence()
-				.filter { !world.isAir(it) }
-				.filter { !baritoneSelection || isInBaritoneSelection(it) != inverseSelection }
-				.filter { isInFlatten(it, flattenMode, sneakLowersFlatten, baritoneSelection, inverseSelection) }
-				.filter { isWithinDigDirection(it) }
-				.filter { isValidTarget(it) }
-				.associateWith { if (breakConfig.fillFluids) TargetState.Air else TargetState.Empty }
-
-			if (fillFloor) {
-				val floor = BlockPos.iterateOutwards(player.blockPos.down(), width, 0, width)
-					.map { it.blockPos }
-					.associateWith { TargetState.Solid(setOf(Blocks.MAGMA_BLOCK)) }
-				return@tickingBlueprint selection + floor
-			}
-
-			selection
-		}.build(finishOnDone = false)
-			.start()
 	}
 
 	private fun SafeContext.isWithinDigDirection(pos: BlockPos): Boolean {

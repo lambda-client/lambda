@@ -18,7 +18,6 @@
 package com.lambda.mixin.render;
 
 import com.lambda.Lambda;
-import com.lambda.module.modules.client.Capes;
 import com.lambda.network.CapeHandler;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
@@ -43,7 +42,7 @@ public class CapeFeatureRendererMixin {
         if (entry == null) return original;
 
         var profile = entry.getProfile();
-        if (!Capes.INSTANCE.isEnabled() || !CapeHandler.INSTANCE.getCache().containsKey(profile.id())) return original;
+        if (!CapeHandler.INSTANCE.getCache().containsKey(profile.id())) return original;
 
         return Identifier.of("lambda", CapeHandler.INSTANCE.getCache().get(profile.id()));
     }
