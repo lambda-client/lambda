@@ -33,6 +33,7 @@ import com.lambda.interaction.manager.managers.rotating.Rotation.Companion.dist
 import com.lambda.interaction.manager.managers.rotating.Rotation.Companion.rotation
 import com.lambda.interaction.manager.managers.rotating.Rotation.Companion.rotationTo
 import com.lambda.threading.runSafe
+import com.lambda.util.EntityUtils.mobEntityMap
 import com.lambda.util.extension.fullHealth
 import com.lambda.util.math.distSq
 import com.lambda.util.world.fastEntitySearch
@@ -69,8 +70,9 @@ abstract class TargetingSettings(
 	    .withEdits(c) {
 			editTypedSettings(::self, ::enableMiscEntities) { defaultValue(false) }
 		    ::miscEntities.editSetting { defaultValue(mutableSetOf()) }
+		    ::mobEntities.editSetting { defaultValue(mobEntityMap.values.toMutableSet()) }
 		    hide(::self, ::enableBlockEntities, ::blockEntities)
-		    ::onlyAngryNeutrals.editSetting { defaultValue(true) }
+		    editTypedSettings(::enableMobEntities, ::onlyAngryNeutrals) { defaultValue(true) }
 	    }
 
 	/**

@@ -80,11 +80,10 @@ object NoRender : Module(
 //    @JvmStatic val noDeadEntities by setting("No Dead Entities", false).group(Group.Entity)
 	@Tab(ENTITY_TAB) private val entitySettings by configBlock(EntitySelectionSettings(this))
 		.withEdits {
-			editTypedSettings(::playerEntities, ::mobEntities, ::bossEntities, ::miscEntities) { defaultValue(mutableSetOf()) }
+			editTypedSettings(::playerEntities, ::bossEntities, ::miscEntities) { defaultValue(mutableSetOf()) }
 			editTypedSettings(
 				::self,
 				::enablePlayerEntities,
-				::enableMobEntities,
 				::enableBossEntities,
 				::enableMiscEntities
 			) { defaultValue(false) }

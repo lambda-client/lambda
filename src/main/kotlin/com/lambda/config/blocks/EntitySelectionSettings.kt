@@ -41,8 +41,8 @@ class EntitySelectionSettings(override val c: Config) : ConfigBlock, EntitySelec
 	override val self by c.boolSetting("Self", true, "Render own player in third person")
 	override val enablePlayerEntities by c.boolSetting("Enable Player Entities", true)
 	override val playerEntities by c.setSetting("Player Entities", playerEntityMap.values.toSet(), playerEntityMap.values.toSet(), "Player entities to omit from rendering") { enablePlayerEntities }
-	override val enableMobEntities by c.boolSetting("Enable Mob Entities", true)
-	override val mobEntities by c.setSetting("Mob Entities", mobEntityMap.values.toSet(), mobEntityMap.values.toSet(), "Mob entities to omit from rendering") { enableMobEntities }
+	override val enableMobEntities by c.boolSetting("Enable Mob Entities", false)
+	override val mobEntities by c.setSetting("Mob Entities", emptySet(), mobEntityMap.values.toSet(), "Mob entities to omit from rendering") { enableMobEntities }
 	override val enablePassiveEntities by c.boolSetting("Enable Passive Entities", false)
 	override val passiveEntities by c.setSetting("Passive Entities", emptySet(), passiveEntityMap.values.toSet(), "Passive entities to omit from rendering") { enablePassiveEntities }
 	override val onlyAngryNeutrals by c.boolSetting("Only Angry Neutrals", false, "Only select neutral mobs like endermen, zombified piglins and iron golems once they are after you")
