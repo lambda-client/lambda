@@ -81,6 +81,7 @@ object ContainerHandler : Loadable {
 	var pendingInteractedBlockEntity: BlockEntity? = null
 		private set
 	private var interactedSyncId: Int = 0
+	private var hasReceivedContents = false
 
 	override fun load(): String {
 		return "Loaded ${compileContainers.size} containers"
@@ -116,6 +117,7 @@ object ContainerHandler : Loadable {
 		listen<InventoryEvent.Open> { event ->
 			val sh = event.screenHandler
 			if (sh.syncId == 0) return@listen
+			hasReceivedContents = false
 			val pending = pendingInteractedBlockEntity
 			if (pending == null) {
 				lastInteractedBlockEntity = null
@@ -127,7 +129,10 @@ object ContainerHandler : Loadable {
 			pendingInteractedBlockEntity = null
 		}
 
-		listen<InventoryEvent.FullUpdate>(priority = { Int.MAX_VALUE }) { onContainerUpdate() }
+		listen<InventoryEvent.FullUpdate>(priority = { Int.MAX_VALUE }) {
+			hasReceivedContents = true
+			onContainerUpdate()
+		}
 
 		// A slot the server changes on its own, like a shulker box given or picked up
 		listen<InventoryEvent.SlotUpdate>(priority = { Int.MAX_VALUE }) { event ->
@@ -378,7 +383,7 @@ object ContainerHandler : Loadable {
 		CursorContainer.scanContainerContents()
 		val blockEntity = lastInteractedBlockEntity
 		if (blockEntity != null && interactedSyncId == sh.syncId) {
-			updatePlacedContainer(sh, blockEntity)
+			if (hasReceivedContents) updatePlacedContainer(sh, blockEntity)
 			return
 		}
 
