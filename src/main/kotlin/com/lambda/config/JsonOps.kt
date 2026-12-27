@@ -17,6 +17,7 @@
 
 package com.lambda.config
 
+import com.lambda.Lambda.mc
 import com.mojang.datafixers.util.Pair
 import com.mojang.serialization.DataResult
 import com.mojang.serialization.DynamicOps
@@ -46,6 +47,8 @@ class JsonOps private constructor(private val compressed: Boolean) : DynamicOps<
 	companion object {
 		val UNCOMPRESSED = JsonOps(false)
 		val COMPRESSED = JsonOps(true)
+		val withRegistries: DynamicOps<JsonNode>
+			get() = mc.world?.registryManager?.getOps(UNCOMPRESSED) ?: UNCOMPRESSED
 	}
 
 	override fun empty(): JsonNode = NullNode.getInstance()
