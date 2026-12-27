@@ -84,7 +84,7 @@ object Search : Module(
     private const val OUTLINE_GROUP = "Outline"
     private const val TRACERS_GROUP = "Tracers"
 
-    private val blocks by blockSetSetting("Blocks", setOf(Blocks.CHEST, Blocks.ENDER_CHEST, Blocks.NETHER_PORTAL, Blocks.END_PORTAL, Blocks.END_PORTAL_FRAME, Blocks.END_GATEWAY), description = "Render blocks")
+    private val blocks by blockSetSetting("Blocks", setOf(Blocks.CHEST, Blocks.TRAPPED_CHEST, Blocks.ENDER_CHEST, Blocks.NETHER_PORTAL, Blocks.END_PORTAL, Blocks.END_PORTAL_FRAME, Blocks.END_GATEWAY), description = "Render blocks")
         .onSelect { rebuildMesh(this) }.onDeselect { rebuildMesh(this) }
     private val entities by setSetting("Entities", decorationEntityMap.values.toSet())
         .onSelect { rebuildMesh(this) }.onDeselect { rebuildMesh(this) }
