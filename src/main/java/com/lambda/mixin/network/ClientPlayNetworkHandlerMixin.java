@@ -35,7 +35,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityPosition;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.network.packet.s2c.play.*;
-import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -43,9 +42,6 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
-import java.util.Set;
 
 @Mixin(ClientPlayNetworkHandler.class)
 public class ClientPlayNetworkHandlerMixin {
@@ -53,8 +49,7 @@ public class ClientPlayNetworkHandlerMixin {
     private ClientWorld world;
 
     @Unique
-    @Nullable
-    private static PlayerEvent.ServerForceRotate forceRotateEvent = null;
+    private static boolean keepRotation;
 
     @Inject(method = "onGameJoin(Lnet/minecraft/network/packet/s2c/play/GameJoinS2CPacket;)V", at = @At("TAIL"))
     void injectJoinPacket(GameJoinS2CPacket packet, CallbackInfo ci) {
@@ -168,30 +163,29 @@ public class ClientPlayNetworkHandlerMixin {
         }
     }
 
-    @Inject(method = "setPosition", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/EntityPosition;apply(Lnet/minecraft/entity/EntityPosition;Lnet/minecraft/entity/EntityPosition;Ljava/util/Set;)Lnet/minecraft/entity/EntityPosition;", ordinal = 0, shift = At.Shift.AFTER))
-    private static void injectAfterRotationApply(EntityPosition pos, Set<PositionFlag> flags, Entity entity, boolean bl, CallbackInfoReturnable<Boolean> cir) {
-        var player = Lambda.getMc().player;
-        if (entity != player) return;
-        forceRotateEvent = EventFlow.post(new PlayerEvent.ServerForceRotate(pos.yaw(), pos.pitch()));
+    @ModifyExpressionValue(method = "setPosition", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/EntityPosition;apply(Lnet/minecraft/entity/EntityPosition;Lnet/minecraft/entity/EntityPosition;Ljava/util/Set;)Lnet/minecraft/entity/EntityPosition;", ordinal = 0))
+    private static EntityPosition modifyPosition(EntityPosition original, @Local(argsOnly = true) EntityPosition pos, @Local(argsOnly = true) Entity entity) {
+        if (entity != Lambda.getMc().player) return original;
+        return handleForceRotate(original, pos.yaw(), pos.pitch());
     }
 
-    @ModifyExpressionValue(method = "setPosition", at = {@At(value = "INVOKE", target = "Lnet/minecraft/entity/EntityPosition;yaw()F", ordinal = 0), @At(value = "INVOKE", target = "Lnet/minecraft/entity/EntityPosition;yaw()F", ordinal = 1)})
-    private static float wrapSetYaw(float original, @Local(argsOnly = true) Entity entity) {
-        var player = Lambda.getMc().player;
-        if (entity != player) return original;
-        if (player == null) return original;
-        final var force = forceRotateEvent == null || !forceRotateEvent.isCanceled();
-        RotationManager.resetYaw(original, force);
-        return force ? player.getYaw() : original;
+    @ModifyExpressionValue(method = "setPosition", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/EntityPosition;apply(Lnet/minecraft/entity/EntityPosition;Lnet/minecraft/entity/EntityPosition;Ljava/util/Set;)Lnet/minecraft/entity/EntityPosition;", ordinal = 1))
+    private static EntityPosition modifyLastPosition(EntityPosition original, @Local(argsOnly = true) Entity entity) {
+        if (entity != Lambda.getMc().player || !keepRotation) return original;
+        return original.withRotation(entity.lastYaw, entity.lastPitch);
     }
 
-    @ModifyExpressionValue(method = "setPosition", at = {@At(value = "INVOKE", target = "Lnet/minecraft/entity/EntityPosition;pitch()F", ordinal = 0), @At(value = "INVOKE", target = "Lnet/minecraft/entity/EntityPosition;pitch()F", ordinal = 1)})
-    private static float wrapSetPitch(float original, @Local(argsOnly = true) Entity entity) {
+    @ModifyExpressionValue(method = "onPlayerRotation", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/EntityPosition;apply(Lnet/minecraft/entity/EntityPosition;Lnet/minecraft/entity/EntityPosition;Ljava/util/Set;)Lnet/minecraft/entity/EntityPosition;"))
+    private EntityPosition modifyRotation(EntityPosition original, @Local(argsOnly = true) PlayerRotationS2CPacket packet) {
+        return handleForceRotate(original, packet.yaw(), packet.pitch());
+    }
+
+    @Unique
+    private static EntityPosition handleForceRotate(EntityPosition original, float yaw, float pitch) {
         var player = Lambda.getMc().player;
-        if (entity != player) return original;
-        if (player == null) return original;
-        final var force = forceRotateEvent == null || !forceRotateEvent.isCanceled();
-        RotationManager.resetPitch(original, force);
-        return force ? player.getPitch() : original;
+        keepRotation = EventFlow.post(new PlayerEvent.ServerForceRotate(yaw, pitch)).isCanceled();
+        RotationManager.resetYaw(original.yaw(), !keepRotation);
+        RotationManager.resetPitch(original.pitch(), !keepRotation);
+        return keepRotation ? original.withRotation(player.getYaw(), player.getPitch()) : original;
     }
 }
