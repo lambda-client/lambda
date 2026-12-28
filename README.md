@@ -5,7 +5,7 @@
 ![Minecraft](https://img.shields.io/badge/minecraft-1.21.11-green?link=https%3A%2F%2Fwww.minecraft.net%2F)
 ![GitHub Downloads](https://img.shields.io/github/downloads/lambda-client/lambda/total)
 ![Discord](https://img.shields.io/discord/834570721070022687?logo=Discord&logoColor=white&link=https%3A%2F%2Fdiscord.gg%2FMBAEzyFn)
-![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/lambda-client/lambda/nightly_build.yml?logo=gradle)
+![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/lambda-client/lambda/dev-build.yml?branch=1.21.11&logo=gradle)
 ![GitHub Contributors](https://img.shields.io/github/contributors/lambda-client/lambda)
 ![GitHub Repo Stars](https://img.shields.io/github/stars/lambda-client/lambda)
 ![GitHub License](https://img.shields.io/github/license/lambda-client/lambda?logo=gplv3&link=https%3A%2F%2Fwww.gnu.org%2Flicenses%2Fgpl-3.0.en.html)
@@ -17,13 +17,15 @@ Lambda is a free, open-source Minecraft Fabric utility mod focused on automation
 </p>
 
 <p align="center">
-  <a href="https://discord.gg/3y3ah5BtjB">Feel free to join our discord!</a>
+    <a href="https://discord.gg/3y3ah5BtjB">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="https://api.weblutions.com/discord/invite/3y3ah5BtjB/light">
+        <img src="https://api.weblutions.com/discord/invite/3y3ah5BtjB" alt="Join the Lambda Discord server">
+      </picture>
+    </a>
 </p>
 
 Find our backup matrix space at [\#lambda-client:matrix.org](https://app.element.io/#/room/#lambda-client:matrix.org).
-
-> [\!WARNING]
-> **Alpha Status:** This version of Lambda is a complete rewrite (2+ years in the making) and is currently in an **Alpha** state. While highly capable, please expect bugs and incomplete features as we progress toward Beta. Old addons are not compatible with this version.
 
 -----
 
