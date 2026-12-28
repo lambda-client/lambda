@@ -15,7 +15,16 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+import net.fabricmc.loom.build.nesting.NestableJarGenerationTask
+import org.tukaani.xz.LZMA2Options
+import org.tukaani.xz.XZOutputStream
 import java.util.*
+
+buildscript {
+    val xzVersion: String by project
+    repositories { mavenCentral() }
+    dependencies { classpath("org.tukaani:xz:$xzVersion") }
+}
 
 val modId: String by project
 val mavenGroup: String by project
@@ -28,6 +37,7 @@ val kotlinFabricVersion: String by project
 val discordIPCVersion: String by project
 val classGraphVersion: String by project
 val exp4jVersion: String by project
+val xzVersion: String by project
 val kotlinVersion: String by project
 val ktorVersion: String by project
 val jacksonVersion: String by project
@@ -52,7 +62,6 @@ plugins {
 	kotlin("plugin.compose") version "2.3.21"
     id("org.jetbrains.dokka") version "2.1.0"
     id("fabric-loom") version "1.17-SNAPSHOT"
-    id("com.gradleup.shadow") version "9.3.0"
     id("maven-publish")
 }
 
@@ -111,6 +120,7 @@ fabricApi {
 }
 
 loom {
+    uncompressNestedJars = true
     accessWidenerPath = file("src/main/resources/$modId.accesswidener")
 
     // Apply access wideners transitively (other mods)
@@ -141,8 +151,9 @@ loom {
 
 val includeLib: Configuration by configurations.creating
 val includeMod: Configuration by configurations.creating
-val shadowLib: Configuration by configurations.creating { isCanBeConsumed = false }
-val shadowMod: Configuration by configurations.creating { isCanBeConsumed = false }
+val bundleLib: Configuration by configurations.creating { isCanBeConsumed = false }
+val skikoNatives: Configuration by configurations.creating { isTransitive = false }
+configurations.runtimeOnly { extendsFrom(skikoNatives) }
 
 fun DependencyHandlerScope.setupConfigurations() {
     includeLib.dependencies.forEach {
@@ -155,12 +166,8 @@ fun DependencyHandlerScope.setupConfigurations() {
         include(it)
     }
 
-    shadowLib.dependencies.forEach {
-        implementation(it)
-    }
-
-    shadowMod.dependencies.forEach {
-        modImplementation(it)
+    bundleLib.dependencies.forEach {
+        api(it)
     }
 }
 
@@ -180,24 +187,24 @@ dependencies {
     includeLib("io.github.classgraph:classgraph:${classGraphVersion}")
     includeLib("com.github.caoimhebyrne:KDiscordIPC:$discordIPCVersion")
 	includeLib("net.objecthunter:exp4j:$exp4jVersion")
+	includeLib("org.tukaani:xz:$xzVersion")
 
 
 	listOf("runtime:runtime", "ui:ui", "foundation:foundation").forEach { module ->
-		shadowLib("org.jetbrains.compose.$module-desktop:$composeVersion") {
+		bundleLib("org.jetbrains.compose.$module-desktop:$composeVersion") {
 			exclude(group = "org.jetbrains.kotlin")
 			exclude(group = "org.jetbrains.kotlinx")
 		}
 	}
 	skikoPlatforms.forEach { platform ->
-		shadowLib("org.jetbrains.skiko:skiko-awt-runtime-$platform:$skikoVersion") {
+		skikoNatives("org.jetbrains.skiko:skiko-awt-runtime-$platform:$skikoVersion") {
 			exclude(group = "org.jetbrains.kotlin")
 			exclude(group = "org.jetbrains.kotlinx")
 		}
 	}
 
     // Ktor
-    includeLib("io.ktor:ktor-client-core:$ktorVersion")
-    shadowLib("io.ktor:ktor-client-cio:$ktorVersion") {
+    bundleLib("io.ktor:ktor-client-cio:$ktorVersion") {
         exclude(group = "org.jetbrains.kotlin")
         exclude(group = "org.jetbrains.kotlinx")
         exclude(group = "org.slf4j")
@@ -232,16 +239,35 @@ tasks {
         jvmArgs("-XX:+EnableDynamicAgentLoading", "-Xshare:off")
     }
 
-    shadowJar {
-        archiveClassifier = "dev-shadow"
-        archiveVersion = "$modVersion+$minecraftVersion"
-        configurations = listOf(shadowLib, shadowMod)
+    val bundleJars = register<NestableJarGenerationTask>("bundleJars") {
+        from(bundleLib)
+        uncompressNestedJars = true
+        outputDirectory = layout.buildDirectory.dir("bundledJars")
+    }
+
+    val packNatives = register<Zip>("packNatives") {
+        from({ skikoNatives.map(::zipTree) })
+        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+        entryCompression = ZipEntryCompression.STORED
+        destinationDirectory = layout.buildDirectory.dir("natives")
+        archiveFileName = "natives.zip.xz"
+        doLast {
+            val file = archiveFile.get().asFile
+            val zip = file.readBytes()
+            XZOutputStream(file.outputStream(), LZMA2Options(9)).use { it.write(zip) }
+        }
+    }
+
+    jar {
+        from(packNatives)
+        from({ skikoNatives.map(::zipTree) }) {
+            include("*.sha256")
+            duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+        }
     }
 
     remapJar {
-        dependsOn(shadowJar)
-
-        inputFile = shadowJar.get().archiveFile
+        nestedJars.from(bundleJars.map { it.outputDirectory.asFileTree })
         archiveVersion = "$modVersion+$minecraftVersion"
     }
 

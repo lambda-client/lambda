@@ -71,6 +71,7 @@
     "render.RenderLayersMixin",
     "render.ScreenHandlerMixin",
     "render.ScreenMixin",
+    "render.SkikoLibraryLoaderMixin",
     "render.SkyRenderingMixin",
     "render.SodiumBlockRendererMixin",
     "render.SodiumFluidRendererImplMixin",
