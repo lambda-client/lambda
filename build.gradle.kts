@@ -254,6 +254,7 @@ tasks {
         entryCompression = ZipEntryCompression.STORED
         destinationDirectory = layout.buildDirectory.dir("natives")
         archiveFileName = "natives.zip.xz"
+        outputs.cacheIf { true }
         doLast {
             val file = archiveFile.get().asFile
             val zip = file.readBytes()
