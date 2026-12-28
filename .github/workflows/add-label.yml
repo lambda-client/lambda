@@ -3,12 +3,10 @@ name: Pull Request Labeler
 on:
   issues:
     types: [opened]
-    branches:
-      - '1.21.5'
-  pull_request:
+  pull_request_target:
     types: [opened]
     branches:
-      - '1.21.5'
+      - '*.*'
 
 permissions:
   issues: write
@@ -19,9 +17,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check Out Repository
-        uses: actions/checkout@v4
-
       - name: Labeler
         uses: srvaroa/labeler@v1.11.0
         with:

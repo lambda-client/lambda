@@ -1,15 +1,15 @@
 version: 1
+appendOnly: true
 
 labels:
   - label: 'bug'
-    title: '(?i)\[?bug[:\]]'
+    title: '(?i)^(\[[^\]]*\]\s*)*\[?(bug|fix(es|ed)?|crash)\b'
 
   - label: 'feature'
-    title: '(?i)\[?(feature|feat)[:\]]'
+    title: '(?i)^(\[[^\]]*\]\s*)*\[?(feat|feature|module|new|add(s|ed)?)\b'
 
-  - label: '1.20'
-    title: '\[?1\.20(\.\d+|\.x)?[:\]]?'
+  - label: 'refactor'
+    title: '(?i)^(\[[^\]]*\]\s*)*\[?(ref|refactor|rewrite)\b'
 
   - label: 'triage'
     title: '.*'
-    mergeable: false
