@@ -46,7 +46,7 @@ class BuildSettings(override val c: Config) : BuildConfig, ConfigBlock {
     @Group(GENERAL_GROUP) override val maxBuildDependencies by c.intSetting("Max Sim Dependencies", 3, 0..10, 1, "Maximum dependency build results")
 
     @Group(PACKET_LIMITS_GROUP) override val limitTimeframe by c.intSetting("Limit Timeframe", 310, 50..1500, 1, "The timeframe in which the limit is bound to", "ms")
-    @Group(PACKET_LIMITS_GROUP) override val actionLimit by c.intSetting("Action Limit", 59, 1..100, 1, "The maximum allowed action packets to be sent to the server per given timeframe")
+    @Group(PACKET_LIMITS_GROUP) override val actionLimit by c.intSetting("Action Limit", 47, 1..100, 1, "The maximum allowed action packets to be sent to the server per given timeframe")
     @Group(PACKET_LIMITS_GROUP) override val interactionLimit by c.intSetting("Interaction Limit", 9, 1..20, 1, "The maximum allowed interaction packets to be sent to the server per given timeframe")
     @Group(PACKET_LIMITS_GROUP) override val inventoryLimit by c.intSetting("Inventory Limit", 5, 1..100, 1, "The maximum allowed inventory packets to be sent to the server per given timeframe")
 
