@@ -10,7 +10,7 @@
 ![GitHub Repo Stars](https://img.shields.io/github/stars/lambda-client/lambda)
 ![GitHub License](https://img.shields.io/github/license/lambda-client/lambda?logo=gplv3&link=https%3A%2F%2Fwww.gnu.org%2Flicenses%2Fgpl-3.0.en.html)
 
-Lambda is a free, open-source Minecraft Fabric utility client focused on automation. This is a complete, ground-up rewrite of the original client that you can find here: [Lambda Legacy](https://github.com/lambda-client/lambda-legacy).
+Lambda is a free, open-source Minecraft Fabric utility mod focused on automation. This is a complete, ground-up rewrite of the original mod that you can find here: [Lambda Legacy](https://github.com/lambda-client/lambda-legacy).
 
 <p align="center">
     <a href="https://github.com/lambda-client/lambda/releases/download/0.1.0%2B1.21.11/lambda-0.1.0+1.21.11.jar"><img alt="Click Here to download the latest Lambda release" src="https://raw.githubusercontent.com/lambda-client/assets/refs/heads/main/download.svg" width="70%" height="70%"></a>
@@ -30,12 +30,12 @@ Find our backup matrix space at [\#lambda-client:matrix.org](https://app.element
 
 # What makes Lambda stand out?
 ## Managers
-Most clients handle actions like breaking and placing individually per module, or through shared utilities. Lambda separates itself by using managers for as much as we can. These managers allow us to never worry about if modules are attempting actions at the same time, as one will always have requested the managers first, gaining priority. Alongside the collision protection, the managers allow us to implement exploits and features in one place, allowing any module to make use of the same addition immediately with no extra work.
+Most utility mods handle actions like breaking and placing individually per module, or through shared utilities. Lambda separates itself by using managers for as much as we can. These managers allow us to never worry about if modules are attempting actions at the same time, as one will always have requested the managers first, gaining priority. Alongside the collision protection, the managers allow us to implement exploits and features in one place, allowing any module to make use of the same addition immediately with no extra work.
 
-PacketMine's speed and double break can be used in the exact same way from any other module in the client that breaks blocks! Air place, although a module, is also just a wrapper for the interact manager, allowing air place to be used by anything else that places blocks too!
+PacketMine's speed and double break can be used in the exact same way from any other module in the utility mod that breaks blocks! Air place, although a module, is also just a wrapper for the interact manager, allowing air place to be used by anything else that places blocks too!
 ## Task Flow
 
-Lots of clients will make use of state-machine style systems for ordering their actions, Lambda uses a new task flow system. Task flow is essentially a sequencing system that coordinates and groups logic for features.
+Lots of utility mods will make use of state-machine style systems for ordering their actions, Lambda uses a new task flow system. Task flow is essentially a sequencing system that coordinates and groups logic for features.
 
 Imagine HighwayTools running: So far, it's running a build task which simulates and performs actions to construct the highway around the player. Eventually, it could run out of obsidian, and at this point it will launch a second task to pull a shulker from your inventory, open it, take the obsidian or ender chests out, and move on with the building or break the ender chests for their obsidian. These actions get split up into many sub-tasks that the system sequences so developers don't have to worry about keeping track of state.
 
