@@ -13,7 +13,7 @@
 Lambda is a free, open-source Minecraft Fabric utility mod focused on automation. This is a complete, ground-up rewrite of the original mod that you can find here: [Lambda Legacy](https://github.com/lambda-client/lambda-legacy).
 
 <p align="center">
-    <a href="https://github.com/lambda-client/lambda/releases/download/0.1.0%2B1.21.11/lambda-0.1.0+1.21.11.jar"><img alt="Click Here to download the latest Lambda release" src="https://raw.githubusercontent.com/lambda-client/assets/refs/heads/main/download.svg" width="70%" height="70%"></a>
+    <a href="https://github.com/lambda-client/lambda/releases/download/1.0.0%2B1.21.11/lambda-1.0.0+1.21.11.jar"><img alt="Click Here to download the latest Lambda release" src="https://raw.githubusercontent.com/lambda-client/assets/refs/heads/main/download.svg" width="70%" height="70%"></a>
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@ Printer, HighwayTools and PacketMine are good modules to check out if you want t
 <a href="https://fabricmc.net/wiki/install"><img src="https://cdn.jonasjones.dev/mod-badges/support-fabric.png" width="150px" alt="Fabric Supported"></a>
 1. Install the Minecraft version corresponding to the mod release [(download)](https://www.minecraft.net/)
 2. Install Fabric [(download)](https://fabricmc.net/use/installer/)
-3. Get the latest Lambda version here [(download)](https://github.com/lambda-client/lambda/releases/download/0.1.0%2B1.21.11/lambda-0.1.0+1.21.11.jar)
+3. Get the latest Lambda version here [(download)](https://github.com/lambda-client/lambda/releases/download/1.0.0%2B1.21.11/lambda-1.0.0+1.21.11.jar)
 4. Get the corresponding [Baritone](https://github.com/cabaletta/baritone/releases) api fabric build
 5. Get [Kotlin For Fabric](https://modrinth.com/mod/fabric-language-kotlin)
 6. Get the latest [Fabric API](https://modrinth.com/mod/fabric-api/) release
