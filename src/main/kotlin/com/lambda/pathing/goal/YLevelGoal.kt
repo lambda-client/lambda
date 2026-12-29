@@ -17,6 +17,7 @@
 
 package com.lambda.pathing.goal
 
+import com.lambda.graphics.mc.builder.line
 import com.lambda.context.SafeContext
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.find.AccessStances.liveView

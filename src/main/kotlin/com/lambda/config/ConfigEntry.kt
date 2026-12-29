@@ -22,7 +22,7 @@ import kotlin.reflect.KProperty
 interface ConfigEntry<T> {
 	val name: String
 	val originalCore: EntryCore<T>
-	var core: EntryCore<T>
+	val core: EntryCore<T>
 	val layer: EntryLayer.Single<*>
 	val config: Config
 
@@ -30,6 +30,8 @@ interface ConfigEntry<T> {
 	val isOriginalModified get() = isModified(originalCore)
 
 	fun isModified(core: EntryCore<T>): Boolean
+
+	fun adopt(value: T): T = value
 
 	operator fun getValue(thisRef: Any?, property: Any?) = core.value
 	operator fun setValue(thisRef: Any?, property: KProperty<*>, newValue: T) { core.value = newValue }

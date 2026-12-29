@@ -17,10 +17,13 @@
 
 package com.lambda.task
 
+import com.lambda.event.OwnerPriority
+
 object RootTask : Task<Unit>() {
     override val name get() = "Root Task"
 }
 
 @TaskMarker
+context(owner: OwnerPriority?)
 inline fun <reified T : Task<*>> T.start(): T =
-    apply { execute(RootTask) }
+    apply { execute(RootTask, owner = owner) }

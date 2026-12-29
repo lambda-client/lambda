@@ -22,11 +22,13 @@ import com.lambda.util.extension.getBlockState
 import com.lambda.util.extension.getFluidState
 import net.minecraft.block.BlockState
 import net.minecraft.block.entity.BlockEntity
+import net.minecraft.client.world.ClientWorld
 import net.minecraft.entity.Entity
 import net.minecraft.fluid.Fluid
 import net.minecraft.fluid.FluidState
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.ChunkSectionPos
+import net.minecraft.world.chunk.WorldChunk
 import kotlin.math.ceil
 
 object WorldUtils {
@@ -34,6 +36,13 @@ object WorldUtils {
         world.chunkManager.isChunkLoaded(
             ChunkSectionPos.getSectionCoord(pos.x), ChunkSectionPos.getSectionCoord(pos.z)
         )
+
+	inline fun ClientWorld.forEachLoadedChunk(block: (WorldChunk) -> Unit) {
+		val chunks = chunkManager.chunks.chunks
+		(0 until chunks.length()).forEach { index ->
+			chunks.get(index)?.let { block(it) }
+		}
+	}
 
     /**
      * Returns a sequence of entities.

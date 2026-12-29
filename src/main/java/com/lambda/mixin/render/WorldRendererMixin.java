@@ -24,6 +24,7 @@ import com.lambda.graphics.outline.OutlineHandler;
 import com.lambda.module.modules.render.CameraTweaks;
 import com.lambda.module.modules.render.Freecam;
 import com.lambda.module.modules.render.NoRender;
+import com.lambda.module.modules.render.WorldColors;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -45,6 +46,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -60,6 +62,11 @@ public abstract class WorldRendererMixin {
                           GpuBufferSlice fogBuffer, Vector4f fogColor, boolean renderSky, CallbackInfo ci) {
         RenderMain.updateState(positionMatrix, basicProjectionMatrix, projectionMatrix);
         EventFlow.post(RenderEvent.PreRenderWorld.INSTANCE);
+    }
+
+    @ModifyVariable(method = "renderSky", at = @At("HEAD"), argsOnly = true)
+    private GpuBufferSlice modifySkyFog(GpuBufferSlice fogBuffer) {
+        return WorldColors.skyFog(fogBuffer);
     }
 
     @Inject(method = "hasBlindnessOrDarkness(Lnet/minecraft/client/render/Camera;)Z", at = @At(value = "HEAD"), cancellable = true)

@@ -44,6 +44,5 @@ class MapSetting<K, V>(
 	layer: SettingEntryLayer<MapSetting<K, V>, MutableMap<K, V>>,
 	visibility: () -> Boolean,
 	defaultValue: MutableMap<K, V>,
-	val type: JavaType
-) : Setting<MutableMap<K, V>>(name, description, defaultValue, layer, config, visibility) {
-}
+	override val type: JavaType
+) : Setting<MutableMap<K, V>>(name, description, defaultValue, layer, config, visibility)

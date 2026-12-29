@@ -53,7 +53,7 @@ public class MouseMixin {
 
     @WrapMethod(method = "onCursorPos(JDD)V")
     private void onCursorPos(long window, double x, double y, Operation<Void> original) {
-        if (x + y == this.x + this.y) return;
+        if (x == this.x && y == this.y) return;
 
         Vec2d position = new Vec2d(x, y);
 

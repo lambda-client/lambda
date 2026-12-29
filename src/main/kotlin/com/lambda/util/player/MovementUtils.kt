@@ -19,6 +19,7 @@ package com.lambda.util.player
 
 import com.lambda.context.SafeContext
 import com.lambda.interaction.manager.managers.rotating.RotationManager
+import com.lambda.module.modules.movement.AutoWalk
 import com.lambda.util.math.MathUtils.toDegree
 import com.lambda.util.math.MathUtils.toDouble
 import com.lambda.util.math.MathUtils.toRadian
@@ -130,6 +131,28 @@ object MovementUtils {
         moveForward: Double = player.input.roundedForward,
         moveStrafe: Double = player.input.roundedStrafing,
     ) = yawIn.toRadian() + inputMoveOffset(moveForward, moveStrafe)
+
+    fun SafeContext.inputMoveYaw(yaw: Float = player.yaw): Float? {
+        val input = newMovementInput(assumeBaritone = false)
+        with(AutoWalk) { applyTo(input) }
+        if (!input.isInputting) return null
+        return calcMoveYaw(yaw, input.roundedForward, input.roundedStrafing).toFloat()
+    }
+
+    fun SafeContext.inputFlyDirection(
+        upAngle: Float,
+        downAngle: Float,
+        yaw: Float = player.yaw,
+    ): Vec3d {
+        val moveYaw = inputMoveYaw(yaw)
+        val pitch = when {
+            player.input.sneaking -> if (moveYaw == null) 90f else downAngle
+            player.input.jumping -> if (moveYaw == null) -90f else -upAngle
+            moveYaw == null -> return Vec3d.ZERO
+            else -> 0f
+        }
+        return Vec3d.fromPolar(pitch, moveYaw ?: yaw)
+    }
 
     fun SafeContext.movementVector(radDir: Double = calcMoveRad(), y: Double = 0.0) =
         Vec3d(-sin(radDir), y, cos(radDir))

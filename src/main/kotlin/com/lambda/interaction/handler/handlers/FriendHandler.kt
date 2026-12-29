@@ -24,7 +24,8 @@ import com.lambda.command.commands.FriendCommand
 import com.lambda.config.Config
 import com.lambda.config.categories.FriendCategory
 import com.lambda.config.serializers.FriendNames
-import com.lambda.config.settings.collections.collectionSetting
+import com.lambda.config.settings.collections.acceptAny
+import com.lambda.config.settings.collections.setSetting
 import com.lambda.core.Loadable
 import com.lambda.network.mojang.getProfile
 import com.lambda.network.mojang.getProfilesByIds
@@ -47,7 +48,7 @@ object FriendHandler : Config(
     "friends",
 	FriendCategory
 ), Loadable {
-    val friends by collectionSetting("friends", emptySet<UUID>(), serialize = true)
+    val friends by setSetting("friends", emptySet<UUID>(), serialize = true).acceptAny()
 
     private val nameCacheFile by lazy { FolderRegistry.cache.resolve("friend-names.json").toFile() }
     private val cachedProfiles = ConcurrentHashMap<UUID, GameProfile>()
@@ -57,7 +58,7 @@ object FriendHandler : Config(
         return befriend(profile.id)
     }
 
-    fun befriend(uuid: UUID) = if (!isFriend(uuid)) friends.add(uuid) else false
+    fun befriend(uuid: UUID) = !isFriend(uuid) && friends.add(uuid)
 
     fun unfriend(profile: GameProfile): Boolean {
         cachedProfiles.remove(profile.id)

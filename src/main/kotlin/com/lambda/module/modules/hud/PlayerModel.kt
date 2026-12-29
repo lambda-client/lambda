@@ -18,6 +18,8 @@
 package com.lambda.module.modules.hud
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -51,7 +53,11 @@ object PlayerModel : HudModule(
 		val clipped by observe { clip }
 		val turnsHead by observe { headRotation }
 		val nametag by observe { Nametags.showsOnHudModel }
-		val entity = shown ?: return
+		val entity = shown
+			?: run {
+				Spacer(Modifier.size(WIDTH, HEIGHT))
+				return
+			}
 		Box {
 			EntityModel(entity, WIDTH, HEIGHT, clipped = clipped, headRotation = turnsHead)
 			if (nametag) {

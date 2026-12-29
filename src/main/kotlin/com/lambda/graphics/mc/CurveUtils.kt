@@ -151,13 +151,13 @@ object CurveUtils {
 
 		val result = mutableListOf<Vec3d>()
 
-		for (i in 1 until controlPoints.size - 2) {
+		(1 until controlPoints.size - 2).forEach { i ->
 			val p0 = controlPoints[i - 1]
 			val p1 = controlPoints[i]
 			val p2 = controlPoints[i + 1]
 			val p3 = controlPoints[i + 2]
 
-			for (j in 0 until segmentsPerSection) {
+			repeat(segmentsPerSection) { j ->
 				val t = j.toFloat() / segmentsPerSection
 				result.add(catmullRom(t, p0, p1, p2, p3))
 			}
@@ -182,7 +182,7 @@ object CurveUtils {
 		var length = 0.0
 		var prev = p0
 
-		for (i in 1..subdivisions) {
+		(1..subdivisions).forEach { i ->
 			val t = i.toDouble() / subdivisions
 			val curr = cubicBezier(t, p0, p1, p2, p3)
 			length += prev.distanceTo(curr)

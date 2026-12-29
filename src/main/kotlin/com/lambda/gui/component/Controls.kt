@@ -26,6 +26,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,12 +43,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -57,6 +61,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Constraints
@@ -65,11 +70,17 @@ import androidx.compose.ui.unit.dp
 import com.lambda.gui.theme.LambdaTheme
 import com.lambda.gui.theme.LocalContentColor
 import com.lambda.gui.theme.Look
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private const val TOGGLE_MILLIS = 150
+private const val HOLD_NANOS = 1_000_000_000f
 private val SECTION_BAR = 1.dp
 private val LABEL_GAP = 3.dp
 private val LEADING_GAP = 3.dp
+private const val STAR_POINTS = 5
+private const val STAR_INSET = 0.45f
 
 @Composable
 fun Button(
@@ -97,6 +108,45 @@ fun Button(
 			.padding(horizontal = 5.dp, vertical = 1.dp)
 	) {
 		Text(label, color = if (enabled) text else colors.onSurfaceVariant, maxLines = 1)
+	}
+}
+
+@Composable
+fun HoldButton(
+	label: String,
+	modifier: Modifier = Modifier,
+	onComplete: () -> Unit,
+) {
+	val colors = LambdaTheme.colors
+	val complete by rememberUpdatedState(onComplete)
+	var held by remember { mutableStateOf(false) }
+	var progress by remember { mutableFloatStateOf(0f) }
+	LaunchedEffect(held) {
+		progress = 0f
+		if (!held) return@LaunchedEffect
+		val start = withFrameNanos { it }
+		while (progress < 1f) progress = ((withFrameNanos { it } - start) / HOLD_NANOS).coerceAtMost(1f)
+		progress = 0f
+		complete()
+	}
+	Box(
+		contentAlignment = Centered.BOTH,
+		modifier = modifier
+			.heightIn(min = Look.rowHeight + 2.dp)
+			.clip(RoundedCornerShape(Look.controlRounding))
+			.background(colors.control)
+			.drawBehind { drawRect(colors.primary, size = Size(size.width * progress, size.height)) }
+			.hoverHighlight(colors.onControl.copy(alpha = 0.12f))
+			.pointerInput(Unit) {
+				detectTapGestures(onPress = {
+					held = true
+					tryAwaitRelease()
+					held = false
+				})
+			}
+			.padding(horizontal = 5.dp, vertical = 1.dp)
+	) {
+		Text(label, color = colors.onControl, maxLines = 1)
 	}
 }
 
@@ -146,6 +196,29 @@ fun Chevron(
 				moveTo(size.width * 0.2f, size.height * 0.1f)
 				lineTo(size.width * 0.9f, size.height * 0.5f)
 				lineTo(size.width * 0.2f, size.height * 0.9f)
+				close()
+			},
+			color = color
+		)
+	}
+}
+
+@Composable
+fun Star(modifier: Modifier = Modifier, color: Color = LambdaTheme.colors.favorite) {
+	Canvas(modifier.size(6.dp)) {
+		val outer = size.minDimension / 2
+		drawPath(
+			path = Path().apply {
+				repeat(STAR_POINTS * 2) {
+					val reach =
+						if (it % 2 == 0) outer
+						else outer * STAR_INSET
+					val angle = ((it * PI) / STAR_POINTS) - (PI / 2)
+					val x = center.x + (reach * cos(angle)).toFloat()
+					val y = center.y + (reach * sin(angle)).toFloat()
+					if (it == 0) moveTo(x, y)
+					else lineTo(x, y)
+				}
 				close()
 			},
 			color = color

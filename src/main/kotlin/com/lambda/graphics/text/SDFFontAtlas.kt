@@ -81,6 +81,10 @@ class SDFFontAtlas(
 	)
 
 	private val fontBuffer: ByteBuffer
+	private companion object {
+		const val MIP_LEVELS = 5
+	}
+
 	private val fontInfo: STBTTFontinfo
 	private var atlasData: ByteArray? = null
 	private val glyphs = mutableMapOf<Int, Glyph>()
@@ -143,9 +147,9 @@ class SDFFontAtlas(
 			val advanceWidth = stack.mallocInt(1)
 			val leftSideBearing = stack.mallocInt(1)
 
-			for (cp in codepoints) {
+			codepoints.forEach { cp ->
 				val glyphIndex = stbtt_FindGlyphIndex(fontInfo, cp)
-				if (glyphIndex == 0 && cp != 32) continue
+				if (glyphIndex == 0 && cp != 32) return@forEach
 
 				stbtt_GetGlyphHMetrics(fontInfo, glyphIndex, advanceWidth, leftSideBearing)
 				stbtt_GetGlyphBitmapBox(fontInfo, glyphIndex, scale, scale, x0, y0, x1, y1)
@@ -163,7 +167,7 @@ class SDFFontAtlas(
 
 				if (penY + paddedH >= atlasSize) {
 					System.err.println("SDF Atlas overflow at codepoint $cp")
-					break
+					return@use
 				}
 
 				val glyph = Glyph(
@@ -201,7 +205,7 @@ class SDFFontAtlas(
 		}
 
 		runBlocking(Dispatchers.Default) {
-			for (job in jobs) {
+			jobs.forEach { job ->
 				launch {
 					generateGlyphSDF(
 						job.glyphIndex, data,
@@ -239,8 +243,8 @@ class SDFFontAtlas(
 			val numVertices = stbtt_GetGlyphShape(fontInfo, glyphIndex, verticesPtr)
 			
 			if (numVertices <= 0 || fontWidth <= 0 || fontHeight <= 0) {
-				for (py in 0 until paddedH) {
-					for (px in 0 until paddedW) {
+				repeat(paddedH) { py ->
+					repeat(paddedW) { px ->
 						val index = (atlasY + py) * atlasSize + atlasX + px
 						if (index >= 0 && index < atlasSize * atlasSize) {
 							atlasData[index] = 0
@@ -257,7 +261,7 @@ class SDFFontAtlas(
 				var lastX = 0f
 				var lastY = 0f
 				
-				for (i in 0 until numVertices) {
+				repeat(numVertices) { i ->
 					val v = vertices[i]
 					val type = v.type().toInt()
 					val x = v.x().toFloat()
@@ -286,8 +290,8 @@ class SDFFontAtlas(
 				val fontUnitsPerPixelX = fontWidth / glyphW
 				val fontUnitsPerPixelY = fontHeight / glyphH
 
-				for (py in 0 until paddedH) {
-					for (px in 0 until paddedW) {
+				repeat(paddedH) { py ->
+					repeat(paddedW) { px ->
 						val gx = px - sdfSpread
 						val gy = py - sdfSpread
 
@@ -295,7 +299,7 @@ class SDFFontAtlas(
 						val fontY = fontY1 - gy * fontUnitsPerPixelY
 
 						var minDist = Float.MAX_VALUE
-						for (seg in segments) {
+						segments.forEach { seg ->
 							val d = seg.distance(fontX, fontY)
 							if (d < minDist) {
 								minDist = d
@@ -354,7 +358,7 @@ class SDFFontAtlas(
 			var bestT = 0f
 			var minDist = Float.MAX_VALUE
 
-			for (i in 0..32) {
+			repeat(33) { i ->
 				val t = i / 32f
 				val d = distAtT(px, py, t)
 				if (d < minDist) {
@@ -367,7 +371,7 @@ class SDFFontAtlas(
 			val tLo = (bestT - step * 2).coerceIn(0f, 1f)
 			val tHi = (bestT + step * 2).coerceIn(0f, 1f)
 			
-			for (i in 0..16) {
+			repeat(17) { i ->
 				val t = tLo + (tHi - tLo) * i / 16f
 				val d = distAtT(px, py, t)
 				if (d < minDist) {
@@ -387,7 +391,7 @@ class SDFFontAtlas(
 
 		fun getSubdividedPoints(numSegments: Int = 8): List<Pair<Float, Float>> {
 			val points = mutableListOf<Pair<Float, Float>>()
-			for (i in 0..numSegments) {
+			(0..numSegments).forEach { i ->
 				val t = i.toFloat() / numSegments
 				val u = 1f - t
 				val bx = u * u * x0 + 2 * u * t * cx + t * t * x1
@@ -400,14 +404,14 @@ class SDFFontAtlas(
 
 	private fun computeWindingNumber(px: Float, py: Float, segments: List<CurveSegment>): Int {
 		var winding = 0
-		for (seg in segments) {
+		segments.forEach { seg ->
 			when (seg) {
 				is LineSegment -> {
 					winding += windingForLine(px, py, seg.x0, seg.y0, seg.x1, seg.y1)
 				}
 				is QuadraticBezier -> {
 					val points = seg.getSubdividedPoints(8)
-					for (i in 0 until points.size - 1) {
+					repeat(points.size - 1) { i ->
 						val (ax, ay) = points[i]
 						val (bx, by) = points[i + 1]
 						winding += windingForLine(px, py, ax, ay, bx, by)
@@ -440,40 +444,50 @@ class SDFFontAtlas(
 		RenderSystem.assertOnRenderThread()
 
 		val gpuDevice = RenderSystem.getDevice()
-
-		glTexture = gpuDevice.createTexture(
+		val texture = gpuDevice.createTexture(
 			"Lambda SDF FontAtlas",
 			5,
-			TextureFormat.RGBA8,
+			TextureFormat.RED8,
 			atlasSize, atlasSize,
-			1, 1
+			1, MIP_LEVELS
 		)
 
-		glTextureView = gpuDevice.createTextureView(glTexture)
+		glTexture = texture
+		glTextureView = gpuDevice.createTextureView(texture)
+		gpuSampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR, true)
 
-		gpuSampler = RenderSystem.getSamplerCache().get(FilterMode.LINEAR)
-
-		val nativeImage = NativeImage(atlasSize, atlasSize, false)
-		for (y in 0 until atlasSize) {
-			for (x in 0 until atlasSize) {
-				val sdfValue = data[y * atlasSize + x].toInt() and 0xFF
-				val abgr = (sdfValue shl 24) or 0x00FFFFFF
-				nativeImage.setColor(x, y, abgr)
-			}
+		val encoder = gpuDevice.createCommandEncoder()
+		var level = data
+		var size = atlasSize
+		repeat(MIP_LEVELS) { mip ->
+			val buffer = MemoryUtil.memAlloc(level.size).put(level).flip()
+			encoder.writeToTexture(texture, buffer, NativeImage.Format.LUMINANCE, mip, 0, 0, 0, size, size)
+			MemoryUtil.memFree(buffer)
+			level = halve(level, size)
+			size /= 2
 		}
 
-		RenderSystem.getDevice().createCommandEncoder().writeToTexture(glTexture, nativeImage)
-		nativeImage.close()
-
 		atlasData = null
+	}
+
+	private fun halve(source: ByteArray, size: Int): ByteArray {
+		val half = size / 2
+		val result = ByteArray(half * half)
+		result.indices.forEach { index ->
+			val first = (index / half) * 2 * size + (index % half) * 2
+			val sum = (source[first].toInt() and 0xFF) + (source[first + 1].toInt() and 0xFF) +
+				(source[first + size].toInt() and 0xFF) + (source[first + size + 1].toInt() and 0xFF)
+			result[index] = ((sum + 2) / 4).toByte()
+		}
+		return result
 	}
 
 	fun getGlyph(codepoint: Int): Glyph? = glyphs[codepoint]
 
 	private fun getStringWidth(text: String, fontSize: Float): Float {
 		var width = 0f
-		for (char in text) {
-			val glyph = glyphs[char.code] ?: glyphs[' '.code] ?: continue
+		text.forEach { char ->
+			val glyph = glyphs[char.code] ?: glyphs[' '.code] ?: return@forEach
 			width += glyph.advance * fontSize
 		}
 		return width
@@ -502,8 +516,8 @@ class SDFFontAtlas(
 
 	fun getSizeForWidthNormalized(text: String, targetWidthNormalized: Float): Float {
 		var rawAdvance = 0f
-		for (char in text) {
-			val glyph = glyphs[char.code] ?: glyphs[' '.code] ?: continue
+		text.forEach { char ->
+			val glyph = glyphs[char.code] ?: glyphs[' '.code] ?: return@forEach
 			rawAdvance += glyph.advance
 		}
 		if (rawAdvance <= 0f) return 0f

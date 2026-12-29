@@ -76,7 +76,6 @@ import kotlin.math.sqrt
 @TaskMarker
 fun Automated.build(
 	finishOnDone: Boolean = true,
-	async: Boolean = false,
 	breakCallbacks: (BreakRequestBuilder.() -> Unit)? = null,
 	interactCallbacks: (InteractRequestBuilder.() -> Unit)? = null,
 	buildResultFilter: SafeContext.(BuildResult) -> Boolean = { true },
@@ -84,7 +83,6 @@ fun Automated.build(
 ) = BuildTask(
 	blueprint(),
 	finishOnDone,
-	async,
 	breakCallbacks,
 	interactCallbacks,
 	this,
@@ -95,14 +93,12 @@ fun Automated.build(
 context(automated: Automated)
 fun Structure.build(
 	finishOnDone: Boolean = true,
-	async: Boolean = false,
 	breakCallbacks: (BreakRequestBuilder.() -> Unit)? = null,
 	interactCallbacks: (InteractRequestBuilder.() -> Unit)? = null,
 	buildResultFilter: SafeContext.(BuildResult) -> Boolean = { true },
 ) = BuildTask(
 	toBlueprint(),
 	finishOnDone,
-	async,
 	breakCallbacks,
 	interactCallbacks,
 	automated,
@@ -113,14 +109,12 @@ fun Structure.build(
 context(automated: Automated)
 fun Blueprint.build(
 	finishOnDone: Boolean = true,
-	async: Boolean = false,
 	breakCallbacks: (BreakRequestBuilder.() -> Unit)? = null,
 	interactCallbacks: (InteractRequestBuilder.() -> Unit)? = null,
 	buildResultFilter: SafeContext.(BuildResult) -> Boolean = { true },
 ) = BuildTask(
 	this,
 	finishOnDone,
-	async,
 	breakCallbacks,
 	interactCallbacks,
 	automated,
@@ -130,7 +124,6 @@ fun Blueprint.build(
 class BuildTask @TaskMarker internal constructor(
 	private val blueprint: Blueprint,
 	private val finishOnDone: Boolean = true,
-	private val async: Boolean = true,
 	private val breakCallbacks: (BreakRequestBuilder.() -> Unit)? = null,
 	private val interactCallbacks: (InteractRequestBuilder.() -> Unit)? = null,
 	automated: Automated,
@@ -164,7 +157,7 @@ class BuildTask @TaskMarker internal constructor(
 		onCompletion { BaritoneHandler.cancel(this@BuildTask) }
 
 		listen<TickEvent.Post> {
-			if (checkEmpty() || !async) return@listen
+			if (checkEmpty() || !buildConfig.async) return@listen
 			runSafeAutomated {
 				if (preSim()) return@listen
 				startSimulation()
@@ -173,19 +166,17 @@ class BuildTask @TaskMarker internal constructor(
 
 		listen<TickEvent.Pre> {
 			runSafeAutomated {
-				if (async) {
-					if (job != null) {
-						runBlocking { job?.join(); job = null }
-						results = results.filter { it.pos !in reSimPositions } +
-								blueprint.structure.filter { it.key in reSimPositions }.sim()
-						reSimPositions.clear()
-						setViableResults()
-						processResults()
-					}
+				if (job != null) {
+					runBlocking { job?.join(); job = null }
+					results = results.filter { it.pos !in reSimPositions } +
+							blueprint.structure.filter { it.key in reSimPositions }.sim()
+					reSimPositions.clear()
+					setViableResults()
+					processResults()
 					return@listen
 				}
 
-				if (preSim()) return@listen
+				if (buildConfig.async || preSim()) return@listen
 				simulate()
 				setViableResults()
 				processResults()
@@ -193,7 +184,7 @@ class BuildTask @TaskMarker internal constructor(
 		}
 
 		listen<PacketEvent.Receive.Pre> { event ->
-			if (!async) return@listen
+			if (!buildConfig.async) return@listen
 			runSafe {
 				when (val packet = event.packet) {
 					is PlayerPositionLookS2CPacket -> {

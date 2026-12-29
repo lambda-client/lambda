@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.lambda.gui.GuiConfig
 import com.lambda.gui.core.Observation
@@ -79,6 +80,7 @@ data class Palette(
 	val onHeader: Color,
 	val moduleEnabled: Color,
 	val onModuleEnabled: Color,
+	val favorite: Color,
 	val control: Color,
 	val controlSelected: Color,
 	val onControl: Color,
@@ -126,6 +128,7 @@ internal object Look {
 	val windowGap by style { GuiConfig.windowGap.dp }
 	val windowTop by style { GuiConfig.windowTop.dp }
 	val modulePadding by style { GuiConfig.modulePadding.dp }
+	val centerCategoryText by style { GuiConfig.centerCategoryText }
 	val panelPadding by style { GuiConfig.panelPadding.dp }
 	val settingSpacing by style { GuiConfig.settingSpacing.dp }
 	val groupIndent by style { GuiConfig.groupIndent.dp }
@@ -235,7 +238,11 @@ enum class GuiFont(
 }
 
 @Immutable
-private class Typography(font: GuiFont, scale: Float = 1f) {
+private class Typography(
+	font: GuiFont,
+	scale: Float = 1f,
+	private val spacing: Float = 0f
+) {
 	val title = compact(font, font.size * scale, font.titleWeight)
 	val body = compact(font, font.size * scale)
 	val label = compact(font, font.smallSize * scale)
@@ -249,6 +256,7 @@ private class Typography(font: GuiFont, scale: Float = 1f) {
 			fontFamily = font.family,
 			fontWeight = weight,
 			fontSize = size,
+			letterSpacing = spacing.em,
 			lineHeight = if (font == GuiFont.Minecraft) size else size * 1.25f,
 			lineHeightStyle = LineHeightStyle(
 				LineHeightStyle.Alignment.Center,
@@ -257,10 +265,32 @@ private class Typography(font: GuiFont, scale: Float = 1f) {
 		)
 }
 
+@Composable
+private fun rememberTypography(font: GuiFont, fontSize: Float): Typography {
+	val spacing by observe { GuiConfig.letterSpacing }
+	val measurer = rememberTextMeasurer()
+	return remember(font, fontSize, spacing) {
+		if (font == GuiFont.Minecraft) return@remember Typography(font, fontSize, spacing)
+		val line =
+			measurer.measure(
+				"Ag",
+				Typography(font).body,
+				density = Density(1f)
+			).size.height
+		Typography(font, (LINE_HEIGHT / line).coerceAtMost(1f) * fontSize, spacing)
+	}
+}
+
 object Type {
 	val title: TextStyle @Composable @ReadOnlyComposable get() = LocalTypography.current.title
 	val body: TextStyle @Composable @ReadOnlyComposable get() = LocalTypography.current.body
 	val label: TextStyle @Composable @ReadOnlyComposable get() = LocalTypography.current.label
+
+	@Composable
+	fun bodyOf(font: GuiFont): TextStyle {
+		val fontSize by observe { GuiConfig.fontSize }
+		return rememberTypography(font, fontSize).body
+	}
 }
 
 object LambdaTheme {
@@ -273,18 +303,7 @@ fun LambdaTheme(content: @Composable () -> Unit) {
 	val palette by observe { GuiConfig.palette }
 	val font by observe { GuiConfig.font }
 	val fontSize by observe { GuiConfig.fontSize }
-	val measurer = rememberTextMeasurer()
-	val typography =
-		remember(font, fontSize) {
-			if (font == GuiFont.Minecraft) return@remember Typography(font, fontSize)
-			val line =
-				measurer.measure(
-					"Ag",
-					Typography(font).body,
-					density = Density(1f)
-				).size.height
-			Typography(font, (LINE_HEIGHT / line).coerceAtMost(1f) * fontSize)
-		}
+	val typography = rememberTypography(font, fontSize)
 	CompositionLocalProvider(
 		LocalPalette provides palette,
 		LocalTypography provides typography,

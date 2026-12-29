@@ -29,6 +29,7 @@ interface BuildConfig {
     val breakBlocks: Boolean
     val placeBlocks: Boolean
     val interactBlocks: Boolean
+    val async: Boolean
 
     val pathing: Boolean
     val spleefEntities: Boolean

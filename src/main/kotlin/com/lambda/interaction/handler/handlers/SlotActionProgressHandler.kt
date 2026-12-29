@@ -176,10 +176,13 @@ object SlotActionProgressHandler : Loadable {
 			)
 		}
 
-		listenUnsafe<WorldEvent.Leave> {
-			activities.clear()
-			tick = 0
-		}
+		listenUnsafe<WorldEvent.Join> { reset() }
+		listenUnsafe<WorldEvent.Leave> { reset() }
+	}
+
+	private fun reset() {
+		activities.clear()
+		tick = 0
 	}
 
 	private fun track(activity: Activity) {

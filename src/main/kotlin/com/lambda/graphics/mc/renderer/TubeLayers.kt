@@ -23,6 +23,7 @@ import com.lambda.graphics.mc.CachedTubes
 import com.lambda.graphics.mc.RegionRenderer
 import com.lambda.graphics.mc.RenderBuilder
 import com.lambda.graphics.mc.TubeMotion
+import com.lambda.graphics.mc.layer.TubeLayer
 import com.mojang.blaze3d.buffers.GpuBuffer
 import com.mojang.blaze3d.buffers.GpuBufferSlice
 import com.mojang.blaze3d.buffers.Std140Builder
@@ -30,6 +31,7 @@ import com.mojang.blaze3d.buffers.Std140SizeCalculator
 import com.mojang.blaze3d.systems.RenderPass
 import com.mojang.blaze3d.systems.RenderSystem
 import net.minecraft.util.math.Vec3d
+import org.joml.Matrix4f
 import org.joml.Vector3f
 import org.joml.Vector4f
 import org.lwjgl.system.MemoryStack
@@ -53,7 +55,7 @@ internal class TubeLayers(
 		RenderSystem.getDevice().createBuffer({ "$label motion" }, GpuBuffer.USAGE_UNIFORM or GpuBuffer.USAGE_COPY_DST, UNIFORM_SIZE.toLong())
 	}
 
-	val empty: Boolean get() = !fresh.hasStyledEdgeData() && layers.none { it.region.hasStyledEdgeData() }
+	val empty: Boolean get() = TubeLayer !in fresh.layers && layers.none { TubeLayer in it.region.layers }
 
 	fun prepare(depthTest: Boolean) {
 		val camera = mc.gameRenderer.camera.pos
@@ -61,10 +63,10 @@ internal class TubeLayers(
 			val key = depthTest to layer.source.revision()
 			if (key == layer.built) continue
 			layer.origin = camera
-			layer.region.upload(RenderBuilder(camera, depthTest, tubes = true).also(layer.source.build).collector)
+			layer.region.upload(RenderBuilder(camera, depthTest).also(layer.source.build).collector)
 			layer.built = key
 		}
-		fresh.upload(RenderBuilder(camera, depthTest, tubes = true).also(live).collector)
+		fresh.upload(RenderBuilder(camera, depthTest).also(live).collector)
 		write(motion())
 	}
 
@@ -76,21 +78,18 @@ internal class TubeLayers(
 	fun draw(pass: RenderPass, transforms: List<GpuBufferSlice>) {
 		pass.setUniform("TubeMotion", uniforms)
 		layers.forEachIndexed { index, layer ->
-			if (!layer.region.hasStyledEdgeData()) return@forEachIndexed
 			pass.setUniform("DynamicTransforms", transforms[index])
-			layer.region.renderStyledEdges(pass)
+			layer.region.render(pass, TubeLayer)
 		}
-		if (fresh.hasStyledEdgeData()) {
-			pass.setUniform("DynamicTransforms", transforms.last())
-			fresh.renderStyledEdges(pass)
-		}
+		pass.setUniform("DynamicTransforms", transforms.last())
+		fresh.render(pass, TubeLayer)
 	}
 
 	private fun transform(offset: Vec3d) = RenderSystem.getDynamicUniforms().write(
 		RenderMain.cameraRotationMatrix,
 		Vector4f(1f, 1f, 1f, 1f),
 		Vector3f(offset.x.toFloat(), offset.y.toFloat(), offset.z.toFloat()),
-		RendererUtils.createGlintTransform(0.125f),
+		Matrix4f(),
 	)
 
 	private fun write(motion: TubeMotion) {

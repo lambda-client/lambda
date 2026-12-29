@@ -56,6 +56,10 @@ object PlayerUtils {
                 !hasStatusEffect(StatusEffects.LEVITATION) &&
                 GlideHandler.canGlide()
 
+    context(_: SafeContext)
+    val ClientPlayerEntity.needsTakeoffJump: Boolean
+        get() = canTakeoff && !canStartGliding
+
     fun SafeContext.copyPlayer(entity: ClientPlayerEntity) =
         ClientPlayerEntity(mc, world, mc.networkHandler, null, null, entity.lastPlayerInput, entity.isSprinting).apply {
             setPos(entity.x, entity.y, entity.z)

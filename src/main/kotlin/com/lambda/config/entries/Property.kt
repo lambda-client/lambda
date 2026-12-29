@@ -31,7 +31,7 @@ class Property<T>(
 	var setter: (T) -> T,
 	var equals: T.(T) -> Boolean
 ) : ConfigEntry<T> {
-	override var core = EntryCore(defaultValue, setter(value))
+	override val core = EntryCore(defaultValue, setter(value))
 	override val originalCore = core
 	override fun isModified(core: EntryCore<T>) = !equals.invoke(core.value, core.defaultValue)
 

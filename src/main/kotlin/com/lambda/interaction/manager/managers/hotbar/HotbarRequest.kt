@@ -68,7 +68,6 @@ class HotbarRequest(
 	}
 }
 
-@Suppress("unused")
 @ManagerDslMarker
 class HotbarRequestBuilder internal constructor(
 	private val slot: Int,

@@ -22,6 +22,11 @@ import com.lambda.config.blocks.PathingRenderConfig
 import com.lambda.graphics.mc.LineDashStyle
 import com.lambda.graphics.mc.LineStyle
 import com.lambda.graphics.mc.RenderBuilder
+import com.lambda.graphics.mc.builder.SDFStyle
+import com.lambda.graphics.mc.builder.filledQuad
+import com.lambda.graphics.mc.builder.filledQuadGradient
+import com.lambda.graphics.mc.builder.line
+import com.lambda.graphics.mc.builder.text
 import com.lambda.pathing.core.Stance
 import com.lambda.pathing.world.block.BlockPhysicsCapture
 import com.lambda.util.math.setAlpha
@@ -150,7 +155,7 @@ class GoalScene internal constructor(
 		val depth = position.subtract(camera.pos).dotProduct(Vec3d.fromPolar(camera.pitch, camera.yaw))
 		if (depth < LABEL_NEAREST_DEPTH) return
 		val text = listOfNotNull(extra, eta, formatDistance(player.distanceTo(at))).joinToString("  ·  ")
-		builder.worldText(text, position, (depth * LABEL_SCALE).toFloat(), style = RenderBuilder.SDFStyle(color = Color.WHITE.scaleAlpha(fade * LABEL_ALPHA)))
+		builder.text(text, position, (depth * LABEL_SCALE).toFloat(), style = SDFStyle(color = Color.WHITE.scaleAlpha(fade * LABEL_ALPHA)))
 	}
 
 	companion object {

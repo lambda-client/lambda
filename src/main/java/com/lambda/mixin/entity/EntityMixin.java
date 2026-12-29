@@ -192,6 +192,7 @@ public abstract class EntityMixin {
 
     @Inject(method = "getVelocity", at = @At("HEAD"), cancellable = true)
     private void injectGetVelocity(CallbackInfoReturnable<Vec3d> cir) {
+        if ((Object) this != getMc().player) return;
         if (!ElytraFly.getBounceMode().isEnabled()) return;
         cir.setReturnValue(ElytraFly.getBounceMode().getModifiedVelocity(velocity));
     }

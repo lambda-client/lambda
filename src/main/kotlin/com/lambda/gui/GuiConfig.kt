@@ -30,13 +30,13 @@ import com.lambda.config.entries.onHold
 import com.lambda.config.entries.onValueChange
 import com.lambda.config.entries.onValueChangeUnsafe
 import com.lambda.config.settings.appliedOnRelease
-import com.lambda.config.settings.collections.collectionSetting
+import com.lambda.config.settings.collections.setSetting
 import com.lambda.config.settings.comparable.EnumSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.comparable.onSelectionHover
+import com.lambda.config.settings.complex.bindSetting
 import com.lambda.config.settings.complex.colorSetting
-import com.lambda.config.settings.complex.setting
 import com.lambda.config.settings.functionSetting
 import com.lambda.config.settings.numeric.floatSetting
 import com.lambda.config.settings.numeric.intSetting
@@ -51,6 +51,7 @@ import com.lambda.gui.theme.NotificationFlow
 import com.lambda.gui.theme.NotificationLimit
 import com.lambda.gui.theme.NotificationSide
 import com.lambda.gui.theme.Palette
+import com.lambda.module.ModuleTagRegistry
 import com.lambda.util.KeyCode
 import com.lambda.util.NamedEnum
 import com.lambda.util.WindowUtils.setLambdaWindowIcon
@@ -75,7 +76,7 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 	private const val DARK_THEME_GROUP = "Dark Theme"
 	private const val LIGHT_THEME_GROUP = "Light Theme"
 
-	@Tab(GENERAL_TAB) val keybind by setting("Keybind", KeyCode.Y, "Opens and closes the click GUI", screenCheck = false)
+	@Tab(GENERAL_TAB) val keybind by bindSetting("Keybind", KeyCode.Y, "Opens and closes the click GUI", screenCheck = false)
 		.onPressUnsafe { LambdaGui.toggle() }
 	@Tab(GENERAL_TAB) val setLambdaWindowIcon by boolSetting("Set Lambda Window Icon", true)
 		.onValueChange { _, to ->
@@ -97,7 +98,7 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 	@Tab(GENERAL_TAB) private val resetWindowLayout by functionSetting("Reset Window Layout", ::resetWindows, "Puts every category window of the click GUI back in its place in the row, unfolded")
 
 	@Tab(SNAPPING_TAB) val snapEnabled by boolSetting("Enable Snapping", true, "Master toggle for snapping HUD elements and click GUI windows into line when they are dragged")
-	@Tab(SNAPPING_TAB) val snapKey by setting("Snap Key", KeyCode.LeftShift, "What is dragged only snaps while this is held. Unbind it to snap all the time.") { snapEnabled }
+	@Tab(SNAPPING_TAB) val snapKey by bindSetting("Snap Key", KeyCode.LeftShift, "What is dragged only snaps while this is held. Unbind it to snap all the time.") { snapEnabled }
 	@Tab(SNAPPING_TAB) val showSnapLines by boolSetting("Show Snap Lines", false, "Draw the grid, and the line an element snaps to, while it is dragged") { snapEnabled }
 	@Tab(SNAPPING_TAB) val gridSize by floatSetting("Grid Size", 5f, 2f..128f, 1f, "Grid step") { snapEnabled }
 	@Tab(SNAPPING_TAB) val snapToEdges by boolSetting("Snap To Element Edges", true) { snapEnabled }
@@ -118,6 +119,7 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 	@Tab(STYLE_TAB) private val themeMode by enumSetting("Theme", ThemeMode.Dark, "Auto follows the theme of your operating system")
 	@Tab(STYLE_TAB) val font by enumSetting("Font", GuiFont.Minecraft, "The Minecraft font is sharpest where the interface is a whole number of times its natural size: at 1080p and 2160p with a scale of 1")
 	@Tab(STYLE_TAB) val fontSize by floatSetting("Font Size", 0.85f, 0.5f..1.2f, 0.05f, "Size of text, as a share of the size the font reads best at. Rows grow to fit larger text. The Minecraft font is only sharp at 1")
+	@Tab(STYLE_TAB) val letterSpacing by floatSetting("Letter Spacing", 0f, -0.1f..1f, 0.01f, "Space added between the letters of all text, in the interface and the HUD, as a part of the text size", "em")
 	@Tab(STYLE_TAB) val scale by floatSetting("Scale", 1f, 0.5f..1.5f, 0.05f, "Size of the interface. Dragged, it is applied when the button is let go. No larger than leaves room on the screen for every window and dialog").appliedOnRelease()
 
 	@Tab(STYLE_TAB) @Group(BACKDROP_GROUP) val dimBackground by boolSetting("Dim Background", true, "Darkens what is behind the click GUI while it is open, whatever NoRender says about GUI shadows")
@@ -144,6 +146,7 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 	@Tab(STYLE_TAB) @Group(LAYOUT_GROUP) val windowGap by floatSetting("Window Gap", 2f, 0f..20f, 1f, "Room between the category windows in their row, and what one snaps to beside another")
 	@Tab(STYLE_TAB) @Group(LAYOUT_GROUP) val windowTop by floatSetting("Window Top", 94f, 20f..300f, 2f, "How far down the screen the row of category windows starts, for those that have not been moved")
 	@Tab(STYLE_TAB) @Group(LAYOUT_GROUP) val modulePadding by floatSetting("Module Padding", 4f, 0f..12f, 0.5f, "Room to either side of a module's name, and of its category's")
+	@Tab(STYLE_TAB) @Group(LAYOUT_GROUP) val centerCategoryText by boolSetting("Center Category Text", false, "Centres the title of a category window and the names of its modules, where otherwise they start at its left")
 	@Tab(STYLE_TAB) @Group(LAYOUT_GROUP) val panelPadding by floatSetting("Panel Padding", 4f, 0f..12f, 0.5f, "Room around the settings in a module's settings panel")
 	@Tab(STYLE_TAB) @Group(LAYOUT_GROUP) val settingSpacing by floatSetting("Setting Spacing", 1f, 0f..6f, 0.5f, "Room between one setting and the next")
 	@Tab(STYLE_TAB) @Group(LAYOUT_GROUP) val groupIndent by floatSetting("Group Indent", 5f, 0f..12f, 0.5f, "How far the settings of a group are set in behind its bar")
@@ -153,9 +156,9 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val animations by boolSetting("Animations", true, "Unfolds, slides and fades the interface. Off, everything but scrolling is where it is going at once")
 	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val animationSpeed by floatSetting("Animation Speed", 1f, 0.25f..4f, 0.25f, "How fast the interface animates, as a multiple of what it is made with") { animations }
 	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val openAnimation by boolSetting("Open Animation", true, "Animates the click GUI in when it opens") { animations }
-	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val openStyle by collectionSetting("Open Style", setOf(GuiTransition.Unfold), GuiTransition.entries.toSet(), "What the click GUI does as it comes in, any of them together: its windows unfold out of their headers, and all of it fades, slides down or zooms in") { animations && openAnimation }
+	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val openStyle by setSetting("Open Style", setOf(GuiTransition.Unfold), GuiTransition.entries.toSet(), "What the click GUI does as it comes in, any of them together: its windows unfold out of their headers, and all of it fades, slides down or zooms in") { animations && openAnimation }
 	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val closeAnimation by boolSetting("Close Animation", true, "Animates the click GUI out when it closes. The game has the mouse and keyboard back at once: the animation only plays over it") { animations }
-	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val closeStyle by collectionSetting("Close Style", setOf(GuiTransition.Unfold, GuiTransition.Fade), GuiTransition.entries.toSet(), "What the click GUI does as it goes out, any of them together: its windows fold into their headers, and all of it fades, slides up or zooms out") { animations && closeAnimation }
+	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val closeStyle by setSetting("Close Style", setOf(GuiTransition.Unfold, GuiTransition.Fade), GuiTransition.entries.toSet(), "What the click GUI does as it goes out, any of them together: its windows fold into their headers, and all of it fades, slides up or zooms out") { animations && closeAnimation }
 	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val interruptedAnimation by enumSetting("Interrupted Animation", GuiInterrupt.Reverse, "What happens when the click GUI is opened or closed again before its animation is done: it turns around from where it is, or skips to the end and plays the other one in full") { animations && (openAnimation || closeAnimation) }
 	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val windowAnimations by boolSetting("Window Animations", true, "Category windows unfold out of their headers") { animations }
 	@Tab(STYLE_TAB) @Group(MOTION_GROUP) val panelAnimations by boolSetting("Panel Animations", true, "Settings panels, menus, dropdowns and search results unfold out of what opened them") { animations }
@@ -188,6 +191,7 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 			onHeader = Color(255, 246, 248),
 			moduleEnabled = Color(161, 42, 75),
 			onModuleEnabled = Color(255, 240, 244),
+			favorite = Color(255, 205, 96),
 			control = Color(214, 77, 113),
 			controlSelected = Color(92, 64, 75),
 			onControl = Color(246, 236, 239),
@@ -214,6 +218,7 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 			onHeader = Color(255, 250, 251),
 			moduleEnabled = Color(232, 84, 126),
 			onModuleEnabled = Color(255, 250, 251),
+			favorite = Color(255, 196, 61),
 			control = Color(240, 139, 166),
 			controlSelected = Color(224, 197, 206),
 			onControl = Color(61, 40, 47),
@@ -281,15 +286,8 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 
 	internal data class WindowPlacement(
 		val x: Float,
-		val y: Float,
-		val collapsed: Boolean
-	) {
-		val inRow get() = x.isNaN() || y.isNaN()
-
-		companion object {
-			fun inRow(collapsed: Boolean) = WindowPlacement(Float.NaN, Float.NaN, collapsed)
-		}
-	}
+		val y: Float
+	)
 
 	private var windowPlacements by property("")
 	private var decodedFrom: String? = null
@@ -307,21 +305,21 @@ object GuiConfig : Loadable, Config("GUI", GuiCategory) {
 		set(value) {
 			windowPlacements =
 				value.entries.joinToString(";") { (tag, window) ->
-					"$tag:${window.x},${window.y},${window.collapsed}"
+					"$tag:${window.x},${window.y}"
 				}
 		}
 
 	internal fun resetWindows() {
 		windows = emptyMap()
+		ModuleTagRegistry.tags.forEach { it.collapsed = false }
 	}
 
 	private fun decodeWindow(entry: String): Pair<String, WindowPlacement>? {
 		val (tag, fields) = entry.split(':').takeIf { it.size == 2 } ?: return null
-		val (x, y, collapsed) = fields.split(',').takeIf { it.size == 3 } ?: return null
+		val (x, y) = fields.split(',').takeIf { it.size == 2 } ?: return null
 		return tag to WindowPlacement(
 			x.toFloatOrNull() ?: return null,
-			y.toFloatOrNull() ?: return null,
-			collapsed.toBoolean()
+			y.toFloatOrNull() ?: return null
 		)
 	}
 }
@@ -339,6 +337,7 @@ class PaletteSettings(
 	onHeader: Color,
 	moduleEnabled: Color,
 	onModuleEnabled: Color,
+	favorite: Color,
 	control: Color,
 	controlSelected: Color,
 	onControl: Color,
@@ -360,6 +359,7 @@ class PaletteSettings(
 	private val onHeader by c.colorSetting("On Header", onHeader)
 	private val moduleEnabled by c.colorSetting("Module Enabled", moduleEnabled)
 	private val onModuleEnabled by c.colorSetting("On Module Enabled", onModuleEnabled)
+	private val favorite by c.colorSetting("Favorite", favorite, "The star on a favorited module")
 	private val control by c.colorSetting("Control", control, "Fill of dropdowns, buttons and key caps")
 	private val controlSelected by c.colorSetting("Control Selected", controlSelected, "Fill of the entry of a menu or list that is chosen or under the pointer")
 	private val onControl by c.colorSetting("On Control", onControl)
@@ -383,6 +383,7 @@ class PaletteSettings(
 			onHeader = onHeader.toCompose(),
 			moduleEnabled = moduleEnabled.toCompose(),
 			onModuleEnabled = onModuleEnabled.toCompose(),
+			favorite = favorite.toCompose(),
 			control = control.toCompose(),
 			controlSelected = controlSelected.toCompose(),
 			onControl = onControl.toCompose(),

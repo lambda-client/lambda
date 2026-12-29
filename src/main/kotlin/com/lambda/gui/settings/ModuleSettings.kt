@@ -127,10 +127,10 @@ private fun pageOf(module: Module, setting: Setting<*>): PanelPage =
 
 private fun moduleSettings(module: Module): List<Setting<*>> =
 	listOfNotNull(
+		module.favoriteSetting,
 		module.keybindSetting.takeUnless { module.alwaysEnabled },
 		module.prioritySetting,
 		module.disableOnReleaseSetting.takeUnless { module.alwaysEnabled },
-		module.drawSetting.takeUnless { module.alwaysEnabled },
 	)
 
 @Composable

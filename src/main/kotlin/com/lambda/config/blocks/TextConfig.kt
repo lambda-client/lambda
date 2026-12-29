@@ -17,7 +17,10 @@
 
 package com.lambda.config.blocks
 
-import com.lambda.graphics.mc.RenderBuilder
+import com.lambda.graphics.mc.builder.SDFGlow
+import com.lambda.graphics.mc.builder.SDFOutline
+import com.lambda.graphics.mc.builder.SDFShadow
+import com.lambda.graphics.mc.builder.SDFStyle
 import java.awt.Color
 
 interface TextConfig {
@@ -38,11 +41,11 @@ interface TextConfig {
 	val shadowAngle: Float
 	val shadowSoftness: Float
 
-	fun getSDFStyle(): RenderBuilder.SDFStyle {
-		val outline = if (outlineEnabled) RenderBuilder.SDFOutline(outlineColor, outlineWidth) else null
-		val glow = if (glowEnabled) RenderBuilder.SDFGlow(glowColor, glowRadius) else null
-		val shadow = if (shadowEnabled) RenderBuilder.SDFShadow(shadowColor, shadowOffset, shadowAngle, shadowSoftness) else null
+	fun getSDFStyle(): SDFStyle {
+		val outline = if (outlineEnabled) SDFOutline(outlineColor, outlineWidth) else null
+		val glow = if (glowEnabled) SDFGlow(glowColor, glowRadius) else null
+		val shadow = if (shadowEnabled) SDFShadow(shadowColor, shadowOffset, shadowAngle, shadowSoftness) else null
 
-		return RenderBuilder.SDFStyle(textColor, outline, glow, shadow)
+		return SDFStyle(textColor, outline, glow, shadow)
 	}
 }

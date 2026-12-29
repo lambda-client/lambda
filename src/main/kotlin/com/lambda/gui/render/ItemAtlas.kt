@@ -18,13 +18,13 @@
 package com.lambda.gui.render
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.neverEqualPolicy
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.skiaCanvas
 import com.lambda.Lambda.mc
+import com.mojang.blaze3d.systems.RenderSystem
 import net.minecraft.client.gui.DrawContext
 import net.minecraft.client.gui.render.GuiRenderer
 import net.minecraft.client.gui.render.state.GuiRenderState
@@ -34,22 +34,28 @@ import org.jetbrains.skia.Image
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.SamplingMode
 import kotlin.math.ceil
+import kotlin.math.sqrt
 
 object ItemAtlas {
 	class Slot {
 		var stack: ItemStack = ItemStack.EMPTY
 		var size = 0
 		var damageBar = true
+		var onImport = {}
 
 		internal var rendered: ItemStack = ItemStack.EMPTY
 		internal var renderedDamageBar = true
 		internal var renderedIndex = -1
+		internal var renderedModel: Any? = null
+		internal var fresh = false
+		internal var drawn by mutableIntStateOf(0)
 	}
 
 	var scale = 1
 		private set
 
 	private val slots = ArrayList<Slot>()
+	private var columns = 1
 	private var strip: GameFramebuffer? = null
 	private var pendingImport = false
 	private var rearranged = false
@@ -66,10 +72,14 @@ object ItemAtlas {
 		)
 	}
 
-	private var renderedModels = emptyList<Any>()
-	private var renderedAt = 0L
+	private var animated = false
+	private var renderedTick = -1L
 
-	private var image: Image? by mutableStateOf(null, neverEqualPolicy())
+	private var image: Image? = null
+
+	fun beginFrame() {
+		animated = false
+	}
 
 	fun add(slot: Slot) {
 		slots += slot
@@ -82,14 +92,17 @@ object ItemAtlas {
 	}
 
 	fun DrawScope.drawItem(slot: Slot) {
+		slot.drawn
 		val strip = image ?: return
 		val index = slot.renderedIndex
 		val cell = CELL * scale
-		if (index < 0 || slot.rendered.isEmpty || (index + 1) * cell > strip.width) return
+		val column = index % columns
+		val row = index / columns
+		if (index < 0 || slot.rendered.isEmpty || (column + 1) * cell > strip.width || (row + 1) * cell > strip.height) return
 		drawIntoCanvas { canvas ->
 			canvas.skiaCanvas.drawImageRect(
 				strip,
-				Rect.makeXYWH(index * cell.toFloat(), 0f, cell.toFloat(), cell.toFloat()),
+				Rect.makeXYWH(column * cell.toFloat(), row * cell.toFloat(), cell.toFloat(), cell.toFloat()),
 				Rect.makeWH(size.width * CELL / ITEM, size.height * CELL / ITEM),
 				SamplingMode.LINEAR,
 				null,
@@ -106,42 +119,61 @@ object ItemAtlas {
 			pendingImport = true
 			return true
 		}
-		val scale = ceil(slots.maxOf { it.size } / ITEM.toFloat()).toInt()
+		val columns = ceil(sqrt(slots.size.toFloat())).toInt()
+		val rows = ceil(slots.size / columns.toFloat()).toInt()
+		val largest = RenderSystem.getDevice().maxTextureSize / (columns * CELL)
+		val scale = ceil(slots.maxOf { it.size } / ITEM.toFloat()).toInt().coerceAtMost(largest)
 		if (scale <= 0) return false
 
 		slots.forEachIndexed { index, slot ->
-			context.drawItem(slot.stack, index * CELL, 0)
-			if (slot.damageBar || !slot.stack.isDamaged) context.drawStackOverlay(mc.textRenderer, slot.stack, index * CELL, 0)
+			val x = (index % columns) * CELL
+			val y = (index / columns) * CELL
+			context.drawItem(slot.stack, x, y)
+			if (slot.damageBar || !slot.stack.isDamaged) context.drawStackOverlay(mc.textRenderer, slot.stack, x, y)
 		}
-		val models = ArrayList<Any>()
-		var moving =
-			slots.any {
-				it.stack.hasGlint() || mc.player?.itemCooldownManager?.isCoolingDown(it.stack) == true
-			}
+		val rescaled = scale != this.scale
+		val ticked = mc.uptimeInTicks != renderedTick
+		var moving = false
+		var changed = rearranged || rescaled
+		slots.forEach { slot ->
+			val moves = slot.stack.hasGlint() || mc.player?.itemCooldownManager?.isCoolingDown(slot.stack) == true
+			val differs = rescaled ||
+					slot.renderedIndex < 0 ||
+					slot.damageBar != slot.renderedDamageBar ||
+					!ItemStack.areEqual(slot.stack, slot.rendered)
+			slot.fresh = slot.fresh || moves || differs
+			moving = moving || moves
+			changed = changed || differs
+		}
 		state.forEachItemElement {
-			models += it.state().modelKey
-			moving = moving || it.state().isAnimated
+			val slot = slots.getOrNull(((it.y() / CELL) * columns) + (it.x() / CELL)) ?: return@forEachItemElement
+			val model = it.state().modelKey
+			val moves = ticked && it.state().isAnimated
+			val differs = model != slot.renderedModel
+			slot.renderedModel = model
+			slot.fresh = slot.fresh || moves || differs
+			moving = moving || moves
+			changed = changed || differs
 		}
-		val changed =
-			rearranged || scale != this.scale || models != renderedModels ||
-					slots.any { !ItemStack.areEqual(it.stack, it.rendered) || it.damageBar != it.renderedDamageBar }
-		val now = System.nanoTime()
-		if (!changed && !(moving && now - renderedAt >= ANIMATION_INTERVAL)) {
+		if (!changed && !(moving && !animated)) {
 			state.clear()
 			return false
 		}
-		renderedAt = now
+		animated = true
+		renderedTick = mc.uptimeInTicks
 
-		val width = slots.size * CELL * scale
-		val height = CELL * scale
+		val width = columns * CELL * scale
+		val height = rows * CELL * scale
 		val strip = strip?.takeIf { it.width == width && it.height == height }
 			?: run {
-				strip?.close()
+				val previous = strip
+				strip = null
+				previous?.close()
 				GameFramebuffer("Lambda GUI items", width, height).also { strip = it }
 			}
 		this.scale = scale
+		this.columns = columns
 		rearranged = false
-		renderedModels = models
 		slots.forEachIndexed { index, slot ->
 			slot.rendered = slot.stack.copy()
 			slot.renderedDamageBar = slot.damageBar
@@ -156,10 +188,10 @@ object ItemAtlas {
 		slots.clear()
 		image?.close()
 		image = null
-		strip?.close()
+		val released = strip
 		strip = null
+		released?.close()
 		pendingImport = false
-		renderedModels = emptyList()
 	}
 	fun import(skia: DirectContext) {
 		if (!pendingImport) return
@@ -167,9 +199,14 @@ object ItemAtlas {
 		val previous = image
 		image = strip?.snapshot(skia)
 		previous?.close()
+		slots.forEach {
+			if (!it.fresh) return@forEach
+			it.fresh = false
+			it.drawn++
+			it.onImport()
+		}
 	}
 
-	private const val ANIMATION_INTERVAL = 1_000_000_000L / 75
 
 	const val ITEM = 16
 

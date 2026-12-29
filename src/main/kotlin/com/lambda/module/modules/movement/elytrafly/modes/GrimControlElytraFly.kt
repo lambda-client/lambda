@@ -42,10 +42,10 @@ import com.lambda.module.modules.render.Freecam
 import com.lambda.util.NamedEnum
 import com.lambda.util.TickTimer
 import com.lambda.util.math.MathUtils.toFloat
+import com.lambda.util.player.MovementUtils.inputFlyDirection
 import net.minecraft.item.ItemStack
 import net.minecraft.item.Items
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket
-import net.minecraft.util.math.Vec3d
 
 class GrimControlElytraFly(
 	override val c: Config
@@ -76,37 +76,7 @@ class GrimControlElytraFly(
 		listen<TickEvent.Pre>({ 1 }) {
 			if (!player.isGliding) return@listen
 
-			if (fakeGliding) flyOrFakeFly()
-
-			var vec = Vec3d.ZERO
-			val yaw = player.yaw
-			var specificYaw = false
-			if (mc.options.forwardKey.isPressed) {
-				vec = vec.add(Vec3d.fromPolar(0f, yaw))
-				specificYaw = true
-			}
-			if (mc.options.backKey.isPressed) {
-				vec = vec.add(Vec3d.fromPolar(0f, yaw + 180f))
-				specificYaw = true
-			}
-			if (mc.options.leftKey.isPressed) {
-				vec = vec.add(Vec3d.fromPolar(0f, yaw - 90f))
-				specificYaw = true
-			}
-			if (mc.options.rightKey.isPressed) {
-				vec = vec.add(Vec3d.fromPolar(0f, yaw + 90f))
-				specificYaw = true
-			}
-			if (mc.options.jumpKey.isPressed) {
-				vec =
-					if (specificYaw) Vec3d.fromPolar(-upAngle, vec.yawAndPitch.y)
-					else Vec3d.fromPolar(-90f, yaw)
-			}
-			if (mc.options.sneakKey.isPressed) {
-				vec =
-					if (specificYaw) Vec3d.fromPolar(downAngle, vec.yawAndPitch.y)
-					else Vec3d.fromPolar(90f, yaw)
-			}
+			val vec = inputFlyDirection(upAngle, downAngle)
 
 			val prevStill = still
 			still = vec.lengthSquared() < 1e-4 || Freecam.isEnabled

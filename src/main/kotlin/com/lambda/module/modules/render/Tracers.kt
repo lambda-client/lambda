@@ -19,11 +19,13 @@ package com.lambda.module.modules.render
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.dp
 import com.lambda.config.Group
 import com.lambda.config.Tab
 import com.lambda.config.blocks.EntityColorSettings
 import com.lambda.config.blocks.EntitySelectionSettings
 import com.lambda.config.blocks.ScreenLineSettings
+import com.lambda.config.editSetting
 import com.lambda.config.hide
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
@@ -31,6 +33,7 @@ import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
 import com.lambda.event.events.ComposeEvent
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
+import com.lambda.graphics.mc.renderer.RendererUtils.isInFrontOfCamera
 import com.lambda.graphics.mc.renderer.RendererUtils.screenCenter
 import com.lambda.graphics.mc.renderer.RendererUtils.worldToScreen
 import com.lambda.gui.component.ScreenLine
@@ -63,12 +66,16 @@ object Tracers : Module(
 	private const val OTHERS_LINE_GROUP = "Others"
 
 	@Tab(GENERAL_TAB) @Group(FRIENDS_LINE_GROUP) private val friendLineConfig by configBlock(ScreenLineSettings(this))
-		.withEdits { hide(::startColor, ::endColor) }
+		.withEdits { hide(::color) }
 	@Tab(GENERAL_TAB) @Group(OTHERS_LINE_GROUP) private val otherLineConfig by configBlock(ScreenLineSettings(this))
-		.withEdits { hide(::startColor, ::endColor) }
+		.withEdits { hide(::color) }
 
 	@Tab(ENTITY_TAB) private val entitySettings by configBlock(EntitySelectionSettings(this))
-		.withEdits { hide(::self, ::blockEntities) }
+		.withEdits {
+			hide(::enableBlockEntities, ::blockEntities)
+			::enableMiscEntities.editSetting { defaultValue(false) }
+			::miscEntities.editSetting { defaultValue(mutableSetOf()) }
+		}
 	@Tab(COLORS_TAB) private val entityColors by configBlock(EntityColorSettings(this))
 
 	private val layer: @Composable () -> Unit = { Layer() }
@@ -87,11 +94,11 @@ object Tracers : Module(
 
 	private fun SafeContext.lines() =
 		buildList {
-			val friendWidth = friendLineConfig.width
-			val otherWidth = otherLineConfig.width
+			val friendWidth = friendLineConfig.widthSetting.dp
+			val otherWidth = otherLineConfig.widthSetting.dp
 			val center = screenCenter
 			world.entities.forEach { entity ->
-				if (entity === player) return@forEach
+				if (entity === player && !mc.gameRenderer.camera.isThirdPerson) return@forEach
 				if (!entitySettings.isSelected(entity)) return@forEach
 				val color = entityColors.getColor(entity).toCompose()
 				val width =
@@ -107,7 +114,7 @@ object Tracers : Module(
 					}
 				val to = worldToScreen(targetPos) ?: return@forEach
 				add(ScreenLine(center, to, color, color, width))
-				if (!stem) return@forEach
+				if (!stem || (!isInFrontOfCamera(lerpedPos) && !isInFrontOfCamera(lerpedEyePos))) return@forEach
 				val lower =
 					if (target == TracerMode.Feet) to
 					else worldToScreen(lerpedPos) ?: return@forEach

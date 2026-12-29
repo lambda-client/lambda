@@ -65,7 +65,7 @@ public abstract class DrawContextMixin {
     @Shadow
     public abstract void drawMap(MapRenderState mapRenderState);
 
-    @Inject(method = "drawStackOverlay(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/item/ItemStack;IILjava/lang/String;)V", at = @At(value = "TAIL"))
+    @Inject(method = "drawStackOverlay(Lnet/minecraft/client/font/TextRenderer;Lnet/minecraft/item/ItemStack;IILjava/lang/String;)V", at = @At("HEAD"))
     private void injectDrawMap(TextRenderer textRenderer, ItemStack stack, int i, int j, String string, CallbackInfo ci) {
         if (MapPreview.INSTANCE.isDisabled() || !MapPreview.getShowInSlot()) return;
 

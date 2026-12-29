@@ -20,7 +20,7 @@ package com.lambda.module.modules.combat
 import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.editTypedSettings
 import com.lambda.config.hideBlock
-import com.lambda.config.settings.collections.blockCollectionSetting
+import com.lambda.config.settings.collections.blockSetSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
@@ -54,7 +54,7 @@ object PlayerTrap : Module(
 	description = "Surrounds players with any given block",
 	tag = ModuleTag.COMBAT
 ) {
-	private val blocks by blockCollectionSetting("Blocks", setOf(Blocks.OBSIDIAN, Blocks.ENDER_CHEST, Blocks.CRYING_OBSIDIAN))
+	private val blocks by blockSetSetting("Blocks", setOf(Blocks.OBSIDIAN, Blocks.ENDER_CHEST, Blocks.CRYING_OBSIDIAN))
 	private val friends by boolSetting("Friends", false)
 	private val self by boolSetting("Self", false)
 

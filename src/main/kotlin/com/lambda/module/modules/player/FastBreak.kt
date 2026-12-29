@@ -60,7 +60,7 @@ object FastBreak : Module(
 					::maxBuildDependencies.editSetting { defaultValue(0) }
 					editTypedSettings(::strictRayCast) { defaultValue(false); }
 					hide(::strictRayCast, ::checkSideVisibility)
-					::blockReach.editSetting { defaultValue(Double.MAX_VALUE) }
+					::blockReach.editSetting { defaultValue(6.0) }
 				}
 				breakConfig.apply {
 					editTypedSettings(

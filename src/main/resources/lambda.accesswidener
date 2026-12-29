@@ -22,6 +22,7 @@ transitive-accessible field net/minecraft/client/world/ClientChunkManager chunks
 transitive-accessible field net/minecraft/client/world/ClientChunkManager$ClientChunkMap chunks Ljava/util/concurrent/atomic/AtomicReferenceArray;
 transitive-accessible field net/minecraft/world/chunk/PalettedContainer data Lnet/minecraft/world/chunk/PalettedContainer$Data;
 transitive-accessible class net/minecraft/world/chunk/PalettedContainer$Data
+transitive-accessible method net/minecraft/client/world/ClientChunkManager$ClientChunkMap getIndex (II)I
 transitive-accessible field net/minecraft/client/network/ClientPlayerInteractionManager currentBreakingProgress F
 transitive-accessible field net/minecraft/client/network/ClientPlayerInteractionManager blockBreakingCooldown I
 transitive-accessible field net/minecraft/client/network/ClientPlayerInteractionManager currentBreakingPos Lnet/minecraft/util/math/BlockPos;
@@ -39,9 +40,12 @@ transitive-accessible method net/minecraft/block/ChestBlock getNeighborChestDire
 transitive-accessible method net/minecraft/block/RedstoneWireBlock getPlacementState (Lnet/minecraft/world/BlockView;Lnet/minecraft/block/BlockState;Lnet/minecraft/util/math/BlockPos;)Lnet/minecraft/block/BlockState;
 transitive-accessible field net/minecraft/block/TrapdoorBlock blockSetType Lnet/minecraft/block/BlockSetType;
 transitive-accessible field net/minecraft/block/AbstractBlock collidable Z
+transitive-accessible class net/minecraft/world/chunk/PalettedContainer$Data
+transitive-accessible field net/minecraft/world/chunk/PalettedContainer data Lnet/minecraft/world/chunk/PalettedContainer$Data;
 
 # Entity
 transitive-accessible field net/minecraft/entity/projectile/FireworkRocketEntity shooter Lnet/minecraft/entity/LivingEntity;
+transitive-accessible method net/minecraft/entity/projectile/PersistentProjectileEntity isInGround ()Z
 transitive-accessible method net/minecraft/entity/Entity movementInputToVelocity (Lnet/minecraft/util/math/Vec3d;FF)Lnet/minecraft/util/math/Vec3d;
 transitive-accessible method net/minecraft/entity/Entity adjustMovementForCollisions (Lnet/minecraft/util/math/Vec3d;)Lnet/minecraft/util/math/Vec3d;
 transitive-accessible method net/minecraft/entity/passive/AbstractHorseEntity setHorseFlag (IZ)V
@@ -95,18 +99,6 @@ transitive-accessible method net/minecraft/client/render/BufferBuilder beginElem
 transitive-accessible field net/minecraft/client/render/BufferBuilder offsetsByElementId [I
 transitive-accessible field net/minecraft/client/render/BufferBuilder vertexPointer J
 transitive-accessible field net/minecraft/client/render/BufferBuilder currentMask I
-transitive-accessible field net/minecraft/client/render/item/ItemRenderState layers [Lnet/minecraft/client/render/item/ItemRenderState$LayerRenderState;
-transitive-accessible field net/minecraft/client/render/item/ItemRenderState layerCount I
-transitive-accessible field net/minecraft/client/render/item/ItemRenderState displayContext Lnet/minecraft/item/ItemDisplayContext;
-transitive-accessible field net/minecraft/client/render/item/ItemRenderState$LayerRenderState quads Ljava/util/List;
-transitive-accessible field net/minecraft/client/render/item/ItemRenderState$LayerRenderState useLight Z
-transitive-accessible field net/minecraft/client/render/item/ItemRenderState$LayerRenderState particle Lnet/minecraft/client/texture/Sprite;
-transitive-accessible field net/minecraft/client/render/item/ItemRenderState$LayerRenderState transform Lnet/minecraft/client/render/model/json/Transformation;
-transitive-accessible field net/minecraft/client/render/item/ItemRenderState$LayerRenderState tints [I
-transitive-accessible field net/minecraft/client/render/item/ItemRenderState$LayerRenderState glint Lnet/minecraft/client/render/item/ItemRenderState$Glint;
-transitive-accessible field net/minecraft/client/render/item/ItemRenderState$LayerRenderState specialModelType Lnet/minecraft/client/render/item/model/special/SpecialModelRenderer;
-transitive-accessible field net/minecraft/client/render/item/ItemRenderState$LayerRenderState renderLayer Lnet/minecraft/client/render/RenderLayer;
-transitive-accessible field net/minecraft/client/render/item/ItemRenderState$LayerRenderState data Ljava/lang/Object;
 
 # Text
 transitive-accessible field net/minecraft/text/Style color Lnet/minecraft/text/TextColor;
@@ -171,6 +163,8 @@ transitive-accessible method net/minecraft/block/AbstractBlock getPickStack (Lne
 transitive-accessible field net/minecraft/client/gui/screen/ingame/HandledScreen focusedSlot Lnet/minecraft/screen/slot/Slot;
 transitive-accessible field net/minecraft/client/gui/screen/ingame/HandledScreen x I
 transitive-accessible field net/minecraft/client/gui/screen/ingame/HandledScreen y I
+transitive-accessible field net/minecraft/client/gui/screen/ingame/MerchantScreen selectedIndex I
+transitive-accessible method net/minecraft/client/gui/screen/Screen addDrawableChild (Lnet/minecraft/client/gui/Element;)Lnet/minecraft/client/gui/Element;
 transitive-accessible field net/minecraft/registry/SimpleRegistry frozen Z
 transitive-accessible field net/minecraft/client/gui/screen/ingame/AbstractSignEditScreen messages [Ljava/lang/String;
 transitive-accessible method net/minecraft/client/input/KeyboardInput getMovementMultiplier (ZZ)F

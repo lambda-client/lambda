@@ -27,6 +27,7 @@ import com.lambda.config.settings.complex.Bind
 import com.lambda.config.settings.complex.bindSetting
 import com.lambda.config.withEdits
 import com.lambda.context.SafeContext
+import com.lambda.event.events.MovementEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.interaction.container.containers.HotbarContainer
@@ -48,6 +49,7 @@ import com.lambda.util.KeyCode
 import com.lambda.util.Mouse
 import com.lambda.util.player.PlayerUtils
 import com.lambda.util.player.PlayerUtils.canStartGliding
+import com.lambda.util.player.PlayerUtils.needsTakeoffJump
 import net.minecraft.client.network.ClientPlayerEntity
 import net.minecraft.item.Items
 import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket
@@ -74,8 +76,8 @@ object BetterFirework : Module(
 			// Prevent using multiple times
 			if (takeoffState != TakeoffState.Idle) return@onPress
 			// If already gliding, use another firework
-			if (player.canStartGliding || player.isGliding) takeoffState = TakeoffState.StartFlying
-			else if (player.canTakeoff) takeoffState = TakeoffState.Jumping
+			if (player.isGliding) takeoffState = TakeoffState.StartFlying
+			else if (player.canTakeoff) startTakeoff()
 		}
 	@Suppress("unused")
 	private var midFlightActivationKey by bindSetting("Mid-Flight Activation Key", Bind.EMPTY, "Firework use key for mid flight activation")
@@ -87,7 +89,11 @@ object BetterFirework : Module(
 	private var clientSwing by boolSetting("Swing", true, "Swing hand client side")
 	private var invUse by boolSetting("Inventory", true, "Use fireworks from inventory") { activateButton.key != KeyCode.Unbound.code }
 
+	private const val TAKEOFF_TIMEOUT = 40
+
 	private var takeoffState = TakeoffState.Idle
+	private var takeoffTicks = 0
+	private var wantJump = false
 
 	val hasFireworks: Boolean
 		get() = stacksAvailable(
@@ -108,11 +114,16 @@ object BetterFirework : Module(
 			}
 
 		listen<TickEvent.Pre> {
+			wantJump = false
 			when (takeoffState) {
 				TakeoffState.Idle -> {}
-				TakeoffState.Jumping -> {
-					player.jump()
-					takeoffState = TakeoffState.StartFlying
+				TakeoffState.TakingOff -> when {
+					player.isGliding -> {
+						startFirework(invUse)
+						takeoffState = TakeoffState.Idle
+					}
+					!player.canTakeoff || takeoffTicks++ >= TAKEOFF_TIMEOUT -> takeoffState = TakeoffState.Idle
+					GlideHandler.takeoff() || player.needsTakeoffJump -> wantJump = true
 				}
 				TakeoffState.StartFlying -> {
 					if (player.canStartGliding) GlideHandler.onGlide()
@@ -121,6 +132,20 @@ object BetterFirework : Module(
 				}
 			}
 		}
+
+		listen<MovementEvent.InputUpdate> { event ->
+			if (wantJump) event.input.jump()
+		}
+
+		onDisable {
+			takeoffState = TakeoffState.Idle
+			wantJump = false
+		}
+	}
+
+	private fun startTakeoff() {
+		takeoffTicks = 0
+		takeoffState = TakeoffState.TakingOff
 	}
 
 	/**
@@ -138,7 +163,7 @@ object BetterFirework : Module(
 					mc.itemUseCooldown += 4
 					val cancelInteract = player.canTakeoff || fireworkInteractCancel
 					if (player.canTakeoff) {
-						takeoffState = TakeoffState.Jumping
+						startTakeoff()
 					} else if (player.canStartGliding) {
 						takeoffState = TakeoffState.StartFlying
 					}
@@ -202,7 +227,7 @@ object BetterFirework : Module(
 
 	enum class TakeoffState {
 		Idle,
-		Jumping,
+		TakingOff,
 		StartFlying
 	}
 }

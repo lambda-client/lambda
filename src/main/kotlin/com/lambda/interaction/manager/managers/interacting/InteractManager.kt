@@ -244,6 +244,7 @@ object InteractManager : Manager<InteractRequest>(1), PositionBlocking {
 			if (tickStage !in interactConfig.tickStageMask) return InteractResult.CompleteFailure
 
 			val hand = if (interactConfig.airPlace == InteractConfig.AirPlaceMode.Grim) Hand.OFF_HAND else Hand.MAIN_HAND
+			val stackCountPre = player.getStackInHand(Hand.MAIN_HAND).count
 			val actionResult = with(RotationManager) {
 				withServerLook {
 					if (ctx.preProcessingInfo.placing) placeBlock(ctx, request, hand)
@@ -258,7 +259,6 @@ object InteractManager : Manager<InteractRequest>(1), PositionBlocking {
 					swingHand(interactConfig.swingType, Hand.MAIN_HAND)
 
 					val stackInHand = player.getStackInHand(Hand.MAIN_HAND)
-					val stackCountPre = stackInHand.count
 					if (!stackInHand.isEmpty && (stackInHand.count != stackCountPre || player.isInCreativeMode)) {
 						mc.gameRenderer.firstPersonRenderer.resetEquipProgress(Hand.MAIN_HAND)
 					}

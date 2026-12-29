@@ -17,6 +17,7 @@
 
 package com.lambda.interaction.manager.managers.hotbar
 
+import com.lambda.config.blocks.HotbarConfig
 import com.lambda.config.blocks.HotbarConfig.SwapMode
 import com.lambda.context.AutomatedSafeContext
 import com.lambda.context.SafeContext
@@ -51,7 +52,7 @@ object HotbarManager : Manager<HotbarRequest>(5) {
 	private var previousItem: Item? = null
 	private var swappedTicks = 0
 
-	private var swapsThisTick = 0
+	var swapsThisTick = 0; private set
 	private var maxSwapsThisTick = 0
 	private var swapDelay = 0
 
@@ -111,6 +112,14 @@ object HotbarManager : Manager<HotbarRequest>(5) {
 			activeRequest = null
 			activeSlot = -1
 		}
+	}
+
+	fun canSwap(swaps: Int, config: HotbarConfig): Boolean {
+		val locked = activeRequest?.let { it.activeRequestAge <= 0 && it.keepTicks > 0 } == true
+		return !locked && queuedRequest == null &&
+				tickStage in config.tickStageMask &&
+				swapDelay <= 0 && (swaps <= 1 || config.swapDelay <= 0) &&
+				swapsThisTick + swaps <= config.swapsPerTick
 	}
 
 	private fun AutomatedSafeContext.setActiveRequest(request: HotbarRequest) {

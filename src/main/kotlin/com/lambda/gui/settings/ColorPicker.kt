@@ -47,8 +47,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.lambda.config.settings.complex.ColorPlus
+import com.lambda.config.settings.complex.ColorPlusSetting
 import com.lambda.config.settings.complex.ColorSetting
 import com.lambda.gui.component.Centered
+import com.lambda.gui.component.Checkmark
+import com.lambda.gui.component.Expandable
 import com.lambda.gui.component.MenuState
 import com.lambda.gui.component.NumberInput
 import com.lambda.gui.component.Popout
@@ -61,10 +65,15 @@ import com.lambda.gui.theme.LambdaTheme
 import com.lambda.gui.theme.Look
 import com.lambda.gui.theme.Type
 import com.lambda.util.math.toCompose
+import java.math.BigDecimal
 import kotlin.math.roundToInt
 import java.awt.Color as AwtColor
 
 private val PICKER_WIDTH = 130.dp
+private val SPEEDS = NumberGrid(0f..3f, 0.05f, "", NumberGrid.formatter(), BigDecimal::toFloat)
+private val ANGLES = NumberGrid(0f..360f, 5f, "\u00B0", NumberGrid.formatter(), BigDecimal::toFloat)
+private val SIZES = NumberGrid(5f..200f, 5f, "%", NumberGrid.formatter(), BigDecimal::toFloat)
+private val SHARES = NumberGrid(0f..1f, 0.01f, "", NumberGrid.formatter(), BigDecimal::toFloat)
 private val HUES = (0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) }
 
 @Composable
@@ -74,21 +83,81 @@ internal fun ColorPicker(setting: ColorSetting) {
 
 	Labeled(setting.name, Modifier.mouseClickable(onClick = picker::toggle)) {
 		Box(Modifier.padding(end = 2.dp)) {
-			Spacer(
-				Modifier
-					.size(20.dp, 9.dp)
-					.clip(RoundedCornerShape(Look.boxRounding))
-					.drawBehind {
-						drawCheckerboard()
-						drawRect(color.toCompose())
-					}
-			)
+			Swatch { drawRect(color.toCompose()) }
 			Popout(picker.isOpen, onDismiss = picker::dismiss) {
 				Column(Modifier.width(PICKER_WIDTH)) {
 					Picker(color) { setting.value = it }
 				}
 			}
 		}
+	}
+}
+
+@Composable
+internal fun ColorPlusPicker(setting: ColorPlusSetting) {
+	val shown by observe { setting.value }
+	val picker = remember { MenuState() }
+
+	Labeled(setting.name, Modifier.mouseClickable(onClick = picker::toggle)) {
+		Box(Modifier.padding(end = 2.dp)) {
+			Swatch {
+				if (shown.rainbow) drawRect(Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, shown.saturation, shown.brightness) }), alpha = shown.color.alpha / 255f)
+				else drawRect(shown.color.toCompose())
+			}
+			Popout(picker.isOpen, onDismiss = picker::dismiss) {
+				Column(Modifier.width(PICKER_WIDTH), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+					Picker(shown.color) { setting.value = setting.value.copy(color = it) }
+					Row(
+						verticalAlignment = Centered.VERTICALLY,
+						horizontalArrangement = Arrangement.spacedBy(3.dp),
+						modifier = Modifier
+							.fillMaxWidth()
+							.mouseClickable { setting.value = setting.value.run { copy(rainbow = !rainbow) } }
+					) {
+						Checkmark(shown.rainbow)
+						Text("Rainbow", maxLines = 1)
+					}
+					Expandable(shown.rainbow) {
+						Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+							Option(setting, "Speed", SPEEDS, { it.speed }) { copy(speed = it) }
+							Option(setting, "Direction", ANGLES, { it.angle }) { copy(angle = it) }
+							Option(setting, "Size", SIZES, { it.size }) { copy(size = it) }
+							Option(setting, "Offset", SHARES, { it.offset }) { copy(offset = it) }
+							Option(setting, "Saturation", SHARES, { it.saturation }) { copy(saturation = it) }
+							Option(setting, "Brightness", SHARES, { it.brightness }) { copy(brightness = it) }
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun Swatch(fill: DrawScope.() -> Unit) {
+	Spacer(
+		Modifier
+			.size(20.dp, 9.dp)
+			.clip(RoundedCornerShape(Look.boxRounding))
+			.drawBehind {
+				drawCheckerboard()
+				fill()
+			}
+	)
+}
+
+@Composable
+private fun Option(
+	setting: ColorPlusSetting,
+	name: String,
+	grid: NumberGrid<Float>,
+	read: (ColorPlus) -> Float,
+	write: ColorPlus.(Float) -> ColorPlus
+) {
+	val value by observe { read(setting.value) }
+	val default = read(setting.core.defaultValue)
+	Resettable(value != default, onReset = { setting.value = setting.value.write(default) }) {
+		NumberSlider(name, value, grid) { setting.value = setting.value.write(it) }
 	}
 }
 

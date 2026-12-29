@@ -148,7 +148,7 @@ object ContainerSerializer {
 		val file = dir.resolve(ENDER_CHEST_FILE)
 		if (!file.exists()) return
 		runCatching {
-			mapper.readValue(file.toFile(), EnderChestContainer::class.java)
+			mapper.readerForUpdating(EnderChestContainer).readValue<EnderChestContainer>(file.toFile())
 		}.onFailure {
 			LOG.warn("Failed to load ender chest from $file", it)
 		}

@@ -17,11 +17,11 @@
 
 package com.lambda.module.modules.render
 
+import com.lambda.Lambda.mc
 import com.lambda.config.Tab
 import com.lambda.config.blocks.EntitySelectionSettings
 import com.lambda.config.editTypedSettings
-import com.lambda.config.hide
-import com.lambda.config.settings.collections.collectionSetting
+import com.lambda.config.settings.collections.setSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.numeric.doubleSetting
 import com.lambda.config.withEdits
@@ -30,6 +30,7 @@ import com.lambda.module.ModuleTag
 import com.lambda.util.EntityUtils.createNameMap
 import com.lambda.util.ReflectionUtils.scanResult
 import net.minecraft.block.entity.BlockEntity
+import net.minecraft.block.enums.CameraSubmersionType
 import net.minecraft.client.particle.Particle
 import net.minecraft.entity.Entity
 
@@ -79,12 +80,17 @@ object NoRender : Module(
 //    @JvmStatic val noDeadEntities by setting("No Dead Entities", false).group(Group.Entity)
 	@Tab(ENTITY_TAB) private val entitySettings by configBlock(EntitySelectionSettings(this))
 		.withEdits {
-			editTypedSettings(::playerEntities, ::mobEntities, ::bossEntities) { defaultValue(mutableSetOf()) }
-			editTypedSettings(::enablePlayerEntities, ::enableMobEntities, ::enableBossEntities) { defaultValue(false) }
-			hide(::onlyAngryNeutrals)
+			editTypedSettings(::playerEntities, ::bossEntities, ::miscEntities) { defaultValue(mutableSetOf()) }
+			editTypedSettings(
+				::self,
+				::enablePlayerEntities,
+				::enableBossEntities,
+				::enableMiscEntities
+			) { defaultValue(false) }
 		}
 
-	@Tab(WORLD_TAB) @JvmStatic val noTerrainFog by boolSetting("No Terrain Fog", false)
+	@Tab(WORLD_TAB) private val noTerrainFog by boolSetting("No Terrain Fog", false)
+	@Tab(WORLD_TAB) private val noFluidFog by boolSetting("No Fluid Fog", false, "Removes the fog seen while submerged in water, lava or powder snow")
 	@Tab(WORLD_TAB) @JvmStatic val noSignText by boolSetting("No Sign Text", false)
 	@Tab(WORLD_TAB) @JvmStatic val noWorldBorder by boolSetting("No World Border", false)
 	@Tab(WORLD_TAB) @JvmStatic val noEnchantingTableBook by boolSetting("No Enchanting Table Book", false)
@@ -92,7 +98,7 @@ object NoRender : Module(
 //    @JvmStatic val noBlockBreakingOverlay by setting("No Block Breaking Overlay", false).group(Group.World)
 	@Tab(WORLD_TAB) @JvmStatic val noBeaconBeams by boolSetting("No Beacon Beams", false)
 	@Tab(WORLD_TAB) @JvmStatic val noSpawnerMob by boolSetting("No Spawner Mob", false)
-	@Tab(WORLD_TAB) private val particles by collectionSetting("Particles", emptySet(), particleMap.values.toSet(), "Particles to omit from rendering")
+	@Tab(WORLD_TAB) private val particles by setSetting("Particles", emptySet(), particleMap.values.toSet(), "Particles to omit from rendering")
 
 	private fun createParticleNameMap() =
 		scanResult
@@ -109,8 +115,15 @@ object NoRender : Module(
 		isEnabled && particleMap[particle.simpleName] in particles
 
 	@JvmStatic
-	fun shouldOmitEntity(entity: Entity): Boolean = entitySettings.isSelected(entity)
+	fun shouldOmitFog(): Boolean {
+		if (isDisabled) return false
+		val submerged = mc.gameRenderer.camera.submersionType != CameraSubmersionType.NONE
+		return if (submerged) noFluidFog else noTerrainFog
+	}
 
 	@JvmStatic
-	fun shouldOmitBlockEntity(blockEntity: BlockEntity) = entitySettings.isSelected(blockEntity)
+	fun shouldOmitEntity(entity: Entity): Boolean = isEnabled && entitySettings.isSelected(entity)
+
+	@JvmStatic
+	fun shouldOmitBlockEntity(blockEntity: BlockEntity) = isEnabled && entitySettings.isSelected(blockEntity)
 }

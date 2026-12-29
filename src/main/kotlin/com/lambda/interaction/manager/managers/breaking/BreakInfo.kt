@@ -69,7 +69,9 @@ class BreakInfo(
 	var breakingTicks = 0
 	var soundsCooldown = 0f
 	var vanillaInstantBreakable = false
-	val rebreakable get() = !vanillaInstantBreakable && type == Primary
+	// NewGrim without a decoy must finish normally, without early STOPs or rebreaks.
+	var vanillaFallback = false
+	val rebreakable get() = !vanillaInstantBreakable && !vanillaFallback && type == Primary
 	var bypassedDelay = breakConfig.breakMode != BreakMode.OldGrim
 
 	enum class BreakType(
@@ -150,7 +152,7 @@ class BreakInfo(
 	}
 
 	fun getBreakThreshold() =
-		when (type) {
+		if (vanillaFallback) 1.0f else when (type) {
 			Primary,
 			Rebreak -> breakConfig.breakThreshold
 			else -> 1.0f
@@ -169,9 +171,10 @@ class BreakInfo(
 	private fun breakPacket(action: Action, yAddition: Int) =
 		with(safeContext) {
 			interaction.sendSequencedPacket(world) { sequence: Int ->
+				val pos = with(context.blockPos) { BlockPos(x, y + yAddition, z) }
 				PlayerActionC2SPacket(
 					action,
-					with(context.blockPos) { BlockPos(x, y + yAddition, z) },
+					pos,
 					context.hitResult.side,
 					sequence
 				)

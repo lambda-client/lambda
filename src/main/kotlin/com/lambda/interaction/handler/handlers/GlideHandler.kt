@@ -33,12 +33,15 @@ import com.lambda.module.modules.player.AutoElytraSwap.glideDelay
 import com.lambda.util.EnchantmentUtils.getEnchantment
 import com.lambda.util.player.PlayerUtils.canGlideWithChestPiece
 import com.lambda.util.player.PlayerUtils.canStartGliding
+import com.lambda.util.player.PlayerUtils.canTakeoff
 import net.minecraft.component.DataComponentTypes
 import net.minecraft.enchantment.Enchantments
 import net.minecraft.entity.attribute.EntityAttributes
 import net.minecraft.item.Items
 import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket
+import net.minecraft.network.packet.c2s.play.PlayerInputC2SPacket
 import net.minecraft.registry.tag.ItemTags
+import net.minecraft.util.PlayerInput
 
 object GlideHandler {
 	val ELYTRA_SELECTION =
@@ -110,21 +113,46 @@ object GlideHandler {
 
 	context(safeContext: SafeContext)
 	fun onGlide() {
+		if (pendingGlides.isNotEmpty()) return
 		if (!safeContext.prepForGlide()) return
 		val delay = if (swapped) glideDelay else 0
 		if (ElytraFly.isEnabled) {
 			val elytraFly = mode.elytraFly
-			registerOnGlide(delay) { with(elytraFly) { flyOrFakeFly() } }
+			registerOnGlide(delay) {
+				with(elytraFly) { startGlide() }
+				true
+			}
 		} else {
 			registerOnGlide(delay) {
 				if (!player.canStartGliding) return@registerOnGlide false
 				player.startGliding()
-				connection.sendPacket(ClientCommandC2SPacket(player, ClientCommandC2SPacket.Mode.START_FALL_FLYING))
+				sendGlideStart()
 				true
 			}
 		}
 
 		safeContext.tickPendingGlides()
+	}
+
+	context(safeContext: SafeContext)
+	fun takeoff(): Boolean {
+		val player = safeContext.player
+		if (!player.canTakeoff || !player.canStartGliding) return false
+		onGlide()
+		return true
+	}
+
+	private fun SafeContext.sendGlideStart() {
+		if (player.lastPlayerInput.jump) sendJumpKey(false)
+		connection.sendPacket(ClientCommandC2SPacket(player, ClientCommandC2SPacket.Mode.START_FALL_FLYING))
+		sendJumpKey(true)
+	}
+
+	private fun SafeContext.sendJumpKey(down: Boolean) {
+		val last = player.lastPlayerInput
+		val input = PlayerInput(last.forward, last.backward, last.left, last.right, down, last.sneak, last.sprint)
+		connection.sendPacket(PlayerInputC2SPacket(input))
+		player.lastPlayerInput = input
 	}
 
 	private fun SafeContext.tickPendingGlides() {

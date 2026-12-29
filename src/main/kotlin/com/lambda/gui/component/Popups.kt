@@ -26,6 +26,9 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -72,7 +75,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -87,6 +89,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.areAnyPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
@@ -105,6 +108,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -139,6 +143,7 @@ private val SLACK = 4.dp
 private val CHECK_INSET = 3.dp
 private val CHECK_GUTTER = CHECK_INSET + 10.5.dp
 private const val DIALOG_ZOOM = 0.85f
+private const val DIALOG_DIM = 0.35f
 private val SUGGESTIONS_ANCHOR = TransformOrigin(0.5f, 0f)
 
 private val LocalMenuDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
@@ -199,6 +204,7 @@ fun Menu(
 		onDismiss,
 		unfoldFrom,
 		attached,
+		Modifier,
 		content
 	)
 }
@@ -245,15 +251,23 @@ fun ContextMenu(
 	position: IntOffset,
 	onDismiss: () -> Unit,
 	content: @Composable ColumnScope.() -> Unit
-) =
-	MenuPopup(
-		open,
-		remember(position) { UnfoldingPosition { _, _, _ -> position } },
-		onDismiss,
-		IntSize.Zero,
-		false,
-		content
-	)
+) {
+	var wanted by remember(position) { mutableStateOf(position.toOffset()) }
+	val unfolding = remember(position) { UnfoldingPosition { _, _, _ -> wanted.round() } }
+	val drag =
+		Modifier.pointerInput(unfolding) {
+			awaitEachGesture {
+				val down = awaitFirstDown()
+				down.consume()
+				wanted = unfolding.placed.toOffset()
+				drag(down.id) { change ->
+					wanted += change.positionChange()
+					change.consume()
+				}
+			}
+		}
+	MenuPopup(open, unfolding, onDismiss, IntSize.Zero, false, drag, content)
+}
 
 @Composable
 fun <T : Any> rememberLast(value: T?): T? {
@@ -273,6 +287,7 @@ private fun MenuPopup(
 	onDismiss: () -> Unit,
 	unfoldFrom: IntSize,
 	attached: Boolean,
+	modifier: Modifier,
 	content: @Composable ColumnScope.() -> Unit,
 ) {
 	val open = open && LocalMenuOpen.current
@@ -300,6 +315,7 @@ private fun MenuPopup(
 					.widthIn(min = maxOf(80.dp, with(LocalDensity.current) { unfoldFrom.width.toDp() }))
 					.then(panel)
 					.clip(shape)
+					.then(modifier)
 			) {
 				MenuRows { content() }
 			}
@@ -459,6 +475,9 @@ private class UnfoldingPosition(
 ) : PopupPositionProvider {
 	var unfolded = IntSize.Zero
 
+	var placed = IntOffset.Zero
+		private set
+
 	private var leftwards by mutableStateOf(false)
 
 	var upwards by mutableStateOf(false)
@@ -498,6 +517,7 @@ private class UnfoldingPosition(
 		upwards = wanted.y + full.height <= anchorBounds.top
 		val x = wanted.x.coerceIn(0, (windowSize.width - full.width).coerceAtLeast(0))
 		val y = wanted.y.coerceIn(0, (windowSize.height - full.height).coerceAtLeast(0))
+		placed = IntOffset(x, y)
 		return IntOffset(
 			if (leftwards) x + full.width - popupContentSize.width else x,
 			if (upwards) y + full.height - popupContentSize.height else y
@@ -582,6 +602,7 @@ fun MenuItem(
 	selected: Boolean = false,
 	active: Boolean = false,
 	hint: String? = null,
+	keepOpen: Boolean = checked != null,
 	onHover: (hovered: Boolean) -> Unit = {},
 	onClick: () -> Unit,
 ) {
@@ -604,12 +625,14 @@ fun MenuItem(
 				if (!enabled) Modifier
 				else Modifier.hoverHighlight(colors.controlSelected).mouseClickable {
 					onClick()
-					if (checked == null) dismiss?.invoke()
+					if (!keepOpen) dismiss?.invoke()
 				}
 			)
 			.drawBehind {
 				if (!active) return@drawBehind
-				val start = Offset(CHECK_GUTTER.toPx(), 0f)
+				val start =
+					if (checked == null) Offset.Zero
+					else Offset(CHECK_GUTTER.toPx(), 0f)
 				drawRect(colors.moduleEnabled, start)
 				if (hovered) drawRect(colors.raised, start)
 			}
@@ -760,7 +783,7 @@ fun Dialog(onDismiss: (() -> Unit)?, content: @Composable BoxScope.(dismiss: () 
 			Box(
 				Modifier
 					.matchParentSize()
-					.glass(Color.Black.copy(alpha = 0.35f), RectangleShape) { presence() * opened.value }
+					.drawBehind { drawRect(Color.Black.copy(alpha = DIALOG_DIM * (presence() * opened.value).coerceIn(0f, 1f))) }
 					.mouseClickable(keyboard = false, onClick = dismiss)
 			)
 			ContentColor(colors.onSurface) {

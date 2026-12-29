@@ -19,6 +19,7 @@ package com.lambda.config.entries
 
 import androidx.compose.runtime.Composable
 import com.lambda.Lambda.mapper
+import com.lambda.Lambda.typeFactory
 import com.lambda.brigadier.CommandResult.Companion.failure
 import com.lambda.brigadier.CommandResult.Companion.success
 import com.lambda.brigadier.argument.string
@@ -34,6 +35,8 @@ import com.lambda.config.EntryLayer
 import com.lambda.config.MultipleLayerType
 import com.lambda.config.entries.Setting.ValueListener
 import com.lambda.context.SafeContext
+import com.lambda.event.Muteable
+import com.lambda.event.OwnerPriority
 import com.lambda.threading.runSafe
 import com.lambda.util.CommunicationUtils.info
 import com.lambda.util.Describable
@@ -48,6 +51,7 @@ import com.lambda.util.text.highlighted
 import com.lambda.util.text.hoverEvent
 import com.lambda.util.text.literal
 import net.minecraft.command.CommandRegistryAccess
+import tools.jackson.databind.JavaType
 import kotlin.reflect.KProperty
 
 /**
@@ -101,7 +105,7 @@ abstract class Setting<T>(
 	override val layer: SettingEntryLayer<*, T>,
 	override val config: Config,
 	var visibility: () -> Boolean
-) : ConfigEntry<T>, Nameable, Describable {
+) : ConfigEntry<T>, Nameable, Describable, OwnerPriority, Muteable {
 	constructor(
 		name: String,
 		description: String,
@@ -112,6 +116,12 @@ abstract class Setting<T>(
 	) : this(name, description, defaultValue, defaultValue, layer, config, visibility)
 
 	override var core = EntryCore(defaultValue, value)
+
+	open val owner: Any get() = config
+	override val ownerPriority get() = (owner as? OwnerPriority)?.ownerPriority ?: 0
+	override val isMuted get() = (owner as? Muteable)?.isMuted == true
+
+	open val type: JavaType get() = typeFactory.constructType(value?.javaClass ?: Any::class.java)
 	override val originalCore = core
 	var disabled = { false }
 
@@ -155,7 +165,7 @@ abstract class Setting<T>(
 				val valueString = value().value()
 				val previous = originalCore.value
 				try {
-					this@Setting.value = mapper.readValue(valueString, this@Setting.value?.javaClass)
+					this@Setting.value = mapper.readValue(valueString, this@Setting.type)
 				} catch (_: Throwable) {
 					return@executeWithResult failure("Failed to deserialize $valueString as a ${type::class.simpleName} for $name in ${config.name}.")
 				}

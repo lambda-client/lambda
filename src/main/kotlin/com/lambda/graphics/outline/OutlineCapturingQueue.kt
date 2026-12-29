@@ -236,13 +236,13 @@ class OutlineCapturingQueue @JvmOverloads constructor(
                 val posVec = Vector4f()
                 val normVec = Vector3f()
 
-                for (quad in quads) {
+                quads.forEach { quad ->
                     val nxSrc = quad.face.offsetX.toFloat()
                     val nySrc = quad.face.offsetY.toFloat()
                     val nzSrc = quad.face.offsetZ.toFloat()
                     combined.transformDirection(nxSrc, nySrc, nzSrc, normVec)
 
-                    for (vIdx in 0 until 4) {
+                    repeat(4) { vIdx ->
                         val posSrc = quad.getPosition(vIdx)
                         combined.transform(posSrc.x(), posSrc.y(), posSrc.z(), 1.0f, posVec)
                         val packedUV = quad.getTexcoords(vIdx)

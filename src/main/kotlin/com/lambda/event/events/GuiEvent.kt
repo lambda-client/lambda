@@ -17,10 +17,12 @@
 
 package com.lambda.event.events
 
+import com.lambda.event.Event
 import com.lambda.event.callback.Cancellable
 import com.lambda.event.callback.ICancellable
 import net.minecraft.block.entity.SignBlockEntity
 import net.minecraft.client.gui.screen.Screen
+import net.minecraft.client.gui.screen.ingame.MerchantScreen
 
 sealed class GuiEvent {
     /**
@@ -32,4 +34,8 @@ sealed class GuiEvent {
     ) : ICancellable by Cancellable()
 
     data class ScreenOpen(val screen: Screen?) : ICancellable by Cancellable()
+
+    data class ScreenInit(val screen: Screen) : Event
+
+    data class TradeSelect(val screen: MerchantScreen) : Event
 }

@@ -21,9 +21,7 @@ import com.lambda.interaction.manager.managers.rotating.RotationManager;
 import com.lambda.module.modules.render.CameraTweaks;
 import com.lambda.module.modules.render.FreeLook;
 import com.lambda.module.modules.render.Freecam;
-import com.lambda.module.modules.render.NoRender;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import net.minecraft.block.enums.CameraSubmersionType;
 import net.minecraft.client.render.Camera;
 import net.minecraft.entity.Entity;
 import net.minecraft.world.World;
@@ -171,11 +169,6 @@ public abstract class CameraMixin {
             args.set(0, FreeLook.INSTANCE.getCamera().getYawF());
             args.set(1, FreeLook.INSTANCE.getCamera().getPitchF());
         }
-    }
-
-    @Inject(method = "getSubmersionType", at = @At("HEAD"), cancellable = true)
-    private void injectGetSubmersionType(CallbackInfoReturnable<CameraSubmersionType> cir) {
-        if (NoRender.INSTANCE.isEnabled() && NoRender.getNoFluidOverlay()) cir.setReturnValue(CameraSubmersionType.NONE);
     }
 
     @ModifyReturnValue(method = "isThirdPerson", at = @At("RETURN"))

@@ -21,12 +21,14 @@ import com.lambda.Lambda.LOG
 import com.lambda.config.categories.ModuleCategory
 import com.lambda.config.migration.MigrationUtils
 import com.lambda.config.migration.StepConfigMigration
+import com.lambda.module.HudModule
+import com.lambda.module.ModuleRegistry
 import tools.jackson.databind.node.ObjectNode
 
 @Suppress("unused")
 object ModuleConfigMigration : StepConfigMigration() {
 	override val category = ModuleCategory
-	override val latestVersion = 7
+	override val latestVersion = 11
 
 	init {
 		step(1, 2) { root ->
@@ -76,8 +78,52 @@ object ModuleConfigMigration : StepConfigMigration() {
 		}
 
 		step(6, 7) { root ->
+			val count = MigrationUtils.mergeLineColors(category, root)
+			LOG.info("Migrated Module config category schema v6 -> v7: $count line colors merged")
+		}
+
+		step(7, 8) { root ->
+			val coordinates = root.get("Coordinates")?.get("Settings") as? ObjectNode
+			coordinates?.remove("Current Dimension")?.let { format ->
+				if (!coordinates.has("Number Format")) coordinates.set("Number Format", format)
+			}
+			LOG.info("Migrated Module config category schema v7 -> v8: Coordinates Current Dimension tab renamed to the Number Format group")
+		}
+
+		step(8, 9) { root ->
+			val hud = ModuleRegistry.modules.filterIsInstance<HudModule>().map { it.name }.toSet()
+			val hidden = mutableListOf<String>()
+			root.propertyStream().forEach { (name, module) ->
+				val settings = module.get("Settings") as? ObjectNode ?: return@forEach
+				val draw = settings.remove("Draw") ?: return@forEach
+				if (draw.isBoolean && !draw.asBoolean() && name !in hud) hidden += name
+			}
+			if (hidden.isNotEmpty()) {
+				val list = root.objectOrCreate("ModuleList").objectOrCreate("Settings").putArray("Hidden Modules")
+				hidden.forEach(list::add)
+			}
+			LOG.info("Migrated Module config category schema v8 -> v9: ${hidden.size} hidden modules moved from Draw to ModuleList's Hidden Modules")
+		}
+
+		step(9, 10) { root ->
+			val newChunks = root.get("NewChunks")?.get("Settings") as? ObjectNode
+			newChunks?.remove("Liquid")?.let { liquid ->
+				if (!newChunks.has("Fluid")) newChunks.set("Fluid", liquid)
+			}
+			val fluid = newChunks?.get("Fluid") as? ObjectNode
+			var count = 0
+			listOf("New", "New Color", "Old", "Old Color", "Scale").forEach { name ->
+				val value = fluid?.remove("Liquid $name") ?: return@forEach
+				if (!fluid.has("Fluid $name")) fluid.set("Fluid $name", value)
+				count++
+			}
+			LOG.info("Migrated Module config category schema v9 -> v10: NewChunks Liquid group renamed to Fluid, $count settings renamed")
+		}
+
+		step(10, 11) { root ->
+			val merged = MigrationUtils.mergeLineColors(category, root)
 			val count = MigrationUtils.millisToTicks(root, "Sign Write Delay", 2..20)
-			LOG.info("Migrated Module config category schema v6 -> v7: $count settings converted to ticks")
+			LOG.info("Migrated Module config category schema v10 -> v11: $merged line colors merged, $count settings converted to ticks")
 		}
 	}
 }

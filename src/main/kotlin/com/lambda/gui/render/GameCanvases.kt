@@ -51,6 +51,7 @@ object GameCanvases {
 		var scale = 1
 		var animated = false
 		var draw: (DrawContext.() -> Unit)? = null
+		var onImport = {}
 
 		internal var dirty = true
 		internal var failed = false
@@ -167,6 +168,7 @@ object GameCanvases {
 			val previous = canvas.image
 			canvas.image = canvas.target?.snapshot(skia)
 			previous?.close()
+			canvas.onImport()
 		}
 
 	fun release() {

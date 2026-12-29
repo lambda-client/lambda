@@ -40,7 +40,9 @@ object AutoSpiral : Module(
 	description = "Automatically flies in a spiral pattern. Uses Baritone elytra pathing in the Nether.",
 	tag = ModuleTag.MOVEMENT,
 ) {
-	var iterator: BlockPosIterators.SpiralIterator2d? = null
+	private const val MAX_SPIRAL_DISTANCE = 10000
+
+	var iterator = BlockPosIterators.SpiralIterator2d(MAX_SPIRAL_DISTANCE)
 	var currentWaypoint: BlockPos? = null
 
 	var spiralSpacing by intSetting("Spiral Spacing", 128, 16..1024, description = "The distance between each loop of the spiral")
@@ -52,16 +54,11 @@ object AutoSpiral : Module(
 
 	init {
 		onEnable {
-			if (iterator == null) {
-				iterator = BlockPosIterators.SpiralIterator2d(10000)
-				if (setCenterOnEnable) {
-					center = player.blockPos
-				}
-			}
+			if (setCenterOnEnable) center = player.blockPos
 		}
 
 		onDisable {
-			iterator = null
+			iterator = BlockPosIterators.SpiralIterator2d(MAX_SPIRAL_DISTANCE)
 			currentWaypoint = null
 			BaritoneHandler.cancel()
 		}
@@ -95,7 +92,7 @@ object AutoSpiral : Module(
 	}
 
 	private fun SafeContext.nextWaypoint() {
-		iterator?.next()?.let { pos ->
+		iterator.next()?.let { pos ->
 			val scaled = pos.multiply(spiralSpacing)
 			val w = scaled.add(center)
 			if (world.isNether) {

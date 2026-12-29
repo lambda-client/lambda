@@ -18,18 +18,15 @@
 package com.lambda.gui.core
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.graphics.asComposeCanvas
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.platform.FrameRecomposer
 import androidx.compose.ui.scene.CanvasLayersComposeScene
 import androidx.compose.ui.scene.ComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.toSize
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuTexture
 import com.mojang.blaze3d.textures.GpuTextureView
@@ -60,6 +57,8 @@ import org.lwjgl.opengl.GL30.glGenRenderbuffers
 import org.lwjgl.opengl.GL30.glRenderbufferStorage
 import kotlin.coroutines.CoroutineContext
 
+internal val LocalRedraw = staticCompositionLocalOf { {} }
+
 @OptIn(InternalComposeUiApi::class)
 internal class SceneHost(
 	context: CoroutineContext,
@@ -75,15 +74,18 @@ internal class SceneHost(
 			frameRecomposer = recomposer,
 			platformContext = platform,
 			invalidateDraw = { invalidated = true },
-		).also { it.setContent(content = content) }
+		).also { scene ->
+			scene.setContent {
+				CompositionLocalProvider(LocalRedraw provides { invalidated = true }, content = content)
+			}
+		}
 
 	val input = SceneInput(scene)
 
 	private var target: SkiaTarget? = null
-	private var underlayTarget: SkiaTarget? = null
 
 	val texture: GpuTextureView? get() = target?.view
-	val underlayTexture: GpuTextureView? get() = underlayTarget?.view
+	val needsDraw get() = invalidated || scene.hasPendingDraw || target == null
 
 	fun advance(size: IntSize, density: Float): Boolean {
 		if (scene.size != size || scene.density.density != density) {
@@ -94,42 +96,23 @@ internal class SceneHost(
 		}
 		recomposer.performFrame(System.nanoTime())
 		scene.measureAndLayout()
-		return invalidated || scene.hasPendingDraw || target == null
+		return needsDraw
 	}
 
-	fun draw(underlay: GraphicsLayer? = null) {
+	fun draw() {
 		val size = scene.size ?: return
-		val outgrown =
-			listOfNotNull(
-				target?.takeIf { it.size != size },
-				underlayTarget?.takeIf { it.size != size || underlay == null }
-			)
-		val target = target?.takeIf { it !in outgrown } ?: SkiaTarget(size).also { target = it }
-		val underlayTarget =
-			if (underlay == null) null
-			else underlayTarget?.takeIf { it !in outgrown } ?: SkiaTarget(size)
-		this.underlayTarget = underlayTarget
+		val outgrown = target?.takeIf { it.size != size }
+		val target = target?.takeIf { it !== outgrown } ?: SkiaTarget(size).also { target = it }
 		GlState.borrow {
 			val skia = SkiaContext.get()
-			outgrown.forEach { it.detach() }
+			outgrown?.detach()
 			val surface = target.attach(skia)
-			val underlaySurface = underlayTarget?.attach(skia)
 			skia.resetGLAll()
 			surface.canvas.clear(Color.TRANSPARENT)
 			scene.draw(surface.canvas.asComposeCanvas())
 			surface.flushAndSubmit()
-			if (underlay != null && underlaySurface != null) {
-				underlaySurface.canvas.clear(Color.TRANSPARENT)
-				CanvasDrawScope().draw(
-					scene.density,
-					LayoutDirection.Ltr,
-					underlaySurface.canvas.asComposeCanvas(),
-					size.toSize()
-				) { drawLayer(underlay) }
-				underlaySurface.flushAndSubmit()
-			}
 		}
-		outgrown.forEach { it.close() }
+		outgrown?.close()
 		invalidated = false
 	}
 
@@ -141,11 +124,10 @@ internal class SceneHost(
 	fun closeAndFree() {
 		runCatching { scene.close() }
 		runCatching { recomposer.close() }
-		val freed = listOfNotNull(target, underlayTarget)
+		val freed = target
 		target = null
-		underlayTarget = null
-		GlState.borrow { freed.forEach { it.detach() } }
-		freed.forEach { it.close() }
+		GlState.borrow { freed?.detach() }
+		freed?.close()
 	}
 }
 

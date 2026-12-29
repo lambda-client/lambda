@@ -53,11 +53,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -69,6 +71,7 @@ import com.lambda.gui.component.Centered
 import com.lambda.gui.component.LocalKeyboardReachable
 import com.lambda.gui.component.ScrollColumn
 import com.lambda.gui.component.SlidingText
+import com.lambda.gui.component.Star
 import com.lambda.gui.component.Text
 import com.lambda.gui.component.Tooltip
 import com.lambda.gui.component.hoverHighlight
@@ -91,6 +94,7 @@ import kotlin.math.roundToInt
 
 private val REACH = 40.dp
 private const val IN_ROW = 1.5f
+private val FAVORITE_GAP = 3.dp
 private val EMBOSS =
 	Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent))
 
@@ -125,8 +129,8 @@ internal fun CategoryWindow(
 		)
 
 	val placement by observe { GuiConfig.windows[tag.name] }
-	val position = placement?.takeUnless { it.inRow }?.let { DpOffset(it.x.dp, it.y.dp) }
-	val collapsed = placement?.collapsed ?: false
+	val position = placement?.let { DpOffset(it.x.dp, it.y.dp) }
+	val collapsed by observe { tag.collapsed }
 
 	var dragged by remember { mutableStateOf<Offset?>(null) }
 	val drop =
@@ -163,15 +167,14 @@ internal fun CategoryWindow(
 		onDispose { bounds -= tag }
 	}
 
-	fun place(at: DpOffset, collapsed: Boolean) {
+	fun place(at: DpOffset) {
 		val inRow = (at.x - defaultPosition.x).value.absoluteValue < IN_ROW &&
 				(at.y - defaultPosition.y).value.absoluteValue < IN_ROW
-		GuiConfig.windows += tag.name to
-			if (inRow) GuiConfig.WindowPlacement.inRow(collapsed)
-			else GuiConfig.WindowPlacement(at.x.value, at.y.value, collapsed)
+		if (inRow) GuiConfig.windows -= tag.name
+		else GuiConfig.windows += tag.name to GuiConfig.WindowPlacement(at.x.value, at.y.value)
 	}
 	LaunchedEffect(placement) {
-		position?.let { place(it, collapsed) }
+		position?.let { place(it) }
 	}
 
 	Column(
@@ -189,28 +192,32 @@ internal fun CategoryWindow(
 			}
 			.window(colors.surface, colors.border, RoundedCornerShape(Look.windowRounding))
 	) {
-		Text(
-			text = tag.name,
-			color = colors.onHeader,
-			style = Type.title.shadowed(),
-			maxLines = 1,
+		Box(
+			contentAlignment = textAlignment(),
 			modifier = Modifier
 				.fillMaxWidth()
 				.background(colors.header)
 				.mouseDraggable(
 					onDragStart = { dragged = bounds[tag]?.topLeft },
 					onDragEnd = {
-						if (dragged != null) place(shownPosition,collapsed)
+						if (dragged != null) place(shownPosition)
 						dragged = null
 						onDrop(null)
 					},
 				) { delta -> dragged = dragged?.plus(delta) }
 				.mouseClickable(onRightClick = {
 					if (!collapsed) settings.close(modules)
-					place(shownPosition,!collapsed)
+					tag.collapsed = !collapsed
 				})
 				.padding(horizontal = Look.modulePadding, vertical = 2.dp)
-		)
+		) {
+			Text(
+				text = tag.name,
+				color = colors.onHeader,
+				style = Type.title.shadowed(),
+				maxLines = 1
+			)
+		}
 
 		val shown = LocalShown.current
 		val folding = LambdaGui.foldsClosed
@@ -269,6 +276,10 @@ internal fun CategoryWindow(
 	}
 }
 
+private fun textAlignment() =
+	if (Look.centerCategoryText) Centered.BOTH
+	else Centered.START
+
 @Composable
 private fun ModuleRow(
 	module: Module,
@@ -282,6 +293,7 @@ private fun ModuleRow(
 		if (isLast && Look.outlines) Look.outlineWidth
 		else 0.dp
 	val enabled by observe { module.isEnabled }
+	val favorite by observe { module.isFavorite }
 	val fill =
 		if (enabled) colors.moduleEnabled
 		else Color.Transparent
@@ -304,8 +316,22 @@ private fun ModuleRow(
 	}
 
 	Tooltip(module.description, Modifier.fillMaxWidth()) {
-		Box(
-			contentAlignment = Centered.START,
+		val content =
+			when {
+				enabled -> colors.onModuleEnabled
+				isEdited -> colors.onSurface
+				else -> colors.onSurfaceVariant
+			}
+		val centered = Look.centerCategoryText
+		Layout(
+			content = {
+				SlidingText(
+					text = module.name,
+					color = content,
+					style = Type.body.shadowed(),
+				)
+				if (favorite) Star()
+			},
 			modifier = Modifier
 				.fillMaxWidth()
 				.then(
@@ -316,7 +342,7 @@ private fun ModuleRow(
 					}
 				)
 				.bringIntoViewRequester(intoView)
-				.mouseClickable(onRightClick = onEdit) {
+				.mouseClickable(onRightClick = onEdit, onMiddleClick = { module.isFavorite = !favorite }) {
 					if (module.alwaysEnabled) onEdit() else module.toggle()
 				}
 				.background(fill)
@@ -326,16 +352,21 @@ private fun ModuleRow(
 				.then(if (Look.emboss) Modifier.background(EMBOSS) else Modifier)
 				.heightIn(min = Look.rowHeight + end)
 				.padding(start = Look.modulePadding, end = Look.modulePadding, bottom = end)
-		) {
-			SlidingText(
-				text = module.name,
-				color = when {
-					enabled -> colors.onModuleEnabled
-					isEdited -> colors.onSurface
-					else -> colors.onSurfaceVariant
-				},
-				style = Type.body.shadowed(),
-			)
+		) { measurables, constraints ->
+			val width = constraints.maxWidth
+			val star = measurables.getOrNull(1)?.measure(Constraints())
+			val reserved = star?.let { it.width + FAVORITE_GAP.roundToPx() } ?: 0
+			val room = (width - reserved).coerceAtLeast(0)
+			val natural = measurables.first().maxIntrinsicWidth(constraints.maxHeight)
+			val left =
+				if (centered) ((width - natural) / 2).coerceIn(0, room)
+				else 0
+			val name = measurables.first().measure(Constraints(maxWidth = room - left))
+			val height = maxOf(name.height, star?.height ?: 0).coerceIn(constraints.minHeight, constraints.maxHeight)
+			layout(width, height) {
+				name.place(left, Centered.VERTICALLY.align(name.height, height))
+				star?.place(width - star.width, Centered.VERTICALLY.align(star.height, height))
+			}
 		}
 	}
 }

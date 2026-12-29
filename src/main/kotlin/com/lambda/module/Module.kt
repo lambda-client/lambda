@@ -32,7 +32,7 @@ import com.lambda.config.settings.complex.bindSetting
 import com.lambda.config.settings.numeric.intSetting
 import com.lambda.context.SafeContext
 import com.lambda.event.EventFlow.post
-import com.lambda.event.EventFlow.updateListenerSorting
+import com.lambda.event.EventFlow.updateOwnerPrioritySorting
 import com.lambda.event.Muteable
 import com.lambda.event.OwnerPriority
 import com.lambda.event.events.ClientEvent
@@ -135,19 +135,14 @@ abstract class Module(
 {
     private val isEnabledSetting = boolSetting("Enabled", enabledByDefault) { false }
     val prioritySetting = intSetting("Module Priority", modulePriority, -100..100, 1, "Priority over other modules") { false }
-		.onValueChangeUnsafe { _, to -> ownerPriority = to }
-    override var ownerPriority = modulePriority
-        set(value) {
-            val oldVal = field
-            field = value
-            if (value != oldVal) updateListenerSorting()
-        }
+		.onValueChangeUnsafe { from, to -> if (from != to) updateOwnerPrioritySorting() }
+    override val ownerPriority get() = prioritySetting.value
     val keybindSetting = bindSetting("Keybind", defaultKeybind, alwaysListening = true) { false }
         .onPress { toggle() }
         .onRelease { if (disableOnRelease) disable() }
     val disableOnReleaseSetting = boolSetting("Disable On Release", false) { false }
-    val drawSetting = boolSetting("Draw", true, "Draws the module in the module list hud element") { false }
     val showInClickGui = boolSetting("Show In Click GUI", true, "Shows the module in the ClickGui layout") { false }
+	val favoriteSetting = boolSetting("Favorite", false, "Marks the module with a star and lists it first in search results") { false }
 
 	var isEnabled: Boolean
 		get() = alwaysEnabled || isEnabledSetting.value
@@ -158,7 +153,7 @@ abstract class Module(
 
     val keybind by keybindSetting
     val disableOnRelease by disableOnReleaseSetting
-    val draw by drawSetting
+	var isFavorite by favoriteSetting
 
     override val isMuted: Boolean
         get() = !isEnabled && !alwaysListening

@@ -20,7 +20,7 @@ package com.lambda.module.modules.combat
 import com.lambda.config.automation.setDefaultAutomationConfig
 import com.lambda.config.editTypedSettings
 import com.lambda.config.hideBlock
-import com.lambda.config.settings.collections.blockCollectionSetting
+import com.lambda.config.settings.collections.blockSetSetting
 import com.lambda.config.withEdits
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
@@ -45,7 +45,7 @@ object Surround : Module(
 	description = "Surrounds your players feet with any given block",
 	tag = ModuleTag.COMBAT
 ) {
-	private val blocks by blockCollectionSetting("Blocks", setOf(Blocks.OBSIDIAN, Blocks.ENDER_CHEST, Blocks.CRYING_OBSIDIAN))
+	private val blocks by blockSetSetting("Blocks", setOf(Blocks.OBSIDIAN, Blocks.ENDER_CHEST, Blocks.CRYING_OBSIDIAN))
 
 	private var task: Task<*>? = null
 

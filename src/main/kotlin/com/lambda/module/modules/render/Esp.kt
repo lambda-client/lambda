@@ -31,6 +31,8 @@ import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.numeric.doubleSetting
 import com.lambda.config.withEdits
 import com.lambda.graphics.mc.RenderBuilder
+import com.lambda.graphics.mc.builder.box
+import com.lambda.graphics.mc.builder.outline
 import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
 import com.lambda.graphics.util.DynamicAABB.Companion.interpolatedBox
 import com.lambda.module.Module
@@ -38,6 +40,7 @@ import com.lambda.module.ModuleTag
 import com.lambda.threading.runSafe
 import com.lambda.util.NamedEnum
 import com.lambda.util.math.setAlpha
+import com.lambda.util.world.WorldUtils.forEachLoadedChunk
 import net.minecraft.block.entity.BlockEntity
 import net.minecraft.entity.Entity
 import net.minecraft.util.math.Box
@@ -84,7 +87,7 @@ object Esp : Module(
 	@Tab(GENERAL_TAB) @Group(BOX_OUTLINE_GROUP) private val boxOutlineSettings by configBlock(WorldLineSettings(this))
 		.withEdits {
 			forEachSetting { visibility { old -> { old() && mode == EspMode.Box && drawOutline } } }
-			hide(::startColor, ::endColor)
+			hide(::color)
 		}
 
 	@Tab(ENTITIES_TAB) private val entitySettings by configBlock(EntitySelectionSettings(this))
@@ -100,19 +103,18 @@ object Esp : Module(
 					drawEsp<Entity>(
 						entity,
 						color,
-						{ worldOutline(it, outlineStyle.toStyle(color)) },
+						{ outline(it, outlineStyle.toStyle(color)) },
 						{ listOf(it.interpolatedBox) }
 					)
 				}
-				val chunks = world.chunkManager.chunks.chunks
-				(0 until chunks.length()).forEach { chunk ->
-					chunks.get(chunk)?.blockEntities?.values?.forEach { blockEntity ->
+				world.forEachLoadedChunk { chunk ->
+					chunk.blockEntities.values.forEach { blockEntity ->
 						if (!entitySettings.isSelected(blockEntity)) return@forEach
 						val color = entityColors.getColor(blockEntity)
 						drawEsp<BlockEntity>(
 							blockEntity,
 							color,
-							{ worldOutline(it.pos, outlineStyle.toStyle(color)) },
+							{ outline(it.pos, outlineStyle.toStyle(color)) },
 							{ entity ->
 								entity.cachedState.getOutlineShape(world, entity.pos).boundingBoxes.map { box ->
 									box.offset(entity.pos)

@@ -5,50 +5,47 @@
 ![Minecraft](https://img.shields.io/badge/minecraft-1.21.11-green?link=https%3A%2F%2Fwww.minecraft.net%2F)
 ![GitHub Downloads](https://img.shields.io/github/downloads/lambda-client/lambda/total)
 ![Discord](https://img.shields.io/discord/834570721070022687?logo=Discord&logoColor=white&link=https%3A%2F%2Fdiscord.gg%2FMBAEzyFn)
-![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/lambda-client/lambda/nightly_build.yml?logo=gradle)
+![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/lambda-client/lambda/dev-build.yml?branch=1.21.11&logo=gradle)
 ![GitHub Contributors](https://img.shields.io/github/contributors/lambda-client/lambda)
 ![GitHub Repo Stars](https://img.shields.io/github/stars/lambda-client/lambda)
 ![GitHub License](https://img.shields.io/github/license/lambda-client/lambda?logo=gplv3&link=https%3A%2F%2Fwww.gnu.org%2Flicenses%2Fgpl-3.0.en.html)
 
-Lambda is a free, open-source Minecraft Fabric utility mod focused on advanced automation to execute complex, repeatable tasks with minimal micromanagement. This is a complete, ground-up rewrite of the original client that you can find here: [Lambda Legacy](https://github.com/lambda-client/lambda-legacy).
+Lambda is a free, open-source Minecraft Fabric utility mod focused on automation. This is a complete, ground-up rewrite of the original mod that you can find here: [Lambda Legacy](https://github.com/lambda-client/lambda-legacy).
 
 <p align="center">
-    <a href="https://github.com/lambda-client/lambda/releases/download/0.1.0%2B1.21.11/lambda-0.1.0+1.21.11.jar"><img alt="Click Here to download the latest Lambda release" src="https://raw.githubusercontent.com/lambda-client/assets/refs/heads/main/download.svg" width="70%" height="70%"></a>
+    <a href="https://github.com/lambda-client/lambda/releases/download/1.0.0%2B1.21.11/lambda-1.0.0+1.21.11.jar"><img alt="Click Here to download the latest Lambda release" src="https://raw.githubusercontent.com/lambda-client/assets/refs/heads/main/download.svg" width="70%" height="70%"></a>
 </p>
 
 <p align="center">
-  <a href="https://discord.gg/3y3ah5BtjB"><img src="https://invidget.switchblade.xyz/3y3ah5BtjB" alt="Link to the lambda discord server https://discord.gg/3y3ah5BtjB"></a>
+    <a href="https://discord.gg/3y3ah5BtjB">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="https://api.weblutions.com/discord/invite/3y3ah5BtjB/light">
+        <img src="https://api.weblutions.com/discord/invite/3y3ah5BtjB" alt="Join the Lambda Discord server">
+      </picture>
+    </a>
 </p>
 
 Find our backup matrix space at [\#lambda-client:matrix.org](https://app.element.io/#/room/#lambda-client:matrix.org).
 
-> [\!WARNING]
-> **Alpha Status:** This version of Lambda is a complete rewrite (2+ years in the making) and is currently in an **Alpha** state. While highly capable, please expect bugs and incomplete features as we progress toward Beta. Old addons are not compatible with this version.
-
 -----
 
-## Features
 
-### Automation Engine
-* **Build Engine:** Full integration with **Litematica** and schematic files for seamless automated building.
-* **Block State Handling:** The build engine natively supports special block states including rotations, attachments (doors, signs, bells), slabs, stairs, repeater delay, and even edge cases like flower pots with plants.
-* **Conflict-Free Orchestration:** A centralized manager system handles all core interactions (placing, breaking, rotating, inventory) to ensure zero conflicts between concurrently running modules.
+# What makes Lambda stand out?
+## Managers
+Most utility mods handle actions like breaking and placing individually per module, or through shared utilities. Lambda separates itself by using managers for as much as we can. These managers allow us to never worry about if modules are attempting actions at the same time, as one will always have requested the managers first, gaining priority. Alongside the collision protection, the managers allow us to implement exploits and features in one place, allowing any module to make use of the same addition immediately with no extra work.
 
-### Unmatched Performance
-* **High-Speed ESP:** Rendering is optimized to handle extreme scenarios—capable of visualizing all obsidian at the 2b2t spawn without dropping frames.
-* **Modern Framework:** Built on modern modding frameworks with efficient rendering pipelines that outperform legacy clients.
+PacketMine's speed and double break can be used in the exact same way from any other module in the utility mod that breaks blocks! Air place, although a module, is also just a wrapper for the interact manager, allowing air place to be used by anything else that places blocks too!
+## Task Flow
 
-### Sophisticated User Experience
-* **Fine-Grained Control:** Access over **1000+ settings**, allowing you to tune every aspect of the client to your exact needs.
-* **Advanced GUI:** The **Jetpack Compose** interface is designed for clarity and depth, featuring quick search, context menus, and easy keybind editing.
-* **Automation Profiles:** Use linkable configs to apply complex configurations across multiple modules instantly.
+Lots of utility mods will make use of state-machine style systems for ordering their actions, Lambda uses a new task flow system. Task flow is essentially a sequencing system that coordinates and groups logic for features.
 
-### Stability & Safety
-* **Anticheat Ready:** Built with **Grim** and other modern anticheats in mind.
-* **Type-Safe Commands:** Uses Minecraft's statically typed command system to ensure input accuracy and reliability.
+Imagine HighwayTools running: So far, it's running a build task which simulates and performs actions to construct the highway around the player. Eventually, it could run out of obsidian, and at this point it will launch a second task to pull a shulker from your inventory, open it, take the obsidian or ender chests out, and move on with the building or break the ender chests for their obsidian. These actions get split up into many sub-tasks that the system sequences so developers don't have to worry about keeping track of state.
 
-### Specialized Tools
-* **HighwayTools:** Completely rewritten for efficient infrastructure maintenance.
+Eventually, we would love to bring task flow to users and create a node system where people can build their own sequences and share them with others. For now, the system stays in the code until that day comes.
+## Modules For Examples
+
+Printer, HighwayTools and PacketMine are good modules to check out if you want to see how Lambda handles actions like breaking, placing, and the task system at work. Consider enabling the TaskFlow hud element to see exactly what tasks are running at all times.
+
 
 -----
 
@@ -56,7 +53,7 @@ Find our backup matrix space at [\#lambda-client:matrix.org](https://app.element
 <a href="https://fabricmc.net/wiki/install"><img src="https://cdn.jonasjones.dev/mod-badges/support-fabric.png" width="150px" alt="Fabric Supported"></a>
 1. Install the Minecraft version corresponding to the mod release [(download)](https://www.minecraft.net/)
 2. Install Fabric [(download)](https://fabricmc.net/use/installer/)
-3. Get the latest Lambda version here [(download)](https://github.com/lambda-client/lambda/releases/download/0.1.0%2B1.21.11/lambda-0.1.0+1.21.11.jar)
+3. Get the latest Lambda version here [(download)](https://github.com/lambda-client/lambda/releases/download/1.0.0%2B1.21.11/lambda-1.0.0+1.21.11.jar)
 4. Get the corresponding [Baritone](https://github.com/cabaletta/baritone/releases) api fabric build
 5. Get [Kotlin For Fabric](https://modrinth.com/mod/fabric-language-kotlin)
 6. Get the latest [Fabric API](https://modrinth.com/mod/fabric-api/) release
@@ -80,10 +77,6 @@ How do I...
 
 </details>
 
-<p align="center">
-    <img alt="" src="https://raw.githubusercontent.com/lambda-client/assets/main/footer.png">
-</p>
-
 ## Developing
 
 ### MSA authentication setup
@@ -93,13 +86,18 @@ Add `--msa --msa-no-dialog` to your CLI arguments to enable MSA authentication w
 
 ### Stargazers
 
-[![Stargazers over time](https://starchart.cc/lambda-client/lambda.svg?variant=adaptive)](https://starchart.cc/lambda-client/lambda)
+<a href="https://www.star-history.com/#lambda-client/lambda&type=date">
+    <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=lambda-client/lambda&type=date&legend=top-left&theme=dark">
+        <img alt="Stargazers over time" src="https://api.star-history.com/chart?repos=lambda-client/lambda&type=date&legend=top-left">
+    </picture>
+</a>
 
 ## Thanks to...
 
 [![GitHub contributors](https://contrib.rocks/image?repo=lambda-client/lambda)](https://github.com/lambda-client/lambda/graphs/contributors)
 
-We need the help of the community to support the growth of this project. Whether that be developers contributing to the codebase, creating addons, or users giving feedback.
+We need the help of the community to support the growth of this project. Whether that be developers contributing to the codebase, creating plugins, or users giving feedback.
 
 ---
 

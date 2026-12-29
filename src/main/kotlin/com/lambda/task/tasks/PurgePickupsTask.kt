@@ -29,14 +29,16 @@ import com.lambda.interaction.container.selection.StackSelection
 import com.lambda.interaction.manager.managers.rotating.RotationRequest
 import com.lambda.task.Task
 import com.lambda.task.TaskMarker
+import net.minecraft.entity.ItemEntity
 
 @TaskMarker
 context(automated: Automated)
 fun purgePickups(
 	selection: StackSelection = StackSelection.EVERYTHING,
 	mergeHandling: MergeHandling = MergeHandling.DropDelta,
+	sourceFilter: (ItemEntity) -> Boolean = { true },
 	rotation: (SafeContext.() -> RotationRequest)? = null
-) = PurgePickupsTask(selection, mergeHandling, rotation, automated)
+) = PurgePickupsTask(selection, mergeHandling, sourceFilter, rotation, automated)
 
 enum class MergeHandling {
 	Ignore,
@@ -50,6 +52,7 @@ enum class MergeHandling {
 class PurgePickupsTask @TaskMarker internal constructor(
 	private val selection: StackSelection = StackSelection.EVERYTHING,
 	private val mergeHandling: MergeHandling = MergeHandling.DropDelta,
+	private val sourceFilter: (ItemEntity) -> Boolean = { true },
 	private val rotation: (SafeContext.() -> RotationRequest)? = null,
 	automated: Automated
 ) : Task<Unit>(), Automated by automated {
@@ -59,7 +62,7 @@ class PurgePickupsTask @TaskMarker internal constructor(
 
 	init {
 		listen<InventoryEvent.PickupLanding> { event ->
-			if (event.kind != PickupSlotKind.Empty || !selection.matches(event.stack)) return@listen
+			if (event.kind != PickupSlotKind.Empty || !selection.matches(event.stack) || !sourceFilter(event.source)) return@listen
 			landing[event.slot] = DropTarget(event.slot, event.stack, whole = true)
 		}
 
@@ -77,7 +80,7 @@ class PurgePickupsTask @TaskMarker internal constructor(
 		listen<InventoryEvent.Pickup> { event ->
 			val sawLanding = event.slots.keys.count { landing.remove(it) != null } > 0
 			if (!sawLanding && event.age >= age) return@listen
-			if (!selection.matches(event.stack)) return@listen
+			if (!selection.matches(event.stack) || !sourceFilter(event.source)) return@listen
 			val targets =
 				event.slots.mapNotNull { (slot, landed) ->
 					when {

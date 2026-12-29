@@ -18,6 +18,7 @@
 package com.lambda.graphics.mc.renderer
 
 import com.lambda.Lambda.mc
+import com.lambda.event.Muteable
 import com.lambda.event.events.RenderEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
@@ -34,17 +35,19 @@ import org.joml.Vector4f
 
 
 class TickedRenderer(
-	owner: Any,
 	name: String,
 	depthTest: () -> Boolean,
+	private val muted: () -> Boolean,
 	update: RenderBuilder.() -> Unit
-) : AbstractRenderer(name, depthTest) {
+) : AbstractRenderer(name, depthTest), Muteable {
+	override val isMuted get() = muted()
+
 	private val renderer = RegionRenderer()
 
 	private var tickCameraPos: Vec3d? = null
 
 	init {
-		owner.listenUnsafe<TickEvent.Pre> {
+		listenUnsafe<TickEvent.Pre> {
 			val depth = depthTest()
 			clear()
 			tickCameraPos = mc.gameRenderer.camera.pos
@@ -54,7 +57,7 @@ class TickedRenderer(
 			upload(renderBuilder)
 		}
 
-		owner.listenUnsafe<RenderEvent.RenderWorld> { render() }
+		listenUnsafe<RenderEvent.RenderWorld> { render() }
 	}
 
 	fun clear() {
@@ -77,7 +80,7 @@ class TickedRenderer(
 
 		val modelView = Matrix4f(RenderMain.cameraRotationMatrix).m30(0f).m31(0f).m32(0f).translate(deltaX, deltaY, deltaZ)
 		val dynamicTransform = RenderSystem.getDynamicUniforms()
-			.write(modelView, Vector4f(1f, 1f, 1f, 1f), Vector3f(0f, 0f, 0f), RendererUtils.createGlintTransform(0.25f))
+			.write(modelView, Vector4f(1f, 1f, 1f, 1f), Vector3f(0f, 0f, 0f), Matrix4f())
 		
 		return listOf(renderer to dynamicTransform)
 	}
@@ -87,7 +90,8 @@ class TickedRenderer(
 		fun Any.tickedRenderer(
 			name: String,
 			depthTest: () -> Boolean = { false },
+			muted: () -> Boolean = { (this as? Muteable)?.isMuted == true },
 			update: RenderBuilder.() -> Unit
-		) = TickedRenderer(this, name, depthTest, update)
+		) = TickedRenderer(name, depthTest, muted, update)
 	}
 }

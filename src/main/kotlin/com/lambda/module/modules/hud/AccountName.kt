@@ -19,10 +19,12 @@ package com.lambda.module.modules.hud
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import com.lambda.gui.core.observeSafe
+import com.lambda.Lambda.mc
+import com.lambda.gui.core.observe
 import com.lambda.gui.hud.HudText
 import com.lambda.module.HudModule
 import com.lambda.module.ModuleTag
+import com.lambda.threading.runSafe
 
 @Suppress("unused")
 object AccountName : HudModule(
@@ -32,7 +34,7 @@ object AccountName : HudModule(
 ) {
 	@Composable
 	override fun Content() {
-		val name by observeSafe { player.name.string }
-		name?.let { HudText(it) }
+		val name by observe { runSafe { player.name.string } ?: mc.session.username }
+		HudText(name)
     }
 }

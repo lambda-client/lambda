@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.lambda.config.settings.complex.ColorPlus
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.numeric.intSetting
 import com.lambda.gui.component.Text
@@ -102,15 +103,15 @@ object PathingHud : HudModule(
         Column(card.width(width.dp).padding(4.dp)) {
             items.forEach { item ->
                 when (item) {
-                    is Item.Idle -> HudText(item.text, color = Palette.MUTED.toCompose())
+                    is Item.Idle -> HudText(item.text, color = ColorPlus(Palette.MUTED))
                     is Item.Header -> Row(Modifier.fillMaxWidth()) {
                         Text("● ${item.label}", Modifier.weight(1f), item.color.toCompose(), maxLines = 1)
-                        HudText(item.legs, color = Palette.MUTED.toCompose())
+                        HudText(item.legs, color = ColorPlus(Palette.MUTED))
                     }
                     is Item.Section -> {
                         Spacer(Modifier.height(4.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            HudText(item.title, color = Palette.HEADING.toCompose())
+                            HudText(item.title, color = ColorPlus(Palette.HEADING))
                             Box(Modifier.weight(1f).height(10.dp).padding(start = 6.dp).drawBehind {
                                 drawLine(Palette.HAIRLINE.toCompose(), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1f)
                             })
@@ -120,7 +121,7 @@ object PathingHud : HudModule(
                         item.cells.forEachIndexed { index, cell ->
                             Row(Modifier.weight(1f).padding(end = if (index < item.cells.lastIndex) 14.dp else 0.dp)) {
                                 Text(cell.label, Modifier.weight(1f), Palette.MUTED.toCompose(), maxLines = 1)
-                                if (cell.value.isNotEmpty()) HudText(cell.value, color = cell.color.toCompose())
+                                if (cell.value.isNotEmpty()) HudText(cell.value, color = ColorPlus(cell.color))
                             }
                         }
                     }
@@ -173,7 +174,7 @@ object PathingHud : HudModule(
                         })
                         Text(item.legend, Modifier.fillMaxWidth(), Palette.MUTED.toCompose(), maxLines = 1)
                     }
-                    is Item.Message -> HudText(item.text, color = item.color.toCompose())
+                    is Item.Message -> HudText(item.text, color = ColorPlus(item.color))
                 }
             }
         }

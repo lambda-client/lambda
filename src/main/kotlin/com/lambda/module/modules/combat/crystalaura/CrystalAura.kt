@@ -35,6 +35,7 @@ import com.lambda.context.SafeContext
 import com.lambda.event.events.EntityEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
+import com.lambda.graphics.mc.builder.box
 import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
@@ -126,7 +127,6 @@ object CrystalAura : Module(
 	        }
         }
     @Tab(RENDERING_TAB) val primaryColorLine by colorSetting("Primary Color (outline)", Color(130, 200, 255, 200), visibility = { render })
-    @Tab(RENDERING_TAB) val secondaryColorLine by colorSetting("Secondary Color (outline)", Color(130, 130, 255, 200), visibility = { render })
     @Tab(RENDERING_TAB) val primaryColor by colorSetting("Primary Color", Color(225, 130, 225, 100), visibility = { render })
     @Tab(RENDERING_TAB) val secondaryColor by colorSetting("Secondary Color", Color(170, 60, 170, 100), visibility = { render })
 
@@ -281,7 +281,7 @@ object CrystalAura : Module(
 			        place.first,
 			        renderLineSettings
 		        ) {
-			        outlineGradientY(secondaryColorLine, primaryColorLine)
+			        outlineColor(primaryColorLine)
 			        fillGradientY(secondaryColor, primaryColor)
 		        }
 	        }

@@ -37,30 +37,6 @@ object LambdaVertexFormats {
         1
     )
     
-    val DASH_ELEMENT: VertexFormatElement = VertexFormatElement.register(
-        31,
-        0,
-        VertexFormatElement.Type.FLOAT,
-        VertexFormatElement.Usage.GENERIC,
-        4
-    )
-    
-    val LINE_STYLE_ELEMENT: VertexFormatElement = VertexFormatElement.register(
-        18,
-        0,
-        VertexFormatElement.Type.FLOAT,
-        VertexFormatElement.Usage.GENERIC,
-        4
-    )
-
-    val LINE_TANGENT_ELEMENT: VertexFormatElement = VertexFormatElement.register(
-        17,
-        0,
-        VertexFormatElement.Type.FLOAT,
-        VertexFormatElement.Usage.GENERIC,
-        3
-    )
-
     val ANCHOR_ELEMENT: VertexFormatElement = VertexFormatElement.register(
         20,
         0,
@@ -77,73 +53,31 @@ object LambdaVertexFormats {
         2
     )
     
-    val POSITION_COLOR_NORMAL_LINE_WIDTH_DASH: VertexFormat = VertexFormat.builder()
+    val QUAD_CORNER_ELEMENTS: List<VertexFormatElement> = listOf(16, 17, 18).map { id ->
+        VertexFormatElement.register(
+            id,
+            0,
+            VertexFormatElement.Type.FLOAT,
+            VertexFormatElement.Usage.GENERIC,
+            3
+        )
+    }
+    
+    val POSITION_COLOR_QUAD: VertexFormat = VertexFormat.builder()
         .add("Position", VertexFormatElement.POSITION)
         .add("Color", VertexFormatElement.COLOR)
-        .add("Normal", NORMAL_FLOAT)
-        .add("LineWidth", LINE_WIDTH_FLOAT)
-        .add("Dash", DASH_ELEMENT)
-        .build()
-
-    val STYLED_LINE: VertexFormat = VertexFormat.builder()
-        .add("Position", VertexFormatElement.POSITION)
-        .add("Color", VertexFormatElement.COLOR)
-        .add("Normal", NORMAL_FLOAT)
-        .add("LineWidth", LINE_WIDTH_FLOAT)
-        .add("Dash", DASH_ELEMENT)
-        .add("Style", LINE_STYLE_ELEMENT)
-        .add("Tangent", LINE_TANGENT_ELEMENT)
-        .build()
-
-    val TUBE_PROGRESS_ELEMENT: VertexFormatElement = VertexFormatElement.register(7, 0, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.GENERIC, 4)
-
-    val TUBE_MOTION_ELEMENT: VertexFormatElement = VertexFormatElement.register(8, 0, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.GENERIC, 4)
-
-    val TUBE_MOTION_END_ELEMENT: VertexFormatElement = VertexFormatElement.register(9, 0, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.GENERIC, 3)
-
-    val TUBE_DRIFT_ELEMENT: VertexFormatElement = VertexFormatElement.register(10, 0, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.GENERIC, 3)
-
-    val TUBE_DRIFT_END_ELEMENT: VertexFormatElement = VertexFormatElement.register(11, 0, VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.GENERIC, 3)
-
-    val TUBE_LINE: VertexFormat = VertexFormat.builder()
-        .add("Position", VertexFormatElement.POSITION)
-        .add("Color", VertexFormatElement.COLOR)
-        .add("Normal", NORMAL_FLOAT)
-        .add("LineWidth", LINE_WIDTH_FLOAT)
-        .add("Dash", DASH_ELEMENT)
-        .add("Style", LINE_STYLE_ELEMENT)
-        .add("Tangent", LINE_TANGENT_ELEMENT)
-        .add("Progress", TUBE_PROGRESS_ELEMENT)
-        .add("Motion", TUBE_MOTION_ELEMENT)
-        .add("MotionEnd", TUBE_MOTION_END_ELEMENT)
-        .add("Drift", TUBE_DRIFT_ELEMENT)
-        .add("DriftEnd", TUBE_DRIFT_END_ELEMENT)
+        .add("Next", QUAD_CORNER_ELEMENTS[0])
+        .add("Opposite", QUAD_CORNER_ELEMENTS[1])
+        .add("Previous", QUAD_CORNER_ELEMENTS[2])
         .build()
     
-    val POSITION_TEXTURE_COLOR_ANCHOR: VertexFormat = VertexFormat.builder()
+    val POSITION_COLOR_NORMAL_LINE_WIDTH: VertexFormat = VertexFormat.builder()
         .add("Position", VertexFormatElement.POSITION)
-        .add("UV0", VertexFormatElement.UV0)
         .add("Color", VertexFormatElement.COLOR)
-        .add("Anchor", ANCHOR_ELEMENT)
-        .add("BillboardData", BILLBOARD_DATA_ELEMENT)
+        .add("Normal", NORMAL_FLOAT)
+        .add("LineWidth", LINE_WIDTH_FLOAT)
         .build()
-
-    val DIRECTION_2D_ELEMENT: VertexFormatElement = VertexFormatElement.register(
-        22,
-        0,
-        VertexFormatElement.Type.FLOAT,
-        VertexFormatElement.Usage.GENERIC,
-        2
-    )
-
-    val LAYER_ELEMENT: VertexFormatElement = VertexFormatElement.register(
-        24,
-        0,
-        VertexFormatElement.Type.FLOAT,
-        VertexFormatElement.Usage.GENERIC,
-        1
-    )
-
+    
     val SDF_STYLE_ELEMENT: VertexFormatElement = VertexFormatElement.register(
         23,
         0,
@@ -161,57 +95,19 @@ object LambdaVertexFormats {
         .add("SDFStyle", SDF_STYLE_ELEMENT)
         .build()
 
-    val OVERLAY_UV_ELEMENT: VertexFormatElement = VertexFormatElement.register(
-        25,
-        0,
-        VertexFormatElement.Type.FLOAT,
-        VertexFormatElement.Usage.GENERIC,
-        4
-    )
-
-    val WORLD_IMAGE_FORMAT: VertexFormat = VertexFormat.builder()
+    val IMAGE_FORMAT: VertexFormat = VertexFormat.builder()
         .add("Position", VertexFormatElement.POSITION)
         .add("UV0", VertexFormatElement.UV0)
         .add("Color", VertexFormatElement.COLOR)
         .add("Anchor", ANCHOR_ELEMENT)
         .add("BillboardData", BILLBOARD_DATA_ELEMENT)
-        .add("OverlayUV", OVERLAY_UV_ELEMENT)
         .build()
 
-    val EDGE_DATA_ELEMENT: VertexFormatElement = VertexFormatElement.register(
-        26,
-        0,
-        VertexFormatElement.Type.FLOAT,
-        VertexFormatElement.Usage.GENERIC,
-        2
-    )
-
-    val LIGHT_DIR_ELEMENT: VertexFormatElement = VertexFormatElement.register(
-        27,
-        0,
-        VertexFormatElement.Type.FLOAT,
-        VertexFormatElement.Usage.GENERIC,
-        3
-    )
-
-    val LIGHT_1_DIR_ELEMENT: VertexFormatElement = VertexFormatElement.register(
-        28,
-        0,
-        VertexFormatElement.Type.FLOAT,
-        VertexFormatElement.Usage.GENERIC,
-        3
-    )
-
-    val WORLD_MODEL_FORMAT: VertexFormat = VertexFormat.builder()
+    val MODEL_FORMAT: VertexFormat = VertexFormat.builder()
         .add("Position", VertexFormatElement.POSITION)
         .add("Color", VertexFormatElement.COLOR)
         .add("UV0", VertexFormatElement.UV0)
-        .add("OverlayUV", OVERLAY_UV_ELEMENT)
-        .add("Light", VertexFormatElement.UV2)
-        .add("LightDir", LIGHT_DIR_ELEMENT)
-        .add("Light1Dir", LIGHT_1_DIR_ELEMENT)
         .add("Normal", NORMAL_FLOAT)
-        .add("EdgeData", EDGE_DATA_ELEMENT)
         .build()
 
     val POSITION_H: VertexFormatElement = VertexFormatElement.register(
@@ -226,6 +122,50 @@ object LambdaVertexFormats {
         .add("Position", POSITION_H)
         .add("UV0", VertexFormatElement.UV0)
         .add("Color", VertexFormatElement.COLOR)
+        .build()
+
+    @Synchronized
+    fun element(
+        type: VertexFormatElement.Type,
+        usage: VertexFormatElement.Usage,
+        count: Int,
+        uvIndex: Int = 0
+    ): VertexFormatElement {
+        val id =
+            checkNotNull((VertexFormatElement.MAX_COUNT - 1 downTo 0).firstOrNull { VertexFormatElement.byId(it) == null }) {
+                "All ${VertexFormatElement.MAX_COUNT} vertex format element ids are taken"
+            }
+        return VertexFormatElement.register(id, uvIndex, type, usage, count)
+    }
+
+    private fun floats(count: Int) = element(VertexFormatElement.Type.FLOAT, VertexFormatElement.Usage.GENERIC, count)
+
+    val DASH_ELEMENT = floats(4)
+    val LINE_STYLE_ELEMENT = floats(4)
+    val LINE_TANGENT_ELEMENT = floats(3)
+    val TUBE_PROGRESS_ELEMENT = floats(4)
+    val TUBE_MOTION_ELEMENT = floats(4)
+    val TUBE_MOTION_END_ELEMENT = floats(3)
+    val TUBE_DRIFT_ELEMENT = floats(3)
+    val TUBE_DRIFT_END_ELEMENT = floats(3)
+
+    private fun styledLine() = VertexFormat.builder()
+        .add("Position", VertexFormatElement.POSITION)
+        .add("Color", VertexFormatElement.COLOR)
+        .add("Normal", NORMAL_FLOAT)
+        .add("LineWidth", LINE_WIDTH_FLOAT)
+        .add("Dash", DASH_ELEMENT)
+        .add("Style", LINE_STYLE_ELEMENT)
+        .add("Tangent", LINE_TANGENT_ELEMENT)
+
+    val STYLED_LINE: VertexFormat = styledLine().build()
+
+    val TUBE_LINE: VertexFormat = styledLine()
+        .add("Progress", TUBE_PROGRESS_ELEMENT)
+        .add("Motion", TUBE_MOTION_ELEMENT)
+        .add("MotionEnd", TUBE_MOTION_END_ELEMENT)
+        .add("Drift", TUBE_DRIFT_ELEMENT)
+        .add("DriftEnd", TUBE_DRIFT_END_ELEMENT)
         .build()
 }
 

@@ -26,6 +26,7 @@ import com.lambda.config.hideAllExcept
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.numeric.doubleSetting
+import com.lambda.config.settings.numeric.intSetting
 import com.lambda.config.withEdits
 import com.lambda.event.events.ClientEvent
 import com.lambda.event.events.MovementEvent
@@ -75,12 +76,13 @@ object ElytraFly : Module(
     }
 
     private val boostSpeed by doubleSetting("Boost", 0.0, 0.0..0.5, 0.005, description = "Speed to add when flying")
-    @JvmStatic val rocketBoostMode by enumSetting("Rocket Boost Mode", RocketBoostMode.Grim)
+    @JvmStatic val rocketBoostMode by enumSetting("Rocket Boost Mode", RocketBoostMode.Standard)
     private val rocketSpeed by doubleSetting("Rocket Speed", 1.0, 0.0..2.0, 0.01, description = "Speed multiplier that the rocket gives you") { rocketBoostMode == RocketBoostMode.Standard }
     private val maxGrimBoost by doubleSetting("Max Grim Boost", 3.0, 0.0..3.0, 0.01, description = "Maximum additional speed the firework boost can add on top of the base rocket speed") { rocketBoostMode == RocketBoostMode.Grim }
     private val safetyMargin by doubleSetting("Safety Margin", 0.2, 0.0..2.0, 0.01, "The time (in seconds) to shorten the firework use delay to account for ping variation", "s")
     private val mute by boolSetting("Mute Elytra", false, "Mutes the elytra sound when gliding")
     @JvmStatic val fakeFly by boolSetting("Fake Fly", false, "Rapidly swaps the chestplate and elytra to give the appearance the player is flying without an elytra. May also reduce durability loss")
+    @JvmStatic val fakeFlyInterval by intSetting("Fake Fly Interval", 8, 4..20, 1, "How long each fake glide is kept alive before the elytra is swapped in to restart it", " ticks") { fakeFly }
 
     private const val BOUNCE_TAB = "Bounce"
 //    private const val CONTROL_TAB = "Control"
@@ -113,7 +115,7 @@ object ElytraFly : Module(
     init {
         setDefaultAutomationConfig()
             .withEdits {
-                hotbarConfig::tickStageMask.editSetting { defaultValue(TickEvent.ALL_STAGES.toMutableList()) }
+                hotbarConfig::tickStageMask.editSetting { defaultValue(TickEvent.ALL_STAGES.toMutableSet()) }
 	            hideAllExcept(::inventoryConfig, ::rotationConfig)
             }
 
@@ -221,11 +223,12 @@ object ElytraFly : Module(
 	        val d = 1.5 * rocketSpeed
 	        val e = 0.1 * rocketSpeed
 
-	        player.velocity = velocity.add(
-	    	    vec.x * e + (vec.x * d - velocity.x) * 0.5,
-	    	    vec.y * e + (vec.y * d - velocity.y) * 0.5,
-	    	    vec.z * e + (vec.z * d - velocity.z) * 0.5
-	        )
+	        player.velocity =
+		        velocity.add(
+	    	        vec.x * e + (vec.x * d - velocity.x) * 0.5,
+	    	        vec.y * e + (vec.y * d - velocity.y) * 0.5,
+	    	        vec.z * e + (vec.z * d - velocity.z) * 0.5
+	            )
         }
 
     fun withinFireworkTimeframe() = !fireworkTimer.timePassed((lastFireworkDuration - safetyMargin).seconds)

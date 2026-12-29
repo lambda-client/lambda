@@ -29,36 +29,4 @@ data class LineDashStyle(
         require(gapLength >= 0f) { "gapLength must be non-negative" }
         require(offset in 0f..1f) { "offset must be between 0.0 and 1.0" }
     }
-
-    @Suppress("unused")
-    companion object {
-        val SOLID: LineDashStyle? = null
-        
-        fun dotted(size: Float = 0.15f) = LineDashStyle(
-            dashLength = size,
-            gapLength = size
-        )
-        
-        fun marchingAnts(
-            dashLength: Float = 0.4f,
-            gapLength: Float = 0.2f,
-            speed: Float = 1f
-        ) = LineDashStyle(
-            dashLength = dashLength,
-            gapLength = gapLength,
-            animated = true,
-            animationSpeed = speed
-        )
-        
-        fun longDash(dashLength: Float = 0.75f) = LineDashStyle(
-            dashLength = dashLength,
-            gapLength = dashLength / 3f
-        )
-        
-        fun shortDash(size: Float = 0.3f) = LineDashStyle(
-            dashLength = size,
-            gapLength = size
-        )
-
-    }
 }

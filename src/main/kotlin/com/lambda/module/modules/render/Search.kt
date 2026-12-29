@@ -19,6 +19,7 @@ package com.lambda.module.modules.render
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.dp
 import com.lambda.config.Group
 import com.lambda.config.blocks.ScreenLineSettings
 import com.lambda.config.blocks.WorldLineSettings
@@ -26,10 +27,10 @@ import com.lambda.config.editTypedSettings
 import com.lambda.config.entries.onValueChange
 import com.lambda.config.forEachSetting
 import com.lambda.config.hide
-import com.lambda.config.settings.collections.blockCollectionSetting
-import com.lambda.config.settings.collections.collectionSetting
+import com.lambda.config.settings.collections.blockSetSetting
 import com.lambda.config.settings.collections.onDeselect
 import com.lambda.config.settings.collections.onSelect
+import com.lambda.config.settings.collections.setSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.complex.colorSetting
@@ -40,6 +41,7 @@ import com.lambda.context.SafeContext
 import com.lambda.event.events.ComposeEvent
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.graphics.mc.RenderBuilder
+import com.lambda.graphics.mc.builder.box
 import com.lambda.graphics.mc.renderer.ChunkedRenderer.Companion.chunkedRenderer
 import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
 import com.lambda.graphics.mc.renderer.RendererUtils.screenCenter
@@ -82,9 +84,9 @@ object Search : Module(
     private const val OUTLINE_GROUP = "Outline"
     private const val TRACERS_GROUP = "Tracers"
 
-    private val blocks by blockCollectionSetting("Blocks", setOf(Blocks.CHEST, Blocks.ENDER_CHEST, Blocks.NETHER_PORTAL, Blocks.END_PORTAL, Blocks.END_PORTAL_FRAME, Blocks.END_GATEWAY), description = "Render blocks")
+    private val blocks by blockSetSetting("Blocks", setOf(Blocks.CHEST, Blocks.TRAPPED_CHEST, Blocks.ENDER_CHEST, Blocks.NETHER_PORTAL, Blocks.END_PORTAL, Blocks.END_PORTAL_FRAME, Blocks.END_GATEWAY), description = "Render blocks")
         .onSelect { rebuildMesh(this) }.onDeselect { rebuildMesh(this) }
-    private val entities by collectionSetting("Entities", decorationEntityMap.values)
+    private val entities by setSetting("Entities", decorationEntityMap.values.toSet())
         .onSelect { rebuildMesh(this) }.onDeselect { rebuildMesh(this) }
 
     private val mesh by boolSetting("Mesh", true, "Connect similar adjacent blocks").onValueChange(::rebuildMesh)
@@ -107,7 +109,7 @@ object Search : Module(
     @Group(OUTLINE_GROUP) private val blockOutlineMode by enumSetting("Block Outline Mode", DirectionMask.OutlineMode.And, "Outline mode") { outline }.onValueChange(::rebuildMesh)
     @Group(OUTLINE_GROUP) private val outlineConfig by configBlock(WorldLineSettings(this))
         .withEdits {
-            hide(::startColor, ::endColor)
+            hide(::color)
             forEachSetting {
                 visibility { old -> { old() && outline } }
                 onValueChange(::rebuildMesh)
@@ -117,18 +119,18 @@ object Search : Module(
     @Group(TRACERS_GROUP) private val tracerConfig by configBlock(ScreenLineSettings(this))
         .withEdits {
             forEachSetting { visibility { old -> { old() && tracers } } }
-            editTypedSettings(::startColor, ::endColor) {
+            editTypedSettings(::color) {
                 visibility { { !useNaturalColor } }
             }
         }
 
-    private val tracerBlockPositions = ConcurrentHashMap<BlockPos, Pair<Vec3d, Pair<Color, Color>>>()
+    private val tracerBlockPositions = ConcurrentHashMap<BlockPos, Pair<Vec3d, Color>>()
 	private val tracerLayer: @Composable () -> Unit = { TracerLayer() }
 
     val chunkedRenderer = chunkedRenderer(
 	    "Search Chunked Renderer",
-	    { chunkPos -> if (tracers) tracerBlockPositions.keys.removeIf { it in chunkPos } },
-	    { chunkPos -> if (tracers) tracerBlockPositions.keys.removeIf { it in chunkPos } }
+	    { chunkPos -> tracerBlockPositions.keys.removeIf { it in chunkPos } },
+	    { chunkPos -> tracerBlockPositions.keys.removeIf { it in chunkPos } }
 	) { position ->
 	    runSafe {
 		    val pos = position.toBlockPos()
@@ -146,14 +148,7 @@ object Search : Module(
 		    val boxes =
 			    if (shape.isEmpty) listOf(Box(pos))
 			    else shape.boundingBoxes.map { it.offset(pos) }
-		    if (tracers) {
-			    val center = shape
-				    .boundingBoxes
-				    .reduce(Box::union)
-				    .offset(pos)
-				    .center
-			    tracerBlockPositions[pos] = Pair(center, getTracerColors(lineColor))
-		    }
+		    tracerBlockPositions[pos] = Pair(boxes.reduce(Box::union).center, getTracerColor(lineColor))
 		    box(
 			    boxes,
 			    sides.inv(),
@@ -193,21 +188,16 @@ object Search : Module(
 
 	private fun SafeContext.tracerLines() =
 		buildList {
-			val width = tracerConfig.width
+			val width = tracerConfig.widthSetting.dp
 			val center = screenCenter
-			fun tracer(position: Vec3d, colors: Pair<Color, Color>) {
+			fun tracer(position: Vec3d, naturalColor: Color) {
 				val end = worldToScreen(position) ?: return
-				val startColor =
-					if (useNaturalColor) colors.first
-					else tracerConfig.startColor
-				val endColor =
-					if (useNaturalColor) colors.second
-					else tracerConfig.endColor
-				add(ScreenLine(center, end, startColor.toCompose(), endColor.toCompose(), width))
+				val color = (if (useNaturalColor) naturalColor else tracerConfig.color).toCompose()
+				add(ScreenLine(center, end, color, color, width))
 			}
 			world.entities.forEach { entity ->
 				if (entity.entityGroup.nameToDisplayNameMap[entity::class.simpleName] !in entities) return@forEach
-				tracer(entity.interpolatedBox.center, getTracerColors(getEntityColor(entity)))
+				tracer(entity.interpolatedBox.center, getTracerColor(getEntityColor(entity)))
 			}
 			tracerBlockPositions.values.forEach { tracer(it.first, it.second) }
 		}
@@ -220,18 +210,15 @@ object Search : Module(
 				if (!outline) hideOutline()
 				else {
 					outlineColor(lineColor)
-					outlineConfig.getDashStyle()?.let { lineDashStyle(it) }
 					outlineMode(blockOutlineMode)
 				}
 			}
 		}
 	}
 
-	private fun getTracerColors(naturalColor: Color): Pair<Color, Color> =
-		if (useNaturalColor) {
-			val adjustedNaturalColor = naturalColor.setAlpha(naturalTracerAlpha)
-			Pair(adjustedNaturalColor, adjustedNaturalColor)
-		} else Pair(tracerConfig.startColor, tracerConfig.endColor)
+	private fun getTracerColor(naturalColor: Color) =
+		if (useNaturalColor) naturalColor.setAlpha(naturalTracerAlpha)
+		else tracerConfig.color
 
 	private fun getEntityColor(entity: Entity) =
 		entityColor(entity).ensureMinBrightness(minimumNaturalBrightness)

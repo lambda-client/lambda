@@ -18,6 +18,7 @@
 package com.lambda.graphics.mc.renderer
 
 import com.lambda.Lambda.mc
+import com.lambda.event.Muteable
 import com.lambda.event.events.RenderEvent
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.graphics.RenderMain
@@ -26,19 +27,22 @@ import com.lambda.graphics.mc.RenderBuilder
 import com.lambda.graphics.mc.RenderDsl
 import com.mojang.blaze3d.buffers.GpuBufferSlice
 import com.mojang.blaze3d.systems.RenderSystem
+import org.joml.Matrix4f
 import org.joml.Vector3f
 import org.joml.Vector4f
 
 class ImmediateRenderer(
-	owner: Any,
 	name: String,
 	depthTest: () -> Boolean,
+	private val muted: () -> Boolean,
 	update: RenderBuilder.() -> Unit
-) : AbstractRenderer(name, depthTest) {
+) : AbstractRenderer(name, depthTest), Muteable {
+	override val isMuted get() = muted()
+
 	private val renderer = RegionRenderer()
 
 	init {
-		owner.listenUnsafe<RenderEvent.PreRenderWorld> {
+		listenUnsafe<RenderEvent.PreRenderWorld> {
 			val depth = depthTest()
 			val renderBuilder = RenderBuilder(mc.gameRenderer.camera.pos, depthTest = depth).also {
 				it.update()
@@ -46,7 +50,7 @@ class ImmediateRenderer(
 			upload(renderBuilder)
 		}
 
-		owner.listenUnsafe<RenderEvent.RenderWorld> { render() }
+		listenUnsafe<RenderEvent.RenderWorld> { render() }
 	}
 
 	fun upload(renderBuilder: RenderBuilder) {
@@ -61,7 +65,7 @@ class ImmediateRenderer(
 				RenderMain.cameraRotationMatrix,
 				Vector4f(1f, 1f, 1f, 1f),
 				Vector3f(0f, 0f, 0f),
-				RendererUtils.createGlintTransform(0.125f)
+				Matrix4f()
 			)
 		
 		return listOf(renderer to dynamicTransform)
@@ -72,7 +76,8 @@ class ImmediateRenderer(
 		fun Any.immediateRenderer(
 			name: String,
 			depthTest: () -> Boolean = { false },
+			muted: () -> Boolean = { (this as? Muteable)?.isMuted == true },
 			update: RenderBuilder.() -> Unit
-		) = ImmediateRenderer(this, name, depthTest, update)
+		) = ImmediateRenderer(name, depthTest, muted, update)
 	}
 }

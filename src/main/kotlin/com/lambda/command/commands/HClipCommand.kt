@@ -24,7 +24,6 @@ import com.lambda.brigadier.execute
 import com.lambda.brigadier.required
 import com.lambda.command.LambdaCommand
 import com.lambda.util.extension.CommandBuilder
-import net.minecraft.util.math.Vec2f
 import net.minecraft.util.math.Vec3d
 
 object HClipCommand : LambdaCommand(
@@ -36,7 +35,7 @@ object HClipCommand : LambdaCommand(
         required(double("distance")) { distance ->
             execute {
                 val player = mc.player ?: return@execute
-                val dir = Vec3d.fromPolar(Vec2f(player.pitch, player.yaw)).normalize()
+                val dir = Vec3d.fromPolar(0f, player.yaw)
                 val distance = distance().value()
                 val xBlocks = dir.x * distance
                 val zBlocks = dir.z * distance

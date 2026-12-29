@@ -20,7 +20,7 @@ package com.lambda.module.modules.combat.autodisconnect
 import com.lambda.Lambda
 import com.lambda.config.Group
 import com.lambda.config.Tab
-import com.lambda.config.settings.collections.collectionSetting
+import com.lambda.config.settings.collections.setSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.numeric.doubleSetting
 import com.lambda.config.settings.numeric.intSetting
@@ -32,6 +32,7 @@ import com.lambda.event.events.WorldEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.gui.GuiConfig
 import com.lambda.interaction.handler.handlers.FriendHandler
+import com.lambda.interaction.handler.handlers.ServerTpsHandler
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
 import com.lambda.module.modules.network.AutoReconnect
@@ -40,7 +41,6 @@ import com.lambda.util.CommunicationUtils
 import com.lambda.util.CommunicationUtils.info
 import com.lambda.util.EnchantmentUtils.forEachEnchantment
 import com.lambda.util.FormattingUtils.format
-import com.lambda.util.ServerTPSUtils
 import com.lambda.util.SpeedUnit
 import com.lambda.util.TickTimer
 import com.lambda.util.combat.CombatUtils.crystalDamage
@@ -53,7 +53,7 @@ import com.lambda.util.math.toAwt
 import com.lambda.util.player.MovementUtils.moveDelta
 import com.lambda.util.player.PlayerUtils.isIn2b2tQueue
 import com.lambda.util.player.SlotUtils.allStacks
-import com.lambda.util.player.SlotUtils.armorSlots
+import com.lambda.util.player.SlotUtils.armorStacks
 import com.lambda.util.player.SlotUtils.hotbarStacks
 import com.lambda.util.player.SlotUtils.inventoryStacks
 import com.lambda.util.text.buildText
@@ -124,7 +124,7 @@ object AutoDisconnect : Module(
         EquipmentSlot.LEGS,
         EquipmentSlot.FEET,
     )
-    // Ticks to wait after (re)joining before re-arming, so triggers don't re-arm against a
+    // Ticks to wait after (re)joining or respawning before re-arming, so triggers don't re-arm against a
     // world whose entities haven't synced in yet (there's no clean "entities loaded" signal).
     private const val JOIN_GRACE_TICKS = 20
 
@@ -180,7 +180,7 @@ object AutoDisconnect : Module(
     @Tab(TRIGGERS_TAB) @Group(ARMOR_GROUP) private val armorSmart by boolSetting("Smart Toggle", true, "Stop re-triggering on armor until durability climbs back above the minimum.") { armor }
 
     @Tab(TRIGGERS_TAB) private val entities by boolSetting("Entity", false, "Disconnect when an entity of a selected type is within range.")
-    @Tab(TRIGGERS_TAB) @Group(ENTITY_GROUP) private val selectedEntities by collectionSetting("Entities", setOf(Registries.ENTITY_TYPE.getId(EntityType.TNT_MINECART).path), Registries.ENTITY_TYPE.ids.map { it.path }.sorted(), "Select specific entities.") { entities }
+    @Tab(TRIGGERS_TAB) @Group(ENTITY_GROUP) private val selectedEntities by setSetting("Entities", setOf(Registries.ENTITY_TYPE.getId(EntityType.TNT_MINECART).path), Registries.ENTITY_TYPE.ids.map { it.path }.sorted(), "Select specific entities.") { entities }
     @Tab(TRIGGERS_TAB) @Group(ENTITY_GROUP) private val entityRange by doubleSetting("Entity Range", 10.0, 0.0..100.0, 1.0, "The range to check for entities.", unit = " blocks") { entities }
     @Tab(TRIGGERS_TAB) @Group(ENTITY_GROUP) private val entitiesSmart by boolSetting("Smart Toggle", true, "Stop re-triggering on entities until none of the selected types are within range.") { entities }
 
@@ -211,16 +211,20 @@ object AutoDisconnect : Module(
     private var disconnectDetails: DisconnectDetails? = null
     private var disconnectInProgress: Boolean = false
     private val joinTimer = TickTimer()
+    private var healthReceived = false
     private var inventoryReceived = false
+    private var awaitingTotems = false
 
     init {
         listen<TickEvent.Pre> {
             joinTimer.tick()
+            if (player.isDead) return@listen
+            if (inventoryReceived && Reason.Totem.shouldRearm(this)) awaitingTotems = false
 
             // Re-enable disarmed triggers once everything is loaded
             if (isLoaded(player.blockPos) && !isIn2b2tQueue() && joinTimer.hasSurpassed(JOIN_GRACE_TICKS)) {
                 Reason.entries.forEach { reason ->
-                    if (reason.smartToggle() && !reason.armed && (!reason.enabled() || reason.shouldRearm(this))) {
+                    if (reason.smartToggle() && !reason.armed && (!reason.enabled() || (reason.isReady() && reason.shouldRearm(this)))) {
                         reason.armed = true
                         // Notify only when it recovered while active, not when it re-armed due to being disabled.
                         if (reason.enabled()) AutoDisconnect.info("${reason.displayName} re-armed")
@@ -230,7 +234,7 @@ object AutoDisconnect : Module(
             //check for reasons to disconnect
             val matchingReason = Reason.entries
                 .firstNotNullOfOrNull { reason ->
-                    if (reason.enabled() && (!reason.smartToggle() || reason.armed) && reason.generateReason(this) != null) {
+                    if (reason.enabled() && reason.isReady() && (!reason.smartToggle() || reason.armed) && reason.generateReason(this) != null) {
                         reason
                     } else null
                 }
@@ -243,31 +247,40 @@ object AutoDisconnect : Module(
             }
         }
 
-        listen<WorldEvent.Join> {
+        listen<WorldEvent.Join>(alwaysListen = true) {
             disconnectInProgress = false
-            joinTimer.reset()
-            inventoryReceived = false
+            awaitPlayerData()
         }
 
-        listen<InventoryEvent.FullUpdate> {
-            inventoryReceived = true
-        }
+        listen<WorldEvent.Respawn>(alwaysListen = true) { awaitPlayerData() }
+
+        listen<InventoryEvent.FullUpdate>(alwaysListen = true) { inventoryReceived = true }
+
+        listen<PlayerEvent.Health>(alwaysListen = true) { healthReceived = true }
 
         listen<PlayerEvent.Health> { event ->
-            val damageHandlers = listOf(
-                inFire to DamageTypes.IN_FIRE,
-                lava to DamageTypes.LAVA,
-                hotFloor to DamageTypes.HOT_FLOOR,
-                drown to DamageTypes.DROWN,
-                cactus to DamageTypes.CACTUS,
-                fall to DamageTypes.FALL,
-                outOfWorld to DamageTypes.OUT_OF_WORLD,
-                generic to DamageTypes.GENERIC,
-                wither to DamageTypes.WITHER,
-                stalagmite to DamageTypes.STALAGMITE,
-                arrow to DamageTypes.ARROW,
-                trident to DamageTypes.TRIDENT
-            )
+            if (event.amount <= 0) {
+                awaitingTotems = true
+                return@listen
+            }
+
+            val damageHandlers =
+                listOf(
+                    inFire to DamageTypes.IN_FIRE,
+                    inFire to DamageTypes.ON_FIRE,
+                    inFire to DamageTypes.CAMPFIRE,
+                    lava to DamageTypes.LAVA,
+                    hotFloor to DamageTypes.HOT_FLOOR,
+                    drown to DamageTypes.DROWN,
+                    cactus to DamageTypes.CACTUS,
+                    fall to DamageTypes.FALL,
+                    outOfWorld to DamageTypes.OUT_OF_WORLD,
+                    generic to DamageTypes.GENERIC,
+                    wither to DamageTypes.WITHER,
+                    stalagmite to DamageTypes.STALAGMITE,
+                    arrow to DamageTypes.ARROW,
+                    trident to DamageTypes.TRIDENT
+                )
 
             player.recentDamageSource?.let { source ->
                 damageHandlers.firstOrNull { (enabled, damageSource) ->
@@ -277,6 +290,12 @@ object AutoDisconnect : Module(
                 }
             }
         }
+    }
+
+    private fun awaitPlayerData() {
+        joinTimer.reset()
+        healthReceived = false
+        inventoryReceived = false
     }
 
     private fun SafeContext.damageDisconnect(source: DamageSource, amount: Float) {
@@ -509,7 +528,7 @@ object AutoDisconnect : Module(
             add(DetailSection.TextSection(
                 buildText {
                     literal("TPS: ")
-                    val tps = ServerTPSUtils.recentData(ServerTPSUtils.TickFormat.Tps).lastOrNull()
+                    val tps = ServerTpsHandler.recentData().lastOrNull()
                     if (tps != null) {
                         highlighted(tps.format(precision = 1))
                         literal(" t/s")
@@ -784,7 +803,8 @@ object AutoDisconnect : Module(
         val enabled: () -> Boolean,
         val smartToggle: () -> Boolean,
         val generateReason: SafeContext.() -> Text?,
-        val shouldRearm: SafeContext.() -> Boolean = { generateReason(this) == null }
+        val shouldRearm: SafeContext.() -> Boolean = { generateReason(this) == null },
+        val isReady: () -> Boolean = { inventoryReceived }
     ) {
         Health("Health", { health }, { healthSmart }, {
             if (player.fullHealth < minimumHealth) {
@@ -796,7 +816,7 @@ object AutoDisconnect : Module(
                     literal("!")
                 }
             } else null
-        }, shouldRearm = { player.fullHealth > maxOf(reEnableThreshold, minimumHealth) }),
+        }, shouldRearm = { player.fullHealth > maxOf(reEnableThreshold, minimumHealth) }, isReady = { healthReceived }),
         YLevel("Y Level", { yLevel }, { yLevelSmart }, {
             if (player.pos.y < minimumYLevel) {
                 buildText {
@@ -806,9 +826,8 @@ object AutoDisconnect : Module(
                 }
             } else null
         }),
-        Totem("Totem", { totem }, { totemSmart }, generateReason@{
-            if (!inventoryReceived) return@generateReason null
-            val totemCount = player.allStacks.count { it.item == Items.TOTEM_OF_UNDYING }
+        Totem("Totem", { totem }, { totemSmart }, {
+            val totemCount = (player.allStacks + player.currentScreenHandler.cursorStack).count { it.item == Items.TOTEM_OF_UNDYING }
             if (totemCount < minTotems) {
                 buildText {
                     literal("Only ")
@@ -818,7 +837,7 @@ object AutoDisconnect : Module(
                     literal("!")
                 }
             } else null
-        }),
+        }, isReady = { inventoryReceived && !awaitingTotems }),
         Creeper("Creepers", { creeper }, { creeperSmart }, {
             fastEntitySearch<CreeperEntity>(15.0).find {
                 it.getLerpedFuseTime(mc.tickDeltaF) > 0.0
@@ -883,14 +902,14 @@ object AutoDisconnect : Module(
             else null
         }),
         Armor("Armor", { armor }, { armorSmart }, {
-            player.armorSlots.firstOrNull { slot ->
-                slot.stack.isDamageable && slot.stack.maxDamage - slot.stack.damage < minArmorDurability
-            }?.let { slot ->
+            player.armorStacks.firstOrNull { stack ->
+                stack.isDamageable && stack.maxDamage - stack.damage < minArmorDurability
+            }?.let { stack ->
                 buildText {
                     literal("Armor piece ")
-                    text(slot.stack.name)
+                    text(stack.name)
                     literal(" has only ")
-                    highlighted("${slot.stack.maxDamage - slot.stack.damage}")
+                    highlighted("${stack.maxDamage - stack.damage}")
                     literal(" durability left, below minimum of ")
                     highlighted("$minArmorDurability")
                     literal("!")

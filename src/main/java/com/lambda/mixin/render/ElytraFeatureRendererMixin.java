@@ -18,7 +18,6 @@
 package com.lambda.mixin.render;
 
 import com.lambda.Lambda;
-import com.lambda.module.modules.client.Capes;
 import com.lambda.module.modules.render.NoRender;
 import com.lambda.network.CapeHandler;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
@@ -50,7 +49,7 @@ public class ElytraFeatureRendererMixin {
 
         var profile = entry.getProfile();
 
-        if (!Capes.INSTANCE.isEnabled() || !CapeHandler.INSTANCE.getCache().containsKey(profile.id()))
+        if (!CapeHandler.INSTANCE.getCache().containsKey(profile.id()))
             return original;
 
         return Identifier.of("lambda", CapeHandler.INSTANCE.getCache().get(profile.id()));

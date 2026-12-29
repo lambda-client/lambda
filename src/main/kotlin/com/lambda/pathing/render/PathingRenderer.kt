@@ -47,6 +47,12 @@ import com.lambda.config.blocks.PathingRenderConfig
 import com.lambda.core.Loadable
 import com.lambda.graphics.mc.LineDashStyle
 import com.lambda.graphics.mc.RenderBuilder
+import com.lambda.graphics.mc.builder.box
+import com.lambda.graphics.mc.builder.filledQuad
+import com.lambda.graphics.mc.builder.line
+import com.lambda.graphics.mc.builder.lineGradient
+import com.lambda.graphics.mc.builder.polyline
+import com.lambda.graphics.mc.builder.tubePolyline
 import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
 import com.lambda.pathing.api.PathingService
 import com.lambda.pathing.coarse.CoarseRoutePlan
@@ -109,7 +115,7 @@ object PathingRenderer : Loadable {
 		) {
 			if (!config.enabled) return@tubeRenderer
 			for (stroke in strokes) {
-				styledPolyline(
+				tubePolyline(
 					stroke.points, { stroke.colors[it] }, stroke.width, style = stroke.style ?: LineStyle(),
 					widthAt = stroke.widths?.let { widths -> { widths[it] } }, time = stroke.times?.let { times -> { times[it] } },
 				)
@@ -120,7 +126,7 @@ object PathingRenderer : Loadable {
 			motion = { tapeMotion }, cached = listOf(CachedTubes(::tapeRevision) { cachedBloom() }),
 		) {
 			if (!config.enabled || !config.glow || !config.bloom) return@bloomRenderer
-			for (stroke in bloomStrokes) styledPolyline(stroke.points, { stroke.colors[it] }, stroke.width, style = stroke.style)
+			for (stroke in bloomStrokes) tubePolyline(stroke.points, { stroke.colors[it] }, stroke.width, style = stroke.style ?: LineStyle())
 		}
 		immediateRenderer("Pathing Occluded") {
 			if (!config.enabled || !config.depthTest || !config.renderOccluded) return@immediateRenderer
@@ -369,7 +375,7 @@ object PathingRenderer : Loadable {
 		if (here >= frames.lastIndex) return
 		val ahead = keptBetween(outlineOf(plan), here, frames.lastIndex)
 		val points = ahead.map { index -> (if (index < 0) plan.initialState.position else frames[index].state.position).add(0.0, TAPE_Y, 0.0) }
-		styledPolyline(points, { config.trajectoryColor.scaleAlpha(OCCLUDED_ALPHA) }, px(maxOf(config.trajectoryWidth / 2, 1)), OPTIMISTIC_DOTS)
+		polyline(points, config.trajectoryColor.scaleAlpha(OCCLUDED_ALPHA), px(maxOf(config.trajectoryWidth / 2, 1)), OPTIMISTIC_DOTS)
 	}
 
 	private var surfacedRoute: CoarseRoutePlan? = null
@@ -643,7 +649,7 @@ object PathingRenderer : Loadable {
 		if (!config.enabled || !config.renderFlow) return
 		val style = LineStyle(pulsePeriod = if (config.pulses) RIVER_PULSE_SECONDS else 0f)
 		rivers.forEach { river ->
-			styledPolyline(
+			tubePolyline(
 				river.points, { river.colors[it] }, config.tapeWidth.toFloat(), style = style,
 				widthAt = { (config.tapeWidth * river.widths[it]).toFloat() }, time = { river.times[it] },
 			)
@@ -655,13 +661,13 @@ object PathingRenderer : Loadable {
 		val curve = cachedCurve() ?: return
 		val width = config.tapeWidth.toFloat()
 		val walked = curve.walked
-		styledPolyline(curve.points.subList(walked.first, walked.last + 1), { config.executedColor }, width, style = LineStyle(), track = curve.track.slice(walked, TubeKind.WALKED))
+		tubePolyline(curve.points.subList(walked.first, walked.last + 1), { config.executedColor }, width, style = LineStyle(), track = curve.track.slice(walked, TubeKind.WALKED))
 		val style = LineStyle(
 			glow = if (!config.glow) 0f else if (config.bloom) BLOOMED_GLOW_WIDTHS else GLOW_WIDTHS,
 			pulsePeriod = if (config.pulses) (PULSE_SPACING_SECONDS / PULSE_RATE).toFloat() else 0f,
 		)
 		val ahead = curve.ahead
-		styledPolyline(
+		tubePolyline(
 			curve.points.subList(ahead.first, ahead.last + 1), { curve.colors[ahead.first + it] }, width, style = style,
 			time = { curve.times[ahead.first + it] }, track = curve.track.slice(ahead, TubeKind.AHEAD),
 		)
@@ -671,7 +677,7 @@ object PathingRenderer : Loadable {
 		if (!config.enabled || !config.glow || !config.bloom) return
 		val curve = cachedCurve() ?: return
 		val ahead = curve.ahead
-		styledPolyline(
+		tubePolyline(
 			curve.points.subList(ahead.first, ahead.last + 1), { curve.colors[ahead.first + it].scaleAlpha(BLOOM_STRENGTH) },
 			(config.tapeWidth * BLOOM_WIDTHS).toFloat(), style = LineStyle(), track = curve.track.slice(ahead, TubeKind.AHEAD),
 		)
@@ -1015,7 +1021,7 @@ object PathingRenderer : Loadable {
 			val last = raw.lastIndex.coerceAtLeast(1).toDouble()
 			val tint = if (option.best) config.trajectoryColor else config.candidateColor
 			val strength = if (option.best) PREVIEW_ALPHA else LOWEST_CANDIDATE_ALPHA + (1.0 - LOWEST_CANDIDATE_ALPHA) * option.standing
-			styledPolyline(
+			tubePolyline(
 				smooth,
 				{ index ->
 					val along = stamps[index] / last
@@ -1344,7 +1350,7 @@ object PathingRenderer : Loadable {
 	}
 
 	private fun RenderBuilder.ring(pos: Vec3d, radius: Double, color: Color, width: Float, dash: LineDashStyle? = null) =
-		circleLine(pos, radius, color, width, segments = 28, dashStyle = dash)
+		polyline((0..28).map { pos.add(cos(it * Math.PI / 14) * radius, 0.0, sin(it * Math.PI / 14) * radius) }, color, width, dash)
 
 	private fun RenderBuilder.tick(pos: Vec3d, height: Double, color: Color) =
 		lineGradient(pos, color, pos.add(0.0, height, 0.0), color.setAlpha(0.15), px(RING_WIDTH * 2 / 3))

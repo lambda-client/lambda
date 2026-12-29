@@ -32,6 +32,8 @@ import com.lambda.event.events.ButtonEvent
 import com.lambda.event.events.PlayerEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
+import com.lambda.graphics.mc.builder.box
+import com.lambda.graphics.mc.builder.model
 import com.lambda.graphics.mc.renderer.TickedRenderer.Companion.tickedRenderer
 import com.lambda.interaction.construction.simulation.context.BuildContext
 import com.lambda.interaction.construction.simulation.sim
@@ -54,10 +56,7 @@ import net.minecraft.state.property.Properties
 import net.minecraft.util.Hand
 import net.minecraft.util.hit.BlockHitResult
 import net.minecraft.util.math.BlockPos
-import net.minecraft.util.math.Vec3d
-import net.minecraft.util.math.random.Random
 import net.minecraft.world.RaycastContext
-import org.lwjgl.glfw.GLFW
 import java.awt.Color
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -70,9 +69,9 @@ object AirPlace : Module(
 	private const val RENDER_GROUP = "Renders"
 
 	private var distance by doubleSetting("Distance", 4.0, 1.0..7.0, 0.01)
-	private val distanceScrollBind by bindSetting("Distance Scroll Bind", Bind(KeyCode.Unbound.code, GLFW.GLFW_MOD_CONTROL), "Allows you to hold the given key and scroll to adjust distance")
+	private val distanceScrollBind by bindSetting("Distance Scroll Bind", Bind(KeyCode.LeftControl.code, 0), "Allows you to hold the given key and scroll to adjust distance")
 	// Credit to THCFree for the rotation scroll idea
-	private val rotationScrollBind by bindSetting("Rotation Scroll Bind", Bind(KeyCode.Unbound.code, GLFW.GLFW_MOD_ALT), "Allows you to hold the given key and scroll to adjust the rotation of the block you're placing")
+	private val rotationScrollBind by bindSetting("Rotation Scroll Bind", Bind(KeyCode.LeftAlt.code, 0), "Allows you to hold the given key and scroll to adjust the rotation of the block you're placing")
 
 	@Group(RENDER_GROUP) private val renderState by boolSetting("Render State", true)
 	@Group(RENDER_GROUP) private val lineColor by colorSetting("Line Color", Color.WHITE)
@@ -143,17 +142,7 @@ object AirPlace : Module(
 						}
 					}
 					if (renderState) {
-						val model = mc.bakedModelManager.blockModels.getModel(state)
-						val parts = model.getParts(Random.create())
-						parts.forEach { part ->
-							model(
-								part,
-								pos = pos.vec3d,
-								scale = Vec3d(1.0, 1.0, 1.0),
-								pixelPerfect = true,
-								color = Color.WHITE.setAlpha(stateAlpha)
-							)
-						}
+						model(state, pos.vec3d, color = Color.WHITE.setAlpha(stateAlpha))
 					}
 				}
 			}

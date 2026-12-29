@@ -21,8 +21,8 @@ import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.complex.colorSetting
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
-import com.lambda.util.math.vec3d
-import net.minecraft.util.math.Vec3d
+import com.mojang.blaze3d.buffers.GpuBuffer
+import com.mojang.blaze3d.buffers.GpuBufferSlice
 import java.awt.Color
 
 @Suppress("unused")
@@ -31,20 +31,54 @@ object WorldColors : Module(
     description = "Changes the color of the sky, clouds and fog",
     tag = ModuleTag.RENDER,
 ) {
-    @JvmStatic val customSky by boolSetting("Custom Sky", true)
-    @JvmStatic val skyColor by colorSetting("Sky Color", Color(255, 24, 75), "The color of your sky") { customSky }
-    @JvmStatic val customFogOfWar by boolSetting("Custom Fog of War", false)
-    @JvmStatic val fogOfWarColor by colorSetting("Fog of War Color", Color(255, 24, 75, 255), "The color of your fog") { customFogOfWar }
-    @JvmStatic val customClouds by boolSetting("Custom Clouds", false)
-    @JvmStatic val cloudColor by colorSetting("Cloud Color", Color(255, 24, 75)) { customClouds }
-    @JvmStatic val customWaterFog by boolSetting("Custom Water Fog", true)
-    @JvmStatic val waterFogColor by colorSetting("Water Fog Color", Color(255, 24, 75, 255), "The color of your water fog") { customWaterFog }
+	private val customSky by boolSetting("Custom Sky", true)
+	private val skyColor by colorSetting("Sky Color", Color(255, 24, 75), "The color of your sky") { customSky }
+	private val customFog by boolSetting("Custom Fog", true)
+	private val fogColor by colorSetting("Fog Color", Color(255, 24, 75, 255), "The color of distance fog") { customFog }
+	private val customClouds by boolSetting("Custom Clouds", false)
+	private val cloudColor by colorSetting("Cloud Color", Color(255, 24, 75)) { customClouds }
+	private val customWaterFog by boolSetting("Custom Water Fog", true)
+	private val waterFogColor by colorSetting("Water Fog Color", Color(255, 24, 75, 255), "The color of your water fog") { customWaterFog }
 
-    @JvmStatic
-    fun fogOfWarColor(base: Vec3d) =
-        if (customFogOfWar && isEnabled) fogOfWarColor.vec3d else base
+	@JvmStatic val recolorsSky get() = customSky && isEnabled
+	@JvmStatic val recolorsFog get() = customFog && isEnabled
 
-    @JvmStatic
-    fun waterFogColor(base: Int): Int =
-        if (customWaterFog && isEnabled) this.waterFogColor.rgb else base
+	private const val ALPHA_MASK = 0xFF000000.toInt()
+	private const val RGB_MASK = 0x00FFFFFF
+
+	private var fogBuffer: GpuBuffer? = null
+	private var skyFog: GpuBufferSlice? = null
+
+	private val Color.opaque get() = rgb or ALPHA_MASK
+
+	@JvmStatic
+	fun skyColor() = skyColor.opaque
+
+	@JvmStatic
+	fun skyColor(base: Int) =
+		if (recolorsSky) skyColor()
+		else base
+
+	@JvmStatic
+	fun fogColor() = fogColor.opaque
+
+	@JvmStatic
+	fun setSkyFog(fogBuffer: GpuBuffer?, skyFog: GpuBufferSlice?) {
+		this.fogBuffer = fogBuffer
+		this.skyFog = skyFog
+	}
+
+	@JvmStatic
+	fun skyFog(original: GpuBufferSlice) =
+		skyFog?.takeIf { original.buffer() === fogBuffer } ?: original
+
+	@JvmStatic
+	fun cloudColor(base: Int) =
+		if (customClouds && isEnabled) (base and ALPHA_MASK) or (cloudColor.rgb and RGB_MASK)
+		else base
+
+	@JvmStatic
+	fun waterFogColor(base: Int) =
+		if (customWaterFog && isEnabled) waterFogColor.opaque
+		else base
 }

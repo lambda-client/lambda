@@ -26,7 +26,7 @@ import com.lambda.config.entries.disabled
 import com.lambda.config.entries.onValueChange
 import com.lambda.config.hide
 import com.lambda.config.hideAllExcept
-import com.lambda.config.settings.collections.itemCollectionSetting
+import com.lambda.config.settings.collections.itemSetSetting
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
 import com.lambda.config.settings.complex.colorSetting
@@ -37,6 +37,7 @@ import com.lambda.context.SafeContext
 import com.lambda.event.events.PlayerEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
+import com.lambda.graphics.mc.builder.box
 import com.lambda.graphics.mc.renderer.TickedRenderer.Companion.tickedRenderer
 import com.lambda.interaction.construction.simulation.context.BreakContext
 import com.lambda.interaction.construction.simulation.context.BuildContext
@@ -55,7 +56,6 @@ import com.lambda.util.NamedEnum
 import com.lambda.util.math.distSq
 import com.lambda.util.math.lerp
 import com.lambda.util.math.setAlpha
-import net.minecraft.item.Item
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.Box
 import java.awt.Color
@@ -66,7 +66,7 @@ object PacketMine : Module(
 	description = "automatically breaks blocks, and does it faster",
 	tag = ModuleTag.PLAYER
 ) {
-	private val ignoreWhenHolding by itemCollectionSetting("Ignore When Holding", emptySet<Item>(), description = "These items won't initiate a break if held when attacking a block")
+	private val ignoreWhenHolding by itemSetSetting("Ignore When Holding", emptySet(), description = "These items won't initiate a break if held when attacking a block")
 	private val rebreakMode by enumSetting("Rebreak Mode", RebreakMode.Manual, "The method used to re-break blocks after they've been broken once").disabled { !breakConfig.rebreak }
 	private val breakRadius by intSetting("Break Radius", 0, 0..5, 1, "Selects and breaks all blocks within the break radius of the selected block")
 	private val flatten by boolSetting("Flatten", true, "Wont allow breaking extra blocks under your players position") { breakRadius > 0 }

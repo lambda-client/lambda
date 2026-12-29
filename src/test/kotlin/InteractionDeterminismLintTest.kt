@@ -31,6 +31,7 @@ class InteractionDeterminismLintTest {
 	private val allowed = mapOf(
 		"RotationManager.kt" to listOf("MouseHand(System.nanoTime())"),
 		"BreakManager.kt" to listOf("SoundInstance.createRandom()"),
+		"ServerTpsHandler.kt" to listOf("val currentTime = System.currentTimeMillis()"),
 		"SimOrder.kt" to listOf("import kotlin.random.Random", "SortMode.Random -> Random.nextDouble()"),
 		"InventoryLedger.kt" to listOf("private val clock: () -> Instant = { Clock.System.now() }"),
 		"InventorySyncFilter.kt" to listOf("private val clock: () -> Instant = { Clock.System.now() }"),

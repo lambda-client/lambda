@@ -19,7 +19,7 @@
 
 package com.lambda.config.serializers
 
-import com.lambda.config.Deserializer
+import com.lambda.config.FallbackDeserializer
 import com.lambda.config.JsonOps
 import com.lambda.config.Serializer
 import com.lambda.config.Stringifiable
@@ -38,7 +38,7 @@ object BlockSerializer : Serializer<Block>(Block::class.java), Stringifiable<Blo
     override fun stringify(value: Block) = Registries.BLOCK.getId(value).path.replaceFirstChar { it.uppercase() }
 }
 
-object BlockDeserializer : Deserializer<Block>(Block::class.java) {
+object BlockFallbackDeserializer : FallbackDeserializer<Block>(Block::class.java) {
     override fun deserialize(p: JsonParser, ctxt: DeserializationContext): Block =
-        Registries.BLOCK.codec.parse(JsonOps.UNCOMPRESSED, p.readValueAsTree()).orThrow
+        Registries.BLOCK.codec.parse(JsonOps.UNCOMPRESSED, ctxt.readTree(p)).orThrow
 }

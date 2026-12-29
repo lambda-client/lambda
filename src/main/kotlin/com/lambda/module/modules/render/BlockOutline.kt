@@ -28,6 +28,8 @@ import com.lambda.config.settings.complex.colorSetting
 import com.lambda.config.withEdits
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
+import com.lambda.graphics.mc.builder.box
+import com.lambda.graphics.mc.builder.outline
 import com.lambda.graphics.mc.renderer.ImmediateRenderer.Companion.immediateRenderer
 import com.lambda.module.Module
 import com.lambda.module.ModuleTag
@@ -63,7 +65,7 @@ object BlockOutline : Module(
 	@Group(BOX_OUTLINE_GROUP) private val boxOutlineColor by colorSetting("Box Outline Color", Color(255, 255, 255, 120)) { mode == Mode.Boxes && boxOutline }
 	@Group(BOX_OUTLINE_GROUP) private val lineConfig by configBlock(WorldLineSettings(this))
 		.withEdits {
-			hide(::startColor, ::endColor)
+			hide(::color)
 			forEachSetting {
 				visibility { old -> { old() && mode == Mode.Boxes } }
 			}
@@ -85,7 +87,7 @@ object BlockOutline : Module(
 				val hitResult = mc.crosshairTarget?.blockResult ?: return@runSafe
 				val pos = hitResult.blockPos
 				if (mode == Mode.Outline) {
-					worldOutline(pos, outlineStyle.toStyle(outlineColor))
+					outline(pos, outlineStyle.toStyle(outlineColor))
 					return@runSafe
 				}
 				val blockState = blockState(pos)

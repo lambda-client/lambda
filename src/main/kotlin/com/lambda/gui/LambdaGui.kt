@@ -19,20 +19,15 @@ package com.lambda.gui
 
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.Dp
@@ -43,6 +38,7 @@ import com.lambda.config.ClientConfig
 import com.lambda.config.settings.complex.KeybindSetting
 import com.lambda.core.Loadable
 import com.lambda.event.events.ClientEvent
+import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.gui.clickgui.ClickGui
 import com.lambda.gui.component.KeyboardFocus
@@ -63,6 +59,7 @@ import com.lambda.gui.hud.HudLayer
 import com.lambda.gui.render.ComposeLayer
 import com.lambda.gui.render.GameTarget
 import com.lambda.gui.render.GuiCompositor
+import com.lambda.gui.render.ItemAtlas
 import com.lambda.gui.settings.PickerWarmUp
 import com.lambda.gui.settings.SettingsList
 import com.lambda.gui.theme.GuiInterrupt
@@ -74,7 +71,9 @@ import com.lambda.module.modules.client.AutoUpdater
 import com.lambda.sound.LambdaSound
 import com.lambda.sound.SoundHandler.play
 import com.lambda.util.CommunicationUtils.warn
+import com.mojang.blaze3d.textures.GpuTextureView
 import kotlinx.coroutines.Job
+import net.minecraft.client.gui.DrawContext
 import net.minecraft.client.gui.cursor.Cursor
 import org.jetbrains.skia.FontMgr
 import org.jetbrains.skia.impl.Library
@@ -95,6 +94,7 @@ object LambdaGui : Loadable {
 		private set
 
 	private var host: SceneHost? = null
+	private var hudHost: SceneHost? = null
 	private var failures = 0
 	private var failedAt = 0L
 	private var broken = false
@@ -103,10 +103,10 @@ object LambdaGui : Loadable {
 	private val aboveHud = ComposeLayer.HUD_ABOVE.slot
 	private val beneathGui = ComposeLayer.GUI_BENEATH.slot
 	private val aboveGui = ComposeLayer.GUI_ABOVE.slot
-	private var underlay: GraphicsLayer? = null
-	private var layered by mutableStateOf(false)
 
 	private var settled = true
+	private var hudSettled = true
+	private var hudPrepared = false
 	private var warmingUp by mutableStateOf(false)
 	private var warmedUp = false
 
@@ -136,6 +136,7 @@ object LambdaGui : Loadable {
 		get() = leaving && GuiTransition.Unfold in GuiConfig.closeStyle
 
 	private val observations = Observations()
+	private val hudObservations = Observations()
 	private val clickGuiObservations = Observations()
 
 	internal val input: SceneInput? get() = host?.input
@@ -146,6 +147,7 @@ object LambdaGui : Loadable {
 
 	init {
 		listenUnsafe<ClientEvent.Shutdown> { shutDown() }
+		listenUnsafe<TickEvent.Render.Pre> { ItemAtlas.beginFrame() }
 	}
 
 	override fun load(): String {
@@ -213,6 +215,7 @@ object LambdaGui : Loadable {
 		screen = null
 		if (!leaving) jumpTo(0f)
 		settled = false
+		TextFocus.clear()
 		input?.release()
 		host?.platform?.cursor = null
 	}
@@ -221,56 +224,94 @@ object LambdaGui : Loadable {
 
 	internal fun screenFraction(width: Dp) = width.value / REFERENCE_HEIGHT * GuiConfig.scale
 
+	fun renderHud(context: DrawContext) {
+		if (mc.world == null) return
+		val texture = prepareHud() ?: return
+		context.createNewRootLayer()
+		GuiCompositor.submit(context, texture)
+	}
+
 	fun render() {
+		val overlaidHud =
+			if (hudPrepared) null
+			else prepareHud()
+		hudPrepared = false
+		val current = mc.currentScreen === GuiScreen
+		if (screen != null && !current) onScreenRemoved()
+		if (screen == null && current) {
+			leaving = false
+			screen = Screen.ClickGui
+		}
 		if (broken) return
 		val size = IntSize(mc.window.framebufferWidth, mc.window.framebufferHeight)
 		if (size.width <= 0 || size.height <= 0) return
+		val density = density(size)
+
+		val showsGui = screen != null || leaving
+		beneathGui.collect(showsGui)
+		aboveGui.collect(showsGui)
+		try {
+			overlaidHud?.let(GuiCompositor::blit)
+			if (!showsGui && settled) {
+				GameTarget.render()
+				return
+			}
+			val gui = host ?: createHost()
+			settled = true
+
+			Look.refresh()
+			observations.refresh()
+			if (screen == Screen.ClickGui) clickGuiObservations.refresh()
+			gui.advance(size, density)
+			GameTarget.render()
+			val guiRedrawn = gui.needsDraw
+			if (guiRedrawn) gui.draw()
+
+			if (showsGui) {
+				GuiCompositor.composite(
+					gui.texture ?: return,
+					size.width,
+					size.height,
+					guiRedrawn,
+					effects(density)
+				)
+			}
+		} catch (e: Throwable) {
+			if (e is OutOfMemoryError) throw e
+			fail(e)
+		}
+	}
+
+	private fun prepareHud(): GpuTextureView? {
+		if (broken) return null
+		val size = IntSize(mc.window.framebufferWidth, mc.window.framebufferHeight)
+		if (size.width <= 0 || size.height <= 0) return null
 		val density = density(size)
 
 		if (!warmedUp) {
 			warmedUp = true
 			warmUp(size, density)
 		}
-		val showsGui = screen != null || leaving
+		hudPrepared = true
 		beneathHud.collect()
 		aboveHud.collect()
-		beneathGui.collect(showsGui)
-		aboveGui.collect(showsGui)
 		val showsHud = !beneathHud.isEmpty || !aboveHud.isEmpty || (showsHudLayer && Hud.shown.isNotEmpty())
-		if (!showsGui && !showsHud && settled) {
-			try {
-				GameTarget.render()
-			} catch (e: Throwable) {
-				if (e is OutOfMemoryError) throw e
-				fail(e)
-			}
-			return
-		}
-		layered = showsGui && showsHud
+		if (!showsHud && hudSettled) return null
 
 		try {
-			val host = host ?: createHost()
-			settled = true
+			val hud = hudHost ?: createHudHost()
+			hudSettled = !showsHud
 
-			observations.refresh()
 			Look.refresh()
-			if (screen == Screen.ClickGui) clickGuiObservations.refresh()
-			val sceneChanged = host.advance(size, density)
-			val itemsChanged = GameTarget.render()
-			val redraw = sceneChanged || itemsChanged
-			if (redraw) host.draw(underlay.takeIf { layered })
-
-			if (layered) host.underlayTexture?.let(GuiCompositor::blit)
-			GuiCompositor.composite(
-				host.texture ?: return,
-				size.width,
-				size.height,
-				redraw,
-				effects(density)
-			)
+			hudObservations.refresh()
+			hud.advance(size, density)
+			GameTarget.render()
+			if (hud.needsDraw) hud.draw()
+			return hud.texture.takeIf { showsHud }
 		} catch (e: Throwable) {
 			if (e is OutOfMemoryError) throw e
 			fail(e)
+			return null
 		}
 	}
 
@@ -285,16 +326,19 @@ object LambdaGui : Loadable {
 			error
 		)
 
-		val failed = host
+		val failed = listOfNotNull(host, hudHost)
 		host = null
-		underlay = null
+		hudHost = null
 		GameTarget.release()
 		ComposeLayer.releaseAll()
-		runCatching { failed?.closeAndFree() }.onFailure {
-			LOG.warn("Could not free the failed interface", it)
+		failed.forEach { host ->
+			runCatching { host.closeAndFree() }.onFailure {
+				LOG.warn("Could not free the failed interface", it)
+			}
 		}
 		runCatching { SkiaContext.close() }
 		observations.active.clear()
+		hudObservations.active.clear()
 		clickGuiObservations.active.clear()
 		if (screen != null) GuiScreen.close()
 		warn(
@@ -331,6 +375,9 @@ object LambdaGui : Loadable {
 		return SceneHost(Motion) { Content() }.also { host = it }
 	}
 
+	private fun createHudHost() =
+		SceneHost(Motion) { HudContent() }.also { hudHost = it }
+
 	@Composable
 	private fun Content() {
 		CompositionLocalProvider(
@@ -342,12 +389,6 @@ object LambdaGui : Loadable {
 				Reveal.Expiry()
 				Presence()
 
-				Underlay {
-					beneathHud.Content()
-					val hudShown by observe { showsHudLayer }
-					if (hudShown) HudLayer()
-					aboveHud.Content()
-				}
 				beneathGui.Content()
 				if (screen == Screen.HudEditor) HudEditor()
 				Retained(showsClickGui || warmingUp) {
@@ -355,6 +396,18 @@ object LambdaGui : Loadable {
 				}
 				aboveGui.Content()
 				if (warmingUp) WarmUp()
+			}
+		}
+	}
+
+	@Composable
+	private fun HudContent() {
+		CompositionLocalProvider(LocalObservations provides hudObservations) {
+			LambdaTheme {
+				beneathHud.Content()
+				val hudShown by observe { showsHudLayer }
+				if (hudShown) HudLayer()
+				aboveHud.Content()
 			}
 		}
 	}
@@ -380,23 +433,9 @@ object LambdaGui : Loadable {
 	}
 
 	@Composable
-	private fun Underlay(content: @Composable () -> Unit) {
-		val layer = rememberGraphicsLayer()
-		SideEffect { underlay = layer }
-		Box(
-			modifier = Modifier
-				.fillMaxSize()
-				.drawWithContent {
-					if (layered) layer.record { this@drawWithContent.drawContent() }
-					else drawContent()
-				},
-		) { content() }
-	}
-
-	@Composable
 	private fun Presence() {
 		val present = screen == Screen.ClickGui
-		LaunchedEffect(present) {
+		LaunchedEffect(present, leaving) {
 			animation = coroutineContext[Job]
 			val target =
 				if (present) 1f
@@ -404,13 +443,16 @@ object LambdaGui : Loadable {
 			val animated =
 				if (present) GuiConfig.openAnimation && GuiConfig.openStyle.isNotEmpty()
 				else leaving
-			if (animated) {
+			if (animated && shownPresence != target) {
 				val spec = Motion.gui(abs(target - shownPresence))
 				animate(shownPresence, target, animationSpec = spec) { value, _ ->
 					shownPresence = value
 				}
 			} else shownPresence = target
-			if (!present) leaving = false
+			if (!present && leaving) {
+				leaving = false
+				settled = false
+			}
 		}
 	}
 
@@ -427,7 +469,7 @@ object LambdaGui : Loadable {
 			else 1f
 		return GuiCompositor.Effects(
 			blur =
-				if (GuiConfig.blur) GuiConfig.blurRadius * density * strength
+				if (GuiConfig.blur && showsClickGui) GuiConfig.blurRadius * density * strength
 				else 0f,
 			glow =
 				if (GuiConfig.glow && showsClickGui) GuiConfig.glowRadius * density
@@ -444,6 +486,8 @@ object LambdaGui : Loadable {
 	private fun shutDown() {
 		host?.close()
 		host = null
+		hudHost?.close()
+		hudHost = null
 	}
 
 	private fun prepareSkiko() {

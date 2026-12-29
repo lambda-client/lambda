@@ -180,8 +180,8 @@ internal interface TypedEditBuilder<T> : BasicEditBuilder {
 	@ConfigEditorD5l
 	fun defaultValue(value: T) =
 		entries.forEach {
-			it.originalCore.value = value
-			it.originalCore.defaultValue = value
+			it.originalCore.value = it.adopt(value)
+			it.originalCore.defaultValue = it.adopt(value)
 		}
 }
 

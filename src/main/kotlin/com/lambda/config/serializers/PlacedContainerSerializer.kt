@@ -49,7 +49,7 @@ object PlacedContainerSerializer : FallbackSerializer<PlacedContainer>(PlacedCon
                 gen.writeNull()
             } else {
                 val encoded = ItemStack.CODEC
-                    .encodeStart(JsonOps.UNCOMPRESSED, stack)
+                    .encodeStart(JsonOps.withRegistries, stack)
                     .result()
                 if (encoded.isPresent) {
                     gen.writePOJO(encoded.get())
@@ -87,7 +87,7 @@ object PlacedContainerDeserializer : FallbackDeserializer<PlacedContainer>(Place
                     ItemStack.EMPTY
                 } else {
                     ItemStack.CODEC
-                        .parse(JsonOps.UNCOMPRESSED, element)
+                        .parse(JsonOps.withRegistries, element)
                         .result()
                         .orElse(ItemStack.EMPTY)
                 }

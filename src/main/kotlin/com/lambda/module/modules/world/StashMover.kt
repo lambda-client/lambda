@@ -40,6 +40,7 @@ import com.lambda.event.events.PacketEvent
 import com.lambda.event.events.TickEvent
 import com.lambda.event.listener.SafeListener.Companion.listen
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
+import com.lambda.graphics.mc.builder.box
 import com.lambda.graphics.mc.renderer.TickedRenderer.Companion.tickedRenderer
 import com.lambda.interaction.construction.verify.TargetState
 import com.lambda.interaction.container.containers.HotbarContainer
@@ -376,8 +377,11 @@ object StashMover : Module(
 
 	fun pauseUnpause() {
 		if (isDisabled) return
-		if (task?.isMuted == true) task?.activate()
-		else task?.pause()
+		val task = task ?: return
+		if (task.isRunning) {
+			task.pause()
+			BaritoneHandler.cancel()
+		} else task.activate()
 	}
 
 	private fun consumeSelection(callback: (pos: BlockPos) -> Unit) {
@@ -507,13 +511,13 @@ object StashMover : Module(
 				}
 			}
 
-			listenUnsafe<PacketEvent.Receive.Pre> { event ->
+			listenUnsafe<PacketEvent.Receive.Pre>(alwaysListen = true) { event ->
 				if (moverState != MoverState.AwaitingRespawn) return@listenUnsafe
 				if (event.packet !is PlayerRespawnS2CPacket) return@listenUnsafe
 				moverState = MoverState.OpeningPullContainer
 			}
 
-			listen<PacketEvent.Receive.Pre> { event ->
+			listen<PacketEvent.Receive.Pre>(alwaysListen = true) { event ->
 				if (moverState != MoverState.AwaitingTeleport) return@listen
 				val packet = event.packet
 				if (packet !is PlayerPositionLookS2CPacket) return@listen
@@ -529,7 +533,7 @@ object StashMover : Module(
 				moverState = MoverState.DispensingPearl
 			}
 
-			listen<GuiEvent.ScreenOpen> { event ->
+			listen<GuiEvent.ScreenOpen>(alwaysListen = true) { event ->
 				if (moverState != MoverState.AwaitingDeath) return@listen
 				if (event.screen !is DeathScreen) return@listen
 				moverState = MoverState.Respawning

@@ -20,6 +20,7 @@ package com.lambda.config.blocks
 import com.lambda.config.Config
 import com.lambda.config.ConfigBlock
 import com.lambda.config.editSetting
+import com.lambda.config.editTypedSettings
 import com.lambda.config.hide
 import com.lambda.config.settings.comparable.boolSetting
 import com.lambda.config.settings.comparable.enumSetting
@@ -32,6 +33,7 @@ import com.lambda.interaction.manager.managers.rotating.Rotation.Companion.dist
 import com.lambda.interaction.manager.managers.rotating.Rotation.Companion.rotation
 import com.lambda.interaction.manager.managers.rotating.Rotation.Companion.rotationTo
 import com.lambda.threading.runSafe
+import com.lambda.util.EntityUtils.mobEntityMap
 import com.lambda.util.extension.fullHealth
 import com.lambda.util.math.distSq
 import com.lambda.util.world.fastEntitySearch
@@ -66,8 +68,11 @@ abstract class TargetingSettings(
 	override val targetingRange by c.doubleSetting("Targeting Range", defaultRange, 1.0..maxRange, 0.05)
     override val targets by c.configBlock(EntitySelectionSettings(c))
 	    .withEdits(c) {
+			editTypedSettings(::self, ::enableMiscEntities) { defaultValue(false) }
+		    ::miscEntities.editSetting { defaultValue(mutableSetOf()) }
+		    ::mobEntities.editSetting { defaultValue(mobEntityMap.values.toMutableSet()) }
 		    hide(::self, ::enableBlockEntities, ::blockEntities)
-		    ::onlyAngryNeutrals.editSetting { defaultValue(true) }
+		    editTypedSettings(::enableMobEntities, ::onlyAngryNeutrals) { defaultValue(true) }
 	    }
 
 	/**

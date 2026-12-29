@@ -46,7 +46,6 @@ import com.lambda.config.entries.ConfigEntryDsl
 import com.lambda.config.entries.Setting
 import com.lambda.config.entries.SettingEntryLayer
 import com.lambda.context.SafeContext
-import com.lambda.event.Muteable
 import com.lambda.event.events.ButtonEvent
 import com.lambda.event.listener.UnsafeListener.Companion.listenUnsafe
 import com.lambda.gui.component.Centered
@@ -82,18 +81,20 @@ fun Config.bindSetting(
     description: String = "",
     alwaysListening: Boolean = false,
     screenCheck: Boolean = true,
+    owner: Any = this,
     visibility: () -> Boolean = { true }
-) = setting(name) { layer -> KeybindSetting(name, description, this, layer, visibility, defaultValue, this as? Muteable, alwaysListening, screenCheck) }
+) = setting(name) { layer -> KeybindSetting(name, description, this, layer, visibility, defaultValue, owner, alwaysListening, screenCheck) }
 
 @ConfigEntryDsl
-fun Config.setting(
+fun Config.bindSetting(
     name: String,
     defaultValue: KeyCode,
     description: String = "",
     alwaysListening: Boolean = false,
     screenCheck: Boolean = true,
+    owner: Any = this,
     visibility: () -> Boolean = { true }
-) = setting(name) { layer -> KeybindSetting(name, description, this, layer, visibility, defaultValue, this as? Muteable, alwaysListening, screenCheck) }
+) = setting(name) { layer -> KeybindSetting(name, description, this, layer, visibility, defaultValue, owner, alwaysListening, screenCheck) }
 
 class KeybindSetting(
     name: String,
@@ -102,10 +103,10 @@ class KeybindSetting(
     layer: SettingEntryLayer<KeybindSetting, Bind>,
     visibility: () -> Boolean,
     defaultValue: Bind,
-    private val muteable: Muteable?,
+    override val owner: Any,
     private val alwaysListening: Boolean,
     private val screenCheck: Boolean
-) : Setting<Bind>(name, description, defaultValue, layer, config, visibility), Muteable {
+) : Setting<Bind>(name, description, defaultValue, layer, config, visibility) {
     constructor(
         name: String,
         description: String,
@@ -113,10 +114,20 @@ class KeybindSetting(
         layer: SettingEntryLayer<KeybindSetting, Bind>,
         visibility: () -> Boolean,
         defaultValue: KeyCode,
-        muteable: Muteable?,
+        owner: Any,
         alwaysListen: Boolean,
         screenCheck: Boolean
-    ) : this(name, description, config, layer, visibility, Bind(defaultValue.code, 0, -1), muteable, alwaysListen, screenCheck)
+    ) : this(
+	    name,
+	    description,
+	    config,
+	    layer,
+	    visibility,
+	    Bind(defaultValue.code, 0, -1),
+	    owner,
+	    alwaysListen,
+	    screenCheck
+	)
 
     private val pressListeners = mutableListOf<SafeContext.(ButtonEvent) -> Unit>()
     private val unsafePressListeners = mutableListOf<(ButtonEvent) -> Unit>()
@@ -126,14 +137,16 @@ class KeybindSetting(
     private val unsafeReleaseListeners = mutableListOf<(ButtonEvent) -> Unit>()
 
     override val isMuted
-        get() = muteable?.isMuted == true && !alwaysListening
+        get() = super.isMuted && !alwaysListening
 
     init {
 		listenUnsafe<ButtonEvent.Keyboard.Press>(alwaysListen = true) { event ->
-			if (recorder === this) record(event) else if (!isMuted) onButtonEvent(event)
+			if (recorder === this) record(event)
+			else if (!isMuted) onButtonEvent(event)
 		}
 		listenUnsafe<ButtonEvent.Mouse.Click>(alwaysListen = true) { event ->
-			if (recorder === this) record(event) else if (!isMuted) onButtonEvent(event)
+			if (recorder === this) record(event)
+			else if (!isMuted) onButtonEvent(event)
 		}
     }
 

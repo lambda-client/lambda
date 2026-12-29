@@ -19,7 +19,6 @@ package com.lambda.gui.clickgui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -44,11 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.lambda.config.Config
 import com.lambda.gui.GuiConfig
-import com.lambda.gui.LambdaGui
 import com.lambda.gui.Reveal
 import com.lambda.gui.Snap
 import com.lambda.gui.Snap.snapLines
-import com.lambda.gui.component.Button
 import com.lambda.gui.component.guiPresence
 import com.lambda.gui.component.mouseClickable
 import com.lambda.gui.core.LocalShown
@@ -108,10 +105,7 @@ internal fun ClickGui() {
 	val laidOut = remember { RowLayout(row) }
 	SideEffect {
 		if (row != laidOut.row && shown && laidOut.shown) {
-			GuiConfig.windows =
-				GuiConfig.windows.mapValues {
-					GuiConfig.WindowPlacement.inRow(it.value.collapsed)
-				}
+			GuiConfig.windows = emptyMap()
 		}
 		laidOut.row = row
 		laidOut.shown = shown
@@ -183,14 +177,6 @@ internal fun ClickGui() {
 					}
 				}
 		)
-		Button(
-			label = "HUD Editor",
-			modifier = Modifier
-				.align(Alignment.BottomEnd)
-				.padding(4.dp)
-				.zIndex(stacking.size + 1f),
-			prominent = true,
-		) { LambdaGui.open(LambdaGui.Screen.HudEditor) }
 	}
 
 	val prompt = observe { AutoUpdater.prompt }.value

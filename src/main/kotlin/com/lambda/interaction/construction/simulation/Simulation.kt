@@ -20,6 +20,7 @@ package com.lambda.interaction.construction.simulation
 import com.lambda.context.Automated
 import com.lambda.context.SafeContext
 import com.lambda.graphics.mc.RenderBuilder
+import com.lambda.graphics.mc.builder.box
 import com.lambda.interaction.construction.blueprint.Blueprint
 import com.lambda.interaction.construction.simulation.result.BuildResult
 import com.lambda.interaction.construction.simulation.result.Drawable

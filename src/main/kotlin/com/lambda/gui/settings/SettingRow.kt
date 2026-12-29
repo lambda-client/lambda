@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -87,8 +88,6 @@ private val LocalAltered = compositionLocalOf { false }
 fun SettingRow(setting: Setting<*>) {
 	val disabled by observe { setting.disabled() }
 	val modified by observe { setting.isModified }
-	var origin by remember { mutableStateOf(Offset.Zero) }
-	var menu by remember { mutableStateOf<IntOffset?>(null) }
 	val pointer = remember(setting) { RowPointer(setting) }
 	DisposableEffect(pointer) {
 		onDispose {
@@ -113,50 +112,72 @@ fun SettingRow(setting: Setting<*>) {
 	}
 
 	Tooltip(setting.description, Modifier.fillMaxWidth()) {
-		Box(
-			Modifier
-				.settingCell()
-				.bringIntoViewRequester(intoView)
-				.onGloballyPositioned { origin = it.positionInWindow() }
-				.pointerInput(pointer) {
-					awaitPointerEventScope {
-						while (true) {
-							val event = awaitPointerEvent(PointerEventPass.Initial)
-							val change = event.changes.first()
-							val inside = change.position.x in 0f..size.width.toFloat() && change.position.y in 0f..size.height.toFloat()
-							if (event.type == PointerEventType.Press && event.button == PointerButton.Secondary && modified) {
-								change.consume()
-								menu = (origin + change.position).round()
-								continue
+		Resettable(modified, onReset = { setting.reset(silent = true) }) {
+			Box(
+				Modifier
+					.settingCell()
+					.bringIntoViewRequester(intoView)
+					.pointerInput(pointer) {
+						awaitPointerEventScope {
+							while (true) {
+								val event = awaitPointerEvent(PointerEventPass.Initial)
+								if (event.type == PointerEventType.Press && event.button == PointerButton.Secondary) continue
+								val change = event.changes.first()
+								val inside = change.position.x in 0f..size.width.toFloat() && change.position.y in 0f..size.height.toFloat()
+								when (event.type) {
+									PointerEventType.Enter -> pointer.hovered = true
+									PointerEventType.Exit -> pointer.hovered = false
+								}
+								val wasHeld = pointer.held
+								pointer.held = event.changes.any { it.pressed }
+								if (wasHeld && !pointer.held && inside) setting.clickListeners.forEach { it() }
 							}
-							when (event.type) {
-								PointerEventType.Enter -> pointer.hovered = true
-								PointerEventType.Exit -> pointer.hovered = false
-							}
-							val wasHeld = pointer.held
-							pointer.held = event.changes.any { it.pressed }
-							if (wasHeld && !pointer.held && inside) setting.clickListeners.forEach { it() }
 						}
 					}
-				}
-				.drawWithContent {
-					drawContent()
-					drawRect(lit)
-				}
-				.enabled(!disabled)
-		) {
-			CompositionLocalProvider(
-				LocalClickOnRelease provides true,
-				LocalKeyboardReachable provides !disabled,
-				LocalAltered provides modified
+					.drawWithContent {
+						drawContent()
+						drawRect(lit)
+					}
+					.enabled(!disabled)
 			) {
-				key(setting) { setting.Gui() }
+				CompositionLocalProvider(
+					LocalClickOnRelease provides true,
+					LocalKeyboardReachable provides !disabled
+				) {
+					key(setting) { setting.Gui() }
+				}
 			}
 		}
+	}
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun Resettable(modified: Boolean, onReset: () -> Unit, content: @Composable () -> Unit) {
+	val altered by rememberUpdatedState(modified)
+	var origin by remember { mutableStateOf(Offset.Zero) }
+	var menu by remember { mutableStateOf<IntOffset?>(null) }
+
+	Box(
+		Modifier
+			.onGloballyPositioned { origin = it.positionInWindow() }
+			.pointerInput(Unit) {
+				awaitPointerEventScope {
+					while (true) {
+						val event = awaitPointerEvent(PointerEventPass.Initial)
+						if (event.type != PointerEventType.Press || event.button != PointerButton.Secondary) continue
+						val change = event.changes.first()
+						change.consume()
+						if (altered) menu = (origin + change.position).round()
+					}
+				}
+			}
+	) {
+		CompositionLocalProvider(LocalAltered provides modified, content = content)
 		rememberLast(menu)?.let { position ->
 			key(position) {
 				ContextMenu(menu != null, position, onDismiss = { menu = null }) {
-					MenuItem("Reset") { setting.reset(silent = true) }
+					MenuItem("Reset", onClick = onReset)
 				}
 			}
 		}
